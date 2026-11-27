@@ -43,7 +43,8 @@ def test_B19_ccr_and_reciprocal_inhibition() -> BlockReport:
             m, c, st = build_isolated_model(
                 ctrl_overrides={
                     "enable_vcr": False, "enable_task_controller": False, "enable_antibuckling": False, "enable_ccr": True,
-                    "c_disc_ccr": 5.0, "gamma_musc_ccr": 0.0,
+                    "c_disc_ccr": 5.0, "gamma_musc_ccr": 0.0, "c_grav_ccr": 0.0,
+                    "kappa_obliq_ccr": 0.0, "beta_obliq_ccr": 0.0, "c_schur_obliq_ccr": 0.0,
                 },
                 external_torques=ext_t,
             )
@@ -194,8 +195,77 @@ def test_B21_tier_b_spinal_loops() -> BlockReport:
     return rep
 
 
+def test_B24_oblique_ccr_and_commuting_tensors() -> BlockReport:
+    """B24: Commuting (0,2) physical tensor basis & oblique/Schur muscle-capacity CCR terms (G_mu_off, G_mu_schur)."""
+    t0 = time.time()
+    rep = BlockReport(
+        block_id="B24",
+        layer="spinal",
+        title="Commuting Tensor Basis & Oblique Muscle Cross-Coupling CCR (G_mu,off)",
+        scenario="Inspect {I3, Kg3, Kdisc3, Gmu3} linear independence and verify G_mu_off / G_mu_schur coronal-axial decoupling under passive lateral roll loading.",
+    )
+    try:
+        # 1. Verify commuting tensor non-degeneracy: Kg[1]=0, {I3, Kdisc3, Gmu3} linear independence
+        m0, c0, st0 = build_isolated_model(lock_neck_except=())
+        tr0 = integrate_and_sample(
+            m0, st0, t_end=0.02, dt=0.02,
+            probe_fn=lambda t, s: {
+                "I": read_out_vec3(c0, "dbg_tensor_inertia_diag", s),
+                "Kg": read_out_vec3(c0, "dbg_tensor_kgrav_diag", s),
+                "Kd": read_out_vec3(c0, "dbg_tensor_kdisc_diag", s),
+                "Gm": read_out_vec3(c0, "dbg_tensor_gmusc_diag", s),
+            },
+        )
+        t0_dat = tr0[-1]
+        B_mat = np.column_stack([t0_dat["I"], t0_dat["Kd"], t0_dat["Gm"]])
+        det_B = float(np.linalg.det(B_mat))
+        rep.add(
+            "B24.1_commuting_tensor_nondegeneracy",
+            "Kg[1]<1e-6, all I/Kd/Gm>0, and |det([I3, Kdisc3, Gmu3])| > 0.004",
+            f"det={det_B:+.4f}, Kg[1]={t0_dat['Kg'][1]:.2e}, I={t0_dat['I'].round(4).tolist()}",
+            t0_dat["Kg"][1] < 1e-6 and np.all(t0_dat["I"] > 0) and np.all(t0_dat["Kd"] > 0) and np.all(t0_dat["Gm"] > 0) and abs(det_B) > 0.004,
+        )
+
+        # 2. Verify kappa_obliq_ccr (G_mu_off) generates axial decoupling under passive roll, and c_schur_obliq_ccr unloads coronal only
+        def run_roll_ccr(k_ob: float, c_sch: float, ext_t):
+            m, c, st = build_isolated_model(
+                ctrl_overrides={
+                    "enable_vcr": False, "enable_task_controller": False, "enable_antibuckling": False,
+                    "enable_ccr": True, "enable_ccr_spinal": False, "enable_ccr_task": True,
+                    "c_disc_ccr": 3.00, "gamma_musc_ccr": 0.0, "c_grav_ccr": 0.0,
+                    "kappa_obliq_ccr": k_ob, "beta_obliq_ccr": 0.0, "c_schur_obliq_ccr": c_sch,
+                },
+                external_torques=ext_t,
+            )
+            tr = integrate_and_sample(m, st, t_end=0.45, dt=0.05, probe_fn=lambda t, s: {"ccr": read_out_vec3(c, "dbg_ccr_torque", s)})
+            return tr[-1]["ccr"]
+
+        roll_ext = {"roll1": (0.02, 0.10, 1.5), "roll2": (0.02, 0.10, 1.5)}
+        pitch_ext = {"pitch1": (0.02, 0.10, 1.5), "pitch2": (0.02, 0.10, 1.5)}
+        r_00 = run_roll_ccr(0.0, 0.0, roll_ext)
+        r_ob = run_roll_ccr(2.50, 0.0, roll_ext)
+        r_sc = run_roll_ccr(0.0, 1.88, roll_ext)
+        p_00 = run_roll_ccr(2.50, 0.0, pitch_ext)
+        p_sc = run_roll_ccr(2.50, 1.88, pitch_ext)
+
+        d_ax = abs(float(r_ob[1] - r_00[1]))
+        corr_unload = abs(float(r_00[0])) - abs(float(r_sc[0]))
+        sag_leak = abs(float(p_sc[2] - p_00[2]))
+        rep.add(
+            "B24.2_oblique_ccr_decoupling",
+            "G_mu_off shifts axial ccr[1] > 0.05 Nm under roll; c_schur reduces |ccr[0]| with <1e-3 Nm pitch diff",
+            f"d_axial={d_ax:.3f} Nm, coronal_unload={corr_unload:+.3f} Nm, sag_leak={sag_leak:.5f} Nm",
+            d_ax > 0.05 and corr_unload > 0.05 and sag_leak < 1e-3,
+        )
+    except Exception as e:
+        rep.error = str(e)
+    rep.wall_s = time.time() - t0
+    return rep
+
+
 LAYER6_TESTS = [
     test_B19_ccr_and_reciprocal_inhibition,
     test_B20_antibuckling_and_qp,
     test_B21_tier_b_spinal_loops,
+    test_B24_oblique_ccr_and_commuting_tensors,
 ]

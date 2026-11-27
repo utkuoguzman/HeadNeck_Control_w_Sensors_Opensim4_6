@@ -275,6 +275,7 @@ def run_bode_probed(
         "total_score": round(tot, 1), "classic_score": round(cls, 1),
         "gain_loss": round(g_loss, 1), "phase_loss": round(p_loss, 1),
         "xtalk_pen": round(xt, 1), "hf_pen": round(hf_p, 1),
+        "p_dev": round(p_dev, 2), "r_dev": round(r_dev, 2), "y_dev": round(y_dev, 2),
         "hf_rms": round(hf_rms, 3), "rv": round(rv, 4),
         "thix_mean": round(float(np.mean(thix_arr)), 3),
         "thix_min": round(float(np.min(thix_arr)), 3),
@@ -290,7 +291,8 @@ def print_xray(label: str, res: dict):
     print(
         f"\n=== {label} [{res['mode']}] ({res['wall_s']}s) | TOT={res['total_score']:8.1f} "
         f"(cls={res['classic_score']:7.1f} G={res['gain_loss']:6.1f} P={res['phase_loss']:6.1f} "
-        f"xt={res['xtalk_pen']:5.1f} hfP={res['hf_pen']:5.1f}) rv={res['rv']:+.4f} hf={res['hf_rms']:.2f} thix={res['thix_mean']:.2f} ==="
+        f"xt={res['xtalk_pen']:5.1f}[p={res.get('p_dev',0):.2f},r={res.get('r_dev',0):.2f},y={res.get('y_dev',0):.2f}] "
+        f"hfP={res['hf_pen']:5.1f}) rv={res['rv']:+.4f} hf={res['hf_rms']:.2f} thix={res['thix_mean']:.2f} ==="
     )
     print("  f(Hz) |  simG( tgtG)   dB  gPts |  simPh( tgtPh)   err  pPts |  q1G( ph)   q2G( ph) |  vcrG  ccrG  bklG   qpG")
     for r in res["per_freq"]:

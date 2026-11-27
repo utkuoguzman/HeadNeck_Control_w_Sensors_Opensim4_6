@@ -36,38 +36,50 @@ RESULTS_DIR = os.path.join(_THIS_DIR, "results")
 BLACKBOARD_JSON = os.path.join(RESULTS_DIR, "coord_free_blackboard.json")
 MODES = ("APEO", "LatEC", "YawMA")
 
-# Compact 25D Coordinate-Free Covariant Tensor-Pencil Search Space: (name, x0, lo, hi, sigma0)
+# Compact 26D Coordinate-Free Covariant Tensor-Pencil Search Space (Real Anatomical Inertias): (name, x0, lo, hi, sigma0)
 COORD_FREE_SPECS: List[Tuple[str, float, float, float, float]] = [
-    # 1. Brainstem Tonic VCR Tensor Pencil {Kg3, Kdisc3, Gmu3_eq}
-    ("alpha_grav_ton",     -6.50,  -15.00, 12.00,  1.50),
-    ("c_disc_ton",         48.00,   -5.00, 75.00,  6.00),
-    ("gamma_musc_ton",     -2.00,  -15.00, 15.00,  1.50),
-    ("p_ton",              16.50,    2.00, 35.00,  3.50),
-    ("ki_grav_ton",         0.00,    0.00,  0.80,  0.08),
+    # 1. Brainstem Tonic VCR Tensor Pencil {Kg3, Kdisc3, Gmu3} + Somatogravic Schur
+    ("alpha_grav_ton",     -1.3163535,  -4.00,  5.00,  0.25),
+    ("c_disc_ton",         12.2293201,  -4.00, 18.00,  0.80),
+    ("gamma_musc_ton",     -2.0864513,  -8.00,  4.00,  0.35),
+    ("p_ton",               9.00,        1.50, 22.00,  1.20),
+    ("ki_grav_ton",         2.4380719,  -4.00,  5.00,  0.25),
+    ("c_musc_ki_ton",      -2.6259524,  -5.00,  4.00,  0.25),
+    ("c_ton_schur",         0.20,        0.00,  2.50,  0.12),
+    ("tau_ton_schur",       1.30,        0.40,  2.50,  0.15),
+    ("beta_ton_schur",      0.068,       0.00,  0.32,  0.02),
+    ("c_oto_schur",        19.50,       -5.00, 35.00,  2.00),
+    ("tau_oto_schur",       1.55,        0.60,  3.00,  0.18),
     # 2. Brainstem Semicircular Canal VCR Tensor Pencil + Graviceptive Tilt-Dumping Pole P_sc
-    ("omega_sc",           12.00,    0.00, 48.00,  5.00),
-    ("c_disc_sc",           3.50,   -8.00, 20.00,  2.00),
-    ("beta_musc_sc",       -0.80,   -6.00,  6.00,  0.80),
-    ("z_sc",                0.014,   0.001, 0.040, 0.004),
-    ("p_sc",                1.30,    0.40, 30.00,  1.20),
-    ("c_omega_p_sc",        0.50,    0.00,  1.50,  0.15),
-    # 3. Brainstem Phasic Otolith VCR Tensor Pencil {Kg3, Gmu3_eq}
-    ("alpha_inert_phas",   46.00,    0.00, 85.00,  6.00),
-    ("gamma_musc_phas",   -62.00, -130.00, 20.00,  8.00),
-    ("z_phas",              0.016,   0.000, 0.045, 0.005),
-    ("p_phas",              4.50,    1.50, 16.00,  1.50),
-    # 4. Spinal CCR Covariant Pencil {Kdisc3, Gmu3_eq, Kg3} & Fiber/Synergy Network
-    ("c_disc_ccr",         38.60,    0.00, 70.00,  5.00),
-    ("gamma_musc_ccr",      0.00,  -15.00, 15.00,  1.50),
-    ("c_grav_ccr",         -7.20,  -20.00,  5.00,  1.50),
-    ("kappa_ia_local",      0.018,   0.001, 0.060, 0.006),
-    ("kappa_ia_synergy",    0.006,   0.000, 0.050, 0.006),
-    ("z_ccr",               0.016,   0.002, 0.040, 0.005),
+    ("omega_sc",            2.00,        0.00, 10.00,  0.40),
+    ("c_disc_sc",          -0.0640954,  -2.00,  5.00,  0.25),
+    ("beta_musc_sc",        0.6142932,  -1.50,  1.50,  0.12),
+    ("c_grav_sc",          -0.3711264,  -1.50,  1.00,  0.10),
+    ("z_sc",                0.0015,      0.000, 0.028, 0.0015),
+    ("p_sc",                1.65,        0.80, 15.00,  0.35),
+    ("c_omega_p_sc",        0.7765446,  -1.00,  4.00,  0.22),
+    ("c_musc_p_sc",        -0.8208575,  -4.50,  1.00,  0.22),
+    ("c_inert_sc",          0.43,        0.00,  0.80,  0.07),
+    # 3. Brainstem Phasic Otolith VCR Tensor Pencil {Kg3, Gmu3}
+    ("alpha_inert_phas",   -5.2654720, -10.00,  4.00,  0.45),
+    ("gamma_musc_phas",     8.7304195,  -2.00, 15.00,  0.65),
+    ("z_phas",              0.002,       0.000, 0.030, 0.0015),
+    ("p_phas",              1.58,        0.80, 12.00,  0.30),
+    # 4. Spinal CCR Covariant Pencil {Kdisc3, Gmu3, Kg3} & Fiber/Synergy Network
+    ("c_disc_ccr",          0.4521715,  -0.50,  6.00,  0.20),
+    ("gamma_musc_ccr",     -0.0303470,  -2.00,  2.00,  0.12),
+    ("c_grav_ccr",         -0.0894658,  -2.00,  1.50,  0.10),
+    ("kappa_obliq_ccr",     2.46,        0.00,  6.00,  0.30),
+    ("beta_obliq_ccr",      0.018,       0.000, 0.060, 0.004),
+    ("c_schur_obliq_ccr",   1.88,        0.00,  3.50,  0.20),
+    ("kappa_ia_local",      0.010,       0.0005,0.028, 0.0025),
+    ("kappa_ia_synergy",    0.005,       0.0000,0.018, 0.0015),
+    ("z_ccr",               0.004,       0.001, 0.025, 0.002),
     # 5. Chain Nullspace Anti-Buckling, Synaptic Lead & Cross-Bridge SRS
-    ("kappa_buckle",        1.25,    0.15,  3.50,  0.30),
-    ("beta_buckle",         0.34,    0.02,  0.80,  0.08),
-    ("tau_lead_pole",       0.013,   0.004, 0.025, 0.003),
-    ("srs_k_srs",           9.00,    0.50, 15.00,  2.00),
+    ("kappa_buckle",        0.64,        0.04,  1.20,  0.08),
+    ("beta_buckle",         0.023,       0.002, 0.060, 0.004),
+    ("tau_lead_pole",       0.021,       0.004, 0.035, 0.003),
+    ("srs_k_srs",           0.18,        0.05,  1.50,  0.06),
 ]
 
 
@@ -245,6 +257,8 @@ def main():
     ap.add_argument("--gens", type=int, default=12)
     ap.add_argument("--fast10", action="store_true", help="Use 10s APEO/YawMA (+15.8s LatEC) for rapid initial screening")
     ap.add_argument("--reset", action="store_true", help="Reset blackboard before running")
+    ap.add_argument("--sigma-scale", type=float, default=1.0, help="Multiplier on per-parameter initial CMA-ES stds")
+    ap.add_argument("--stop-max3", type=float, default=0.0, help="Early-stop once best_max3 <= threshold (0 disables early stop)")
     args = ap.parse_args()
 
     exact_15s = not args.fast10
@@ -283,7 +297,7 @@ def main():
     hi = np.array([s[3] for s in COORD_FREE_SPECS], dtype=float)
     span = hi - lo
     u0 = np.clip(np.array([(base_p[s[0]] - s[2]) / (s[3] - s[2]) for s in COORD_FREE_SPECS], dtype=float), 0.02, 0.98)
-    stds = [float(s[4] / (s[3] - s[2])) for s in COORD_FREE_SPECS]
+    stds = [float(args.sigma_scale * s[4] / (s[3] - s[2])) for s in COORD_FREE_SPECS]
 
     es = cma.CMAEvolutionStrategy(
         u0.tolist(),
@@ -297,10 +311,12 @@ def main():
         },
     )
 
-    print(f"=== Starting {len(names)}D Coupled 3-Axis Coordinate-Free CMA-ES (pop={args.popsize}, gens={args.gens}, exact_15s={exact_15s}) ===", flush=True)
+    print(f"=== Starting {len(names)}D Coupled 3-Axis Coordinate-Free CMA-ES (pop={args.popsize}, gens={args.gens}, sigma_scale={args.sigma_scale}, exact_15s={exact_15s}) ===", flush=True)
     for gen in range(1, args.gens + 1):
         t_g = time.time()
         us = es.ask()
+        if gen == 1 and len(us) > 0:
+            us[0] = u0.tolist()
         cands = []
         for idx, u in enumerate(us):
             x = lo + np.clip(np.asarray(u, dtype=float), 0.0, 1.0) * span
@@ -317,8 +333,8 @@ def main():
             f"AllTimeBest MAX3={bb['best_max3']:.1f} SUM3={bb['best_sum3']:.1f}",
             flush=True,
         )
-        if bb.get("all_under_5000") and exact_15s:
-            print("\n*** ALL THREE FULL-MODEL BODES ARE < 5,000 ON ONE COORDINATE-FREE VECTOR! ***", flush=True)
+        if args.stop_max3 > 0.0 and bb["best_max3"] <= args.stop_max3 and exact_15s:
+            print(f"\n*** STOP THRESHOLD REACHED (best_max3={bb['best_max3']:.1f} <= {args.stop_max3:.1f})! ***", flush=True)
             for m in MODES:
                 print_xray(f"WINNER [{bb.get('best_id')}]", bb["best_axes"][m])
             break

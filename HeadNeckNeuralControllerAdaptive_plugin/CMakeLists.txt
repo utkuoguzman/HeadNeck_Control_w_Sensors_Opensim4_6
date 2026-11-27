@@ -29,6 +29,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${OpenSim_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}/../vestibular_plugin
     ${CMAKE_CURRENT_SOURCE_DIR}/../proprioception_plugin
+    ${CMAKE_CURRENT_SOURCE_DIR}/../HeadNeckNeuralController_plugin
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE OSIMHEADNECKNEURALADAPTIVE_EXPORTS)
@@ -36,15 +37,18 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE OSIMHEADNECKNEURALADAPTIVE_EX
 if(WIN32)
     set(VEST_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../vestibular_plugin/build/Release/osimVestibular.lib")
     set(PROP_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../proprioception_plugin/build/Release/osimMillard12EqWithAff.lib")
+    set(NEURAL_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../HeadNeckNeuralController_plugin/build/Release/osimHeadNeckNeural.lib")
 else()
     set(VEST_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../vestibular_plugin/build/libosimVestibular.so")
     set(PROP_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../proprioception_plugin/build/libosimMillard12EqWithAff.so")
+    set(NEURAL_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../HeadNeckNeuralController_plugin/build/libosimHeadNeckNeural.so")
 endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE 
     ${OpenSim_LIBRARIES}
     ${VEST_LIB}
     ${PROP_LIB}
+    ${NEURAL_LIB}
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "osimHeadNeckNeuralAdaptive")

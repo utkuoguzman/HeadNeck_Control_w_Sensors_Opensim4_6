@@ -67,6 +67,9 @@ def apply_cli_overrides_and_inspect(controller, overrides):
             raise KeyError(f"Unknown HeadNeckNeuralController property: {key}")
         prop = controller.updPropertyByName(key)
         ptype = prop.getTypeName()
+        if ptype == "string":
+            osim.PropertyHelper.setValueString(str(val), prop)
+            continue
         if ptype == "Vec3":
             vx, vy, vz = _parse_vec3_value(val)
             osim.PropertyHelper.setValueVec3(float(vx), prop, 0)

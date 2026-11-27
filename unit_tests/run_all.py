@@ -34,6 +34,9 @@ from unit_tests.test_layer3_observers import LAYER3_TESTS
 from unit_tests.test_layer4_brainstem import LAYER4_TESTS
 from unit_tests.test_layer5_cortex import LAYER5_TESTS
 from unit_tests.test_layer6_spinal import LAYER6_TESTS
+from unit_tests.test_layer7_kuo20dof import LAYER7_TESTS
+from unit_tests.test_layer8_osc import LAYER8_TESTS
+from unit_tests.test_layer9_adaptive import LAYER9_TESTS
 
 LAYER_MAP: Dict[str, List[Callable[[], BlockReport]]] = {
     "plant": LAYER1_TESTS,
@@ -42,6 +45,9 @@ LAYER_MAP: Dict[str, List[Callable[[], BlockReport]]] = {
     "brainstem": LAYER4_TESTS,
     "cortex": LAYER5_TESTS,
     "spinal": LAYER6_TESTS,
+    "kuo20dof": LAYER7_TESTS,
+    "osc": LAYER8_TESTS,
+    "adaptive": LAYER9_TESTS,
 }
 
 ALL_TESTS: List[Callable[[], BlockReport]] = [fn for tests in LAYER_MAP.values() for fn in tests]
@@ -77,7 +83,7 @@ def save_summary_plot(reports: List[BlockReport], out_png: str) -> None:
     tot_checks = sum(len(r.checks) for r in reports)
     pass_checks = sum(sum(1 for c in r.checks if c.passed) for r in reports)
     ax.set_title(
-        f"21-Block Neurobiomechanical Functional Unit Test Scorecard:  {n_pass}/{n} Blocks PASS  ({pass_checks}/{tot_checks} Assertions)",
+        f"{n}-Block Neurobiomechanical Functional Unit Test Scorecard:  {n_pass}/{n} Blocks PASS  ({pass_checks}/{tot_checks} Assertions)",
         fontsize=12.5, fontweight="bold", pad=12, color="#0f172a",
     )
     plt.tight_layout()

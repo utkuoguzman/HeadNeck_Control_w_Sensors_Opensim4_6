@@ -99,7 +99,9 @@ def test_B11_fusimotor_efference_cancellation() -> BlockReport:
                     "enable_efference_cancellation": eff_on,
                     "enable_fusimotor": True,
                     "enable_vcr": True,
-                    "c_disc_ccr": 0.60,
+                    "c_disc_ccr": 0.60, "gamma_musc_ccr": 0.0, "c_grav_ccr": 0.0,
+                    "kappa_obliq_ccr": 0.0, "beta_obliq_ccr": 0.0, "c_schur_obliq_ccr": 0.0,
+                    "kappa_ia_local": 0.003, "kappa_ia_synergy": 0.002,
                     "omega_task": 6.5, "zeta_task": 0.90, "c_grav_task": 0.75, "c_disc_task": 1.50, "ki_task": 2.2,
                     "urgency": 1.0, "desired_rotation_vec": (0.0, 0.0, 0.0),
                 }

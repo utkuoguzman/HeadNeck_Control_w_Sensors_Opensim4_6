@@ -93,6 +93,14 @@ def read_out_vec3(component, name: str, state) -> np.ndarray:
     return np.array([float(v.get(0)), float(v.get(1)), float(v.get(2))], dtype=float)
 
 
+def read_out_vec(component, name: str, state) -> np.ndarray:
+    out = osim.OutputVector.safeDownCast(component.getOutput(name))
+    if out is None:
+        raise RuntimeError(f"OutputVector '{name}' not found on {component.getName()}")
+    v = out.getValue(state)
+    return np.array([float(v.get(i)) for i in range(v.size())], dtype=float)
+
+
 def set_ctrl_vec3(controller, prop_name: str, v) -> None:
     prop = controller.updPropertyByName(prop_name)
     osim.PropertyHelper.setValueVec3(float(v[0]), prop, 0)

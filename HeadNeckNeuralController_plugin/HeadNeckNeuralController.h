@@ -11,6 +11,16 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+  #ifdef OSIMHEADNECKNEURAL_EXPORTS
+    #define OSIMHEADNECKNEURAL_API __declspec(dllexport)
+  #else
+    #define OSIMHEADNECKNEURAL_API __declspec(dllimport)
+  #endif
+#else
+  #define OSIMHEADNECKNEURAL_API
+#endif
+
 namespace OpenSim {
 
 /**
@@ -25,7 +35,7 @@ namespace OpenSim {
  *
  * Zero Euler/Cardan coordinate names exist anywhere in controller properties, states, outputs, or control laws.
  */
-class HeadNeckNeuralController : public Controller {
+class OSIMHEADNECKNEURAL_API HeadNeckNeuralController : public Controller {
 OpenSim_DECLARE_CONCRETE_OBJECT(HeadNeckNeuralController, Controller);
 
 public:
@@ -91,8 +101,20 @@ public:
         "Tonic VCR 2nd-order filter primary pole [rad/s] (default: 12.0)");
     OpenSim_DECLARE_PROPERTY(ki_grav_ton, double,
         "Brainstem INC/MVN leaky verticality integrator rate [1/s] multiplying K_g,3 (identically 0 around gravity; default: 0.35)");
+    OpenSim_DECLARE_PROPERTY(c_musc_ki_ton, double,
+        "Covariant horizontal muscle-capacity weight [1/s] on G_mu,H inside brainstem tonic verticality integrator pencil (default: 0.0)");
     OpenSim_DECLARE_PROPERTY(tau_ton_int, double,
         "Brainstem tonic verticality integrator leak time constant [s] (default: 4.0)");
+    OpenSim_DECLARE_PROPERTY(c_ton_schur, double,
+        "Brainstem somatogravic horizontal Schur-complement unloading gain [-] on G_mu,H<-g * G_mu,gg^+ * G_mu,g<-H (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(tau_ton_schur, double,
+        "Brainstem somatogravic horizontal Schur-complement low-pass time constant [s] (default: 0.60)");
+    OpenSim_DECLARE_PROPERTY(beta_ton_schur, double,
+        "Brainstem band-limited tonic-velocity horizontal Schur-complement unloading time scale [s] in [0, 0.35] (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(c_oto_schur, double,
+        "Brainstem 3rd-order regular-otolith somatogravic tilt gain [-] on G_mu,H<-g * G_mu,gg^+ * G_mu,g<-H (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(tau_oto_schur, double,
+        "Brainstem 3rd-order regular-otolith somatogravic low-pass time constant [s] (default: 2.0)");
 
     // D_sc = omega_sc * I_3 + beta_musc_sc * G_mu,3 + c_disc_sc * K_disc,3 + c_grav_sc * K_g,3
     OpenSim_DECLARE_PROPERTY(omega_sc, double,
@@ -108,7 +130,11 @@ public:
     OpenSim_DECLARE_PROPERTY(p_sc, double,
         "Semicircular canal VCR 2nd-order filter primary pole [rad/s] (default: 18.0)");
     OpenSim_DECLARE_PROPERTY(c_omega_p_sc, double,
-        "Covariant natural-frequency pole boost [-] scaling p_sc by I_3^-1 * K_disc,3 (default: 0.0)");
+        "Covariant graviceptive canal pole weight [s] scaling I_3^-1 * K_g,3 inside PSD pole pencil (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(c_musc_p_sc, double,
+        "Covariant muscle-capacity canal pole weight [rad*s] scaling I_3^-1 * G_mu,3 inside PSD pole pencil (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(c_inert_sc, double,
+        "Semicircular canal calyx-afferent fractional inertial relief gain in [0, 0.65] on I_3 * alpha_canal (default: 0.0)");
 
     // Phasic otolith acts on coordinate-free cross product eta_a = u_up_head x delta_f_head in so(3):
     // K_phas = alpha_inert_phas * (K_g,3 / g) + gamma_musc_phas * (G_mu,3 / g) + c_disc_phas * (K_disc,3 / g)
@@ -170,6 +196,12 @@ public:
         "Covariant spinal CCR stiffness weight on muscle capacity tensor G_mu,3 [-] (default: 0.04)");
     OpenSim_DECLARE_PROPERTY(c_grav_ccr, double,
         "Covariant spinal CCR stiffness multiple on gravitational Hessian K_g,3 [-] (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(kappa_obliq_ccr, double,
+        "Covariant spinal CCR decoupling gain [-] on traceless off-diagonal muscle cross-coupling tensor G_mu,off = G_mu,3^raw - G_mu,3 (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(beta_obliq_ccr, double,
+        "Covariant spinal CCR velocity decoupling time scale [s] on traceless off-diagonal muscle coupling tensor G_mu,off (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(c_schur_obliq_ccr, double,
+        "Covariant spinal CCR horizontal Schur-complement unloading gain [-] on G_mu,H<-g * G_mu,gg^+ * G_mu,g<-H (default: 0.0)");
     OpenSim_DECLARE_PROPERTY(z_ccr, double,
         "Spinal CCR velocity lead time constant [s] (default: 0.008)");
     OpenSim_DECLARE_PROPERTY(p_ccr, double,
@@ -247,6 +279,36 @@ public:
     OpenSim_DECLARE_PROPERTY(noise_seed, int, "Deterministic PRNG seed for noise bank (default: 42)");
     OpenSim_DECLARE_PROPERTY(noise_scale, double, "Global amplitude scale for physiological noise (default: 1.0)");
 
+    // --- 7. Generalized Manifold Topology & Per-Muscle u0 Properties (for arbitrary d-DOF / M-muscle models) ---
+    OpenSim_DECLARE_LIST_PROPERTY(baseline_muscle_excitations, double,
+        "Optional per-muscle static equilibrium baseline excitations u0 in [0, 1]^M (empty uses legacy table / default_activation)");
+    OpenSim_DECLARE_PROPERTY(eps_musc_metric, double,
+        "Dimensionless muscle-capacity metric regularization on W_d = K_disc,d + eps_musc_metric * G_mu,d (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(decoder_tikhonov_eps, double,
+        "Tikhonov regularization [m^2] on J_l * J_l^T inside kinematic spindle decoder (default: 1e-8)");
+    OpenSim_DECLARE_PROPERTY(use_tonic_nullspace_posture, bool,
+        "Use pure tendon-compensated Group II posture cuneate_neck_q inside anti-buckling stiffness (default: false)");
+
+    // --- 8. 4-Priority Operational Space Control (OSC), S^2 Gaze Ray & Isometric Muscle Nullspace ---
+    OpenSim_DECLARE_PROPERTY(task_station_body, std::string,
+        "Target anatomical body name in BodySet for direct SE(3)* spatial wrench interface (empty='skull')");
+    OpenSim_DECLARE_PROPERTY(task_station_offset, SimTK::Vec3,
+        "Body-local station offset r_loc [m] on task_station_body where commanded_force_vec acts (default: (0,0,0))");
+    OpenSim_DECLARE_PROPERTY(commanded_moment_vec, SimTK::Vec3,
+        "Direct external SE(3)* moment vector [Nm] in neutral anatomical triad mapped via J_w,S^T (default: (0,0,0))");
+    OpenSim_DECLARE_PROPERTY(commanded_force_vec, SimTK::Vec3,
+        "Direct external SE(3)* linear force vector [N] in neutral anatomical triad mapped via J_v,S^T (default: (0,0,0))");
+    OpenSim_DECLARE_PROPERTY(enable_gaze_ray_priority, bool,
+        "Enable torsion-free Priority-1 sightline pointing on S^2 (Donders'/Listing's manifold; default: false)");
+    OpenSim_DECLARE_PROPERTY(gaze_ray_local_dir, SimTK::Vec3,
+        "Unit sightline direction fixed in anatomical skull frame (default: (1,0,0))");
+    OpenSim_DECLARE_PROPERTY(desired_gaze_dir, SimTK::Vec3,
+        "Desired unit sightline direction on S^2 in anatomical trunk triad (default: (1,0,0))");
+    OpenSim_DECLARE_PROPERTY(use_dynamically_consistent_osc, bool,
+        "Use Khatib M_d^-1 dynamically-consistent Priority-1 nullspace projector N_1^T (default: false)");
+    OpenSim_DECLARE_PROPERTY(coactivation_null_preload, double,
+        "Priority-4 ker(J_l) isometric SRS co-contraction preload weight in [0, 0.85] (default: 0.0)");
+
     HeadNeckNeuralController();
 
     // --- Coordinate-Free 3D Geometric & Diagnostic Outputs (All Vec3s in Unified Spatial/Anatomical Basis [X, Y, Z]) ---
@@ -270,6 +332,8 @@ public:
     OpenSim_DECLARE_OUTPUT(dbg_phasic_oto_input, SimTK::Vec3, getDbgPhasicOtoInput, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_canal_irr_head, SimTK::Vec3, getDbgCanalIrrHead, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_vol_shift_wrench, SimTK::Vec3, getDbgVolShiftWrench, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_osc_accel_leak, double, getDbgOscAccelLeak, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_null_coact_torque_err, double, getDbgNullCoactTorqueErr, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_w_oto_rw, double, getDbgWOtoRw, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_vol_gate, double, getDbgVolGate, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_tensor_inertia_diag, SimTK::Vec3, getDbgInertiaDiag, SimTK::Stage::Velocity);
@@ -288,7 +352,7 @@ public:
     SimTK::Vec3 getObserverVelocityVector(const SimTK::State& state) const;
 
     SimTK::Vec3 getDbgVcrTorque(const SimTK::State&) const { return dbg_last_vcr_torque; }
-    SimTK::Vec3 getDbgVolTorque(const SimTK::State&) const { return dbg_last_vol_torque; }
+    SimTK::Vec3 getDbgVolTorque(const SimTK::State& state) const;
     SimTK::Vec3 getDbgCcrTorque(const SimTK::State&) const { return dbg_last_ccr_torque; }
     SimTK::Vec3 getDbgBuckleTorque(const SimTK::State&) const { return dbg_last_buckle_torque; }
     SimTK::Vec3 getDbgQpDelivered3Dof(const SimTK::State&) const { return dbg_last_qp_delivered_3dof; }
@@ -297,6 +361,8 @@ public:
     SimTK::Vec3 getDbgPhasicOtoInput(const SimTK::State&) const { return dbg_last_phasic_oto_input; }
     SimTK::Vec3 getDbgCanalIrrHead(const SimTK::State&) const { return dbg_last_canal_irr_head; }
     SimTK::Vec3 getDbgVolShiftWrench(const SimTK::State&) const { return dbg_last_vol_shift_wrench; }
+    double getDbgOscAccelLeak(const SimTK::State&) const { return dbg_last_osc_accel_leak; }
+    double getDbgNullCoactTorqueErr(const SimTK::State&) const { return dbg_last_null_coact_torque_err; }
     double getDbgWOtoRw(const SimTK::State&) const { return dbg_last_w_oto_rw; }
     double getDbgVolGate(const SimTK::State&) const { return dbg_last_vol_gate; }
     SimTK::Vec3 getDbgInertiaDiag(const SimTK::State&) const { return SimTK::Vec3(tensor_I3(0,0), tensor_I3(1,1), tensor_I3(2,2)); }
@@ -311,8 +377,13 @@ protected:
     void extendAddToSystem(SimTK::MultibodySystem& system) const override;
     void extendConnectToModel(Model& model) override;
     void extendInitStateFromProperties(SimTK::State& state) const override;
+    virtual void computeExtraStateDerivatives(const SimTK::State&) const {}
+    virtual SimTK::Vec3 computeAdaptiveWrenchOverride(
+        const SimTK::State&, const SimTK::Vec3&, const SimTK::Vec3&, bool& replace_reflex_wrench) const {
+        replace_reflex_wrench = false;
+        return SimTK::Vec3(0.0);
+    }
 
-private:
     struct CanalFilterParameters {
         double denominator_constant_a0;
         double denominator_linear_a1;
@@ -328,6 +399,7 @@ private:
         SimTK::Vec3 est_head_rotvec_4b{0.0};                  // Branch 3->4 (13.0 ms): lead-compensated Mahony log(R_A^W)
         SimTK::Vec3 est_head_rotvec_4a{0.0};                  // Branch 3->2B (1.5 ms): lead-compensated Mahony log(R_A^W)
         SimTK::Vec3 canal_irr_omega_2a{0.0};                  // Branch 2A (2.0 ms): irregular canal omega in frame A
+        SimTK::Vec3 canal_alpha_2a{0.0};                      // Branch 2A (2.0 ms): band-limited canal angular accel in frame A
         SimTK::Vec3 canal_luen_omega_2b{0.0};                 // Branch 2B (3.0 ms): regular canal Luenberger omega in skull H
         SimTK::Vec3 oto_irr_force_2a{0.0};                    // Branch 2A (2.0 ms): irregular otolith specific force in skull H
         SimTK::Vec3 oto_luen_force_2b{0.0};                   // Branch 2B (3.0 ms): regular Luenberger specific force in skull H
@@ -404,16 +476,29 @@ private:
     mutable SimTK::Matrix Pi_null_wrench_d;                   // d x d zero-net-attitude wrench projector I_d - J_w^T * J_w_pinv^T
 
     mutable SimTK::Matrix M_neck_d;                           // d x d constrained Riemannian mass-inertia tensor
+    mutable SimTK::Matrix M_neck_inv_d;                       // d x d inverse inertia tensor M_d^-1
     mutable SimTK::Matrix Kg_neck_d;                          // d x d gravitational destabilizing Hessian -nabla^2 V_g
     mutable SimTK::Matrix Kdisc_neck_d;                       // d x d passive osteoligamentous stiffness tensor
     mutable SimTK::Matrix Ddisc_neck_d;                       // d x d passive osteoligamentous damping tensor
     mutable SimTK::Matrix Gmu_neck_d;                         // d x d muscle structural capacity tensor J_l * F_max * J_l^T
 
+    mutable std::vector<std::string> cached_body_names;
+    mutable std::vector<SimTK::Vec3> cached_body_com_loc;
+    mutable std::vector<SimTK::Mat33> cached_body_R0_W;
+    mutable SimTK::Mat33 cached_R_A0_W{1.0};
+    mutable std::vector<std::vector<SimTK::Vec3>> cached_body_v_cols;
+    mutable std::vector<std::vector<SimTK::Vec3>> cached_body_w_cols;
+
     mutable SimTK::Mat33 tensor_I3{1.0};                      // 3 x 3 kinetic metric I_3 on so(3)*
     mutable SimTK::Mat33 tensor_Kg3{0.0};                     // 3 x 3 PSD gravitational Hessian K_g,3 on so(3)*
     mutable SimTK::Mat33 tensor_Kdisc3{1.0};                  // 3 x 3 osteoligamentous stiffness K_disc,3 on so(3)*
     mutable SimTK::Mat33 tensor_Gmu3{1.0};                    // 3 x 3 muscle capacity tensor G_mu,3 on so(3)*
-    mutable SimTK::Mat33 tensor_Omega_sq{1.0};                // 3 x 3 intrinsic squared natural frequency I_3^-1 * K_disc,3
+    mutable SimTK::Mat33 tensor_Omega_sq{0.0};                // 3 x 3 graviceptive squared frequency I_3^-1 * K_g,3
+    mutable SimTK::Mat33 tensor_Omega_musc_sq{0.0};           // 3 x 3 muscle-capacity rate operator I_3^-1 * G_mu,3
+    mutable SimTK::Mat33 tensor_I3_horiz{0.0};                // 3 x 3 horizontal graviceptive inertia Pi_H * I_3 * Pi_H
+    mutable SimTK::Mat33 tensor_Gmu_horiz{0.0};               // 3 x 3 horizontal graviceptive restriction Pi_H * G_mu,3 * Pi_H
+    mutable SimTK::Mat33 tensor_Gmu_off{0.0};                 // 3 x 3 directed oblique muscle coupling Pi_g * G_mu,3^raw * Pi_H
+    mutable SimTK::Mat33 tensor_Gmu_schur{0.0};               // 3 x 3 horizontal Schur-complement oblique stiffness G_Hg * G_gg^+ * G_gH
 
     mutable SimTK::Matrix moment_arm_q0;                      // d x M baseline muscle moment arms
     mutable std::vector<SimTK::Matrix> moment_arm_d1;         // d elements of (d x M) 1st-order Taylor slopes
@@ -464,9 +549,15 @@ private:
         std::vector<double>& out_qd_null,
         std::vector<double>& out_qdd_null,
         double& out_gamma_ik) const;
+    void solveActiveSetAttitudeIK(
+        const SimTK::Vec3& xi_in,
+        std::vector<double>& out_dq_rom_null,
+        std::vector<double>& out_dq_star) const;
 
     // --- Muscle, Spindle, GTO, Renshaw, Ligament & State Caches ---
     mutable std::vector<int> active_muscle_indices;
+    mutable std::vector<int> inactive_muscle_indices;
+    mutable std::vector<const StateVariable*> inactive_muscle_svs;
     mutable std::vector<std::string> muscle_names;
     mutable std::vector<const StateVariable*> state_variable_cervico_collic;
     mutable std::vector<const StateVariable*> state_variable_cervico_collic_vel;
@@ -494,6 +585,7 @@ private:
     mutable const StateVariable* state_variable_highg_acc_env = nullptr;
     mutable const StateVariable* state_variable_oto_reweight_env = nullptr;
     mutable const StateVariable* state_variable_cuneate_rot[3] = {nullptr};
+    mutable const StateVariable* state_variable_bkl_null[32] = {nullptr};
     mutable const StateVariable* state_variable_cuneate_shift[3] = {nullptr};
     mutable const StateVariable* state_variable_obs_pos_wash[3] = {nullptr};
     mutable const StateVariable* state_variable_obs_vel_wash[3] = {nullptr};
@@ -512,6 +604,10 @@ private:
     mutable const StateVariable* state_variable_tonic_state[3] = {nullptr};
     mutable const StateVariable* state_variable_tonic_vel[3] = {nullptr};
     mutable const StateVariable* state_variable_tonic_int[3] = {nullptr};
+    mutable const StateVariable* state_variable_tonic_sg[3] = {nullptr};
+    mutable const StateVariable* state_variable_oto_sg1[3] = {nullptr};
+    mutable const StateVariable* state_variable_oto_sg2[3] = {nullptr};
+    mutable const StateVariable* state_variable_oto_sg3[3] = {nullptr};
     mutable const StateVariable* state_variable_canal_state[3] = {nullptr};
     mutable const StateVariable* state_variable_canal_vel[3] = {nullptr};
     mutable const StateVariable* state_variable_phasic_state[3] = {nullptr};
@@ -569,6 +665,8 @@ private:
     mutable SimTK::Vec3 dbg_last_phasic_oto_input{0.0};
     mutable SimTK::Vec3 dbg_last_canal_irr_head{0.0};
     mutable SimTK::Vec3 dbg_last_vol_shift_wrench{0.0};
+    mutable double dbg_last_osc_accel_leak = 0.0;
+    mutable double dbg_last_null_coact_torque_err = 0.0;
     mutable double dbg_last_w_oto_rw = 1.0;
     mutable double dbg_last_vol_gate = 0.0;
 

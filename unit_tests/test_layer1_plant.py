@@ -183,6 +183,7 @@ def test_B03_crossbridge_srs() -> BlockReport:
                 ctrl_overrides={
                     "enable_vcr": False, "enable_ccr": False, "enable_task_controller": False,
                     "enable_antibuckling": False, "enable_gto_reflex": False, "enable_renshaw": False, "enable_ligament_reflex": False,
+                    "srs_k_srs": 9.0,
                 },
                 prescribed_coords={"pitch1": make_spline(ts, 0.35 * ang), "pitch2": make_spline(ts, 0.65 * ang)},
                 lock_neck_except=("pitch1", "pitch2"),
