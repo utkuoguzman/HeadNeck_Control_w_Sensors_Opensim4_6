@@ -234,6 +234,8 @@ public:
         "Lamina IX Renshaw cell recurrent inhibition dimensionless gain (default: 0.16)");
     OpenSim_DECLARE_PROPERTY(tau_renshaw, double,
         "Renshaw cell membrane decay time constant [s] (default: 0.022)");
+    OpenSim_DECLARE_PROPERTY(k_act_feedback, double,
+        "Local inner activation feedback gain K_a (Goldfarb 2014 / Mansouri Fig. 5.1f) compensating muscle activation/deactivation asymmetry.");
     OpenSim_DECLARE_PROPERTY(K_lig_protective, double,
         "Articular ligamento-muscular protective reflex gain (default: 0.09)");
     OpenSim_DECLARE_PROPERTY(p_lig_reflex, double,
@@ -383,6 +385,8 @@ protected:
         replace_reflex_wrench = false;
         return SimTK::Vec3(0.0);
     }
+    virtual void addAdaptiveNullspaceWrench(
+        const SimTK::State&, int /*d_cap*/, const SimTK::Matrix& /*active_null_proj*/, double* /*null_tot_d*/) const {}
 
     struct CanalFilterParameters {
         double denominator_constant_a0;
@@ -473,7 +477,8 @@ protected:
     mutable SimTK::Matrix J_com_d;                            // 3 x d linear Jacobian of skull COM relative to trunk
     mutable SimTK::Matrix P_comp_d;                           // d x 3 compliant-equilibrium chain distribution (J_w * P_comp = I_3)
     mutable SimTK::Matrix Pi_null_d;                          // d x d compliant nullspace projector I_d - P_comp * J_w
-    mutable SimTK::Matrix Pi_null_wrench_d;                   // d x d zero-net-attitude wrench projector I_d - J_w^T * J_w_pinv^T
+    mutable SimTK::Matrix Pi_null_wrench_d;                   // d x d zero-net-attitude wrench projector I_d - J_w^T * P_comp^T
+    mutable SimTK::Matrix N_dyn_wrench_d;                     // d x d Khatib dynamically-consistent nullspace wrench projector I_d - J_w^T * Lambda_w * J_w * M_d^-1
 
     mutable SimTK::Matrix M_neck_d;                           // d x d constrained Riemannian mass-inertia tensor
     mutable SimTK::Matrix M_neck_inv_d;                       // d x d inverse inertia tensor M_d^-1
@@ -552,7 +557,8 @@ protected:
     void solveActiveSetAttitudeIK(
         const SimTK::Vec3& xi_in,
         std::vector<double>& out_dq_rom_null,
-        std::vector<double>& out_dq_star) const;
+        std::vector<double>& out_dq_star,
+        SimTK::Vec3& out_lam3_rom) const;
 
     // --- Muscle, Spindle, GTO, Renshaw, Ligament & State Caches ---
     mutable std::vector<int> active_muscle_indices;
@@ -584,6 +590,7 @@ protected:
     mutable const StateVariable* state_variable_vs_omega[3] = {nullptr};
     mutable const StateVariable* state_variable_highg_acc_env = nullptr;
     mutable const StateVariable* state_variable_oto_reweight_env = nullptr;
+    mutable const StateVariable* state_variable_drive_cov[7] = {nullptr};
     mutable const StateVariable* state_variable_cuneate_rot[3] = {nullptr};
     mutable const StateVariable* state_variable_bkl_null[32] = {nullptr};
     mutable const StateVariable* state_variable_cuneate_shift[3] = {nullptr};

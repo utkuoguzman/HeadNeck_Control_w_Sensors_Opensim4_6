@@ -1,10 +1,10 @@
 {
-  "timestamp": "2026-11-27 10:51:49",
-  "wall_s": 915.83,
-  "blocks_passed": 33,
-  "blocks_total": 33,
-  "assertions_passed": 98,
-  "assertions_total": 98,
+  "timestamp": "2026-11-28 20:08:54",
+  "wall_s": 3033.92,
+  "blocks_passed": 34,
+  "blocks_total": 34,
+  "assertions_passed": 102,
+  "assertions_total": 102,
   "reports": [
     {
       "block_id": "B01",
@@ -12,7 +12,7 @@
       "title": "6-DOF Neutral Equilibrium & 72-Muscle Tonic Balance (u0)",
       "scenario": "All reflexes & voluntary OFF (enable_vcr=F, enable_ccr=F, enable_task=F, enable_antibuckling=F); 1.0s quiet stance from q=0.",
       "passed": true,
-      "wall_s": 10.02,
+      "wall_s": 23.25,
       "error": "",
       "checks": [
         {
@@ -669,13 +669,13 @@
       "title": "Chain Nullspace Anti-Buckling & Bounded QP Synergy Allocation",
       "scenario": "(a) S-buckling couple (p1=+2Nm, p2=-2Nm) -> tau_buckle[2] matches nullspace K_disc law; (b) Pure voluntary pitch torque command -> QP delivered matches requested within 5%.",
       "passed": true,
-      "wall_s": 18.02,
+      "wall_s": 42.35,
       "error": "",
       "checks": [
         {
           "check_id": "B20.1_antibuckling_sign_mag",
-          "expected": "S-buckling couple (p1=+8.7, p2=-17.8, diff=+26.4d) -> tau_buckle[2] ~ +0.480 Nm (\u00b118%)",
-          "actual": "+0.447 Nm (err=7.0%)",
+          "expected": "S-buckling couple (p1=+8.7, p2=-17.6, diff=+26.3d) -> tau_buckle[2] ~ +0.478 Nm (\u00b118%)",
+          "actual": "+0.449 Nm (err=6.0%)",
           "passed": true,
           "margin": ""
         },
@@ -805,30 +805,30 @@
     {
       "block_id": "B25",
       "layer": "kuo20dof",
-      "title": "20-DOF Topology, 98-Muscle Rosetta-Stone Import & Rank-20 Actuation",
-      "scenario": "Verify 0 couplers, 20 free cervical DOFs, 98 non-eye muscles (incl. 26 multifidus), rank(G_mu,20)==20, and Zero-RPY controller XML.",
+      "title": "20-DOF Topology, 72 HYOID Muscles, 12 AF_ Discs & Rank-20 G_mu",
+      "scenario": "Verify 0 couplers, 20 free cervical DOFs, 72 HYOID muscles w/ SRS (0 mult-), 79 DynamicLigamentForces (12 AF_), 8 zero-K viscous bushings, rank==20, Zero-RPY.",
       "passed": true,
-      "wall_s": 3.45,
+      "wall_s": 10.12,
       "error": "",
       "checks": [
         {
-          "check_id": "B25.1_discovered_20dof_98mus",
-          "expected": "0 couplers, 20 neck DOFs, 98 non-eye muscles (26 mult w/ SRS), 67 ligs, 8 bushings",
-          "actual": "couplers=0, dof=20, mus=98, mult_srs=26, lig=67, bush=8",
+          "check_id": "B25.1_discovered_20dof_96mus_79lig",
+          "expected": "0 couplers, 20 DOFs, 96 mus (72 HYOID + 24 mult- in [10,32] N, all SRS), 79 ligs (12 AF_), 8 missing-axis viscous bushings",
+          "actual": "couplers=0, dof=20, mus=96, mult=24 ([10.1,31.1]N), srs=96, lig=79 (af=12), bush=8 (missing_axis_ok=True, minC=0.117)",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B25.2_full_rank20_actuation",
           "expected": "rank(G_mu,20) == 20 and lambda_min(G_mu,20) > 1e-3",
-          "actual": "rank=20, lambda_min=0.0216",
+          "actual": "rank=20, lambda_min=0.0169",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B25.3_neutral_zone_metric_cond",
           "expected": "Finite positive tensors (Kg[1]~0) and 0 RPY matches in <HeadNeckNeuralController>",
-          "actual": "rpy_hits=0, I=[0.1047, 0.0187, 0.0837], Gm=[3.424, 0.912, 2.158]",
+          "actual": "rpy_hits=0, I=[0.103, 0.0188, 0.1059], Gm=[3.418, 0.966, 2.397]",
           "passed": true,
           "margin": ""
         }
@@ -837,30 +837,30 @@
     {
       "block_id": "B26",
       "layer": "kuo20dof",
-      "title": "98-Muscle Bounded 1g Equilibrium (u0) & Euler Buckling Margin",
-      "scenario": "Verify bounded 1g static u0 (max |qddot(0)| < 5 deg/s^2), lambda_min(K_disc+SRS - K_g,20) > 0, and 1.0s free 20-DOF quiet hold.",
+      "title": "72-Muscle Bounded 1g Equilibrium (u0) & Euler Buckling Margin",
+      "scenario": "Verify bounded 1g static u0 (len==72, max |qddot(0)| < 5 deg/s^2), lambda_min(K_disc+SRS - K_g,20) > 0, and 1.0s free 20-DOF quiet hold.",
       "passed": true,
-      "wall_s": 19.1,
+      "wall_s": 41.18,
       "error": "",
       "checks": [
         {
           "check_id": "B26.1_u0_bounds_and_init_accel",
-          "expected": "len(u0)>=96 in [0.010, 0.285] (mean < 0.08) and max |qddot(0)| < 5.0 deg/s^2",
-          "actual": "n_u0=96, range=[0.0101, 0.2827], mean=0.0744, max_qdd0=0.015 deg/s^2",
+          "expected": "len(u0)==96 in [0.010, 0.285] (mean < 0.08) and max |qddot(0)| < 5.0 deg/s^2",
+          "actual": "n_u0=96, range=[0.0100, 0.2000], mean=0.0494, max_qdd0=0.009 deg/s^2",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B26.2_euler_buckling_margin",
           "expected": "lambda_min(K_disc+SRS - K_g,20) > 0 (positive Euler column stability margin)",
-          "actual": "lambda_min=+11.4094 Nm/rad",
+          "actual": "lambda_min=+13.2698 Nm/rad",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B26.3_quiet_1g_upright_hold",
           "expected": "t=1.0s quiet stance: skull drift < 0.6 deg and max |q_k| < 1.2 deg",
-          "actual": "skull=(0.079, 0.03, 0.008) deg, max_q=0.077 deg",
+          "actual": "skull=(-0.007, -0.0, -0.0) deg, max_q=0.001 deg",
           "passed": true,
           "margin": ""
         }
@@ -872,20 +872,20 @@
       "title": "Rank-17 Nullspace S/W Anti-Buckling & 80 N Flexion Impact",
       "scenario": "Pulse alternating sagittal C2-C6 zigzag couples (+/-0.6 Nm) with anti-buckling ON vs OFF, then test 80 N x 25 ms -X flexion pulse on free 20-DOF spine.",
       "passed": true,
-      "wall_s": 53.2,
+      "wall_s": 104.2,
       "error": "",
       "checks": [
         {
           "check_id": "B27.1_rank17_zigzag_damping",
-          "expected": "Anti-buckling + fiber Ia ON reduces residual zigzag q_rms at 0.65s by > 35%",
-          "actual": "OFF=1.739 deg -> ON=1.091 deg (reduction=37.3%)",
+          "expected": "Anti-buckling + fiber Ia ON reduces residual 72-muscle zigzag q_rms at 0.65s by > 30%",
+          "actual": "OFF=2.177 deg -> ON=1.484 deg (reduction=31.8%)",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B27.2_80N_impact_survival",
           "expected": "80 N x 25 ms -X pulse: 0 aborts, peak skull < 18 deg, final |omega| < 35 deg/s",
-          "actual": "peak_exc=6.50 deg, final_omega=1.94 deg/s",
+          "actual": "peak_exc=11.18 deg, final_omega=11.25 deg/s",
           "passed": true,
           "margin": ""
         }
@@ -897,7 +897,7 @@
       "title": "Spatial Wrench SE(3)* & Task Station Jacobian Routing",
       "scenario": "Apply commanded_force_vec at shifted skull task_station_offset (+8cm, +5cm, 0) and route commanded_moment_vec to cerv4 vs skull on 20-DOF spine.",
       "passed": true,
-      "wall_s": 14.21,
+      "wall_s": 42.3,
       "error": "",
       "checks": [
         {
@@ -909,8 +909,8 @@
         },
         {
           "check_id": "B28.2_cervical_body_station_routing",
-          "expected": "cerv4 moment isolates lower cervical joints: |qdd_aux1(cerv4)| < 0.15*|qdd_aux1(skull)| and pitch2 > 5 deg/s^2",
-          "actual": "aux1(cerv4)=2.21 vs aux1(skull)=124.32, pitch2(cerv4)=170.41 deg/s^2",
+          "expected": "cerv4 flexion routing isolates C0-C1: |tau_aux1(cerv4)| < 0.10*|tau_aux1(skull)|, |tau_low_sum(cerv4)| > 0.15 Nm, |tau_p2(cerv4)| > 0.04 Nm, |qdd_p2| > 5 deg/s^2",
+          "actual": "tau_aux1: cerv4=+0.0056 vs skull=-1.5827 Nm, tau_p2(cerv4)=-1.5868 Nm (low_sum=-6.3405 Nm), qdd_p2=627.19 deg/s^2",
           "passed": true,
           "margin": ""
         }
@@ -920,22 +920,22 @@
       "block_id": "B29",
       "layer": "osc",
       "title": "Priority-1 S^2 Gaze Ray (Donders') & 20-DOF ROM Redistribution",
-      "scenario": "Command oblique (+18d az, +12d el) S^2 gaze ray verifying zero torsion along s_hat, then clamp C0-C1 to +-4 deg during a +18 deg 20-DOF nod.",
+      "scenario": "Command oblique (+18d az, +12d el) S^2 gaze ray verifying zero torsion along s_hat, then clamp C0-C1 to +-2 deg during a -18 deg 20-DOF sagittal flexion nod.",
       "passed": true,
-      "wall_s": 135.07,
+      "wall_s": 186.52,
       "error": "",
       "checks": [
         {
           "check_id": "B29.1_s2_gaze_donders_zero_torsion",
           "expected": "Final S^2 gaze error < 1.8 deg and max |s_hat . dbg_vol_torque| < 1e-6 Nm",
-          "actual": "gaze_err=1.360 deg, max_torsion=1.110e-16 Nm",
+          "actual": "gaze_err=1.185 deg, max_torsion=1.110e-16 Nm",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B29.2_rom_redistribution_20dof",
-          "expected": "|aux1jnt_r3| <= 2.3 deg, lower_sum < -13.5 deg, skull pitch in [-20.5, -15.5] deg",
-          "actual": "aux1=-0.66 deg, lower_sum=-16.46 deg, skull=-17.04 deg",
+          "expected": "|C0_C1_pitch| <= 2.3 deg, lower_sum < -13.5 deg, skull pitch in [-20.5, -15.5] deg",
+          "actual": "aux1=-1.02 deg, lower_sum=-18.35 deg, skull=-19.38 deg",
           "passed": true,
           "margin": ""
         }
@@ -947,20 +947,20 @@
       "title": "Dynamically-Consistent Nullspace & ker(J_l) Co-Contraction",
       "scenario": "Compare kinematic vs Khatib M^-1 nullspace projectors during 20-DOF glide, then test Priority-4 isometric co-contraction preload.",
       "passed": true,
-      "wall_s": 57.95,
+      "wall_s": 112.88,
       "error": "",
       "checks": [
         {
           "check_id": "B30.1_khatib_nullspace_decoupling",
           "expected": "dbg_osc_accel_leak > 0.02 (kinematic) drops to < 1e-8 rad/s^2 (dynamically consistent)",
-          "actual": "kinematic=1.4404e+02, dynamic=4.7903e-11 rad/s^2",
+          "actual": "kinematic=1.8888e+02, dynamic=3.9648e-11 rad/s^2",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B30.2_ker_Jl_isometric_coactivation",
           "expected": "Mean activation +>0.10, torque leak < 1e-6 Nm, skull drift < 0.25 deg",
-          "actual": "mean_act: 0.032->0.179 (+0.147), torque_leak=3.33e-16 Nm, drift=0.179 deg",
+          "actual": "mean_act: 0.032->0.179 (+0.147), torque_leak=2.14e-16 Nm, drift=0.183 deg",
           "passed": true,
           "margin": ""
         }
@@ -972,7 +972,7 @@
       "title": "Zero-RPY 12D LIP Superposition & Filtered-X PE Gramian",
       "scenario": "Audit adaptive plugin/XML for 0 RPY & 0 freeze/leakage hacks, verify exact 12D LIP linearity at Stage::Velocity, and prove rank-12 Filtered-X Gramian under 3D PE.",
       "passed": true,
-      "wall_s": 164.41,
+      "wall_s": 147.84,
       "error": "",
       "checks": [
         {
@@ -985,7 +985,7 @@
         {
           "check_id": "B31.2_exact_lip_superposition",
           "expected": "||tau_LIP(0.4*t1+0.6*t2) - (0.4*tau1+0.6*tau2)||_inf < 1e-9 Nm and ||tau1||_2 > 0.2 Nm",
-          "actual": "superposition_err=2.220e-16 Nm, ||w1||=1.770 Nm",
+          "actual": "superposition_err=3.331e-16 Nm, ||w1||=1.770 Nm",
           "passed": true,
           "margin": ""
         },
@@ -1004,7 +1004,7 @@
       "title": "Mode A: 3D so(3) Harmonic Demodulator & 12x12 Harmonic RLS",
       "scenario": "Verify 6-frequency 3D quadrature demodulator (<0.25 dB, <2.5 deg) and Mode A cyclic 12x12 Harmonic RLS from 0.55x perturbed initial theta.",
       "passed": true,
-      "wall_s": 739.36,
+      "wall_s": 732.48,
       "error": "",
       "checks": [
         {
@@ -1017,7 +1017,7 @@
         {
           "check_id": "B32.2_12x12_harmonic_rls_convergence",
           "expected": "Complex multisine residual drops > 55% in <= 4 iterations with cone_margin >= 0.0",
-          "actual": "res: 0.0819 -> 0.0298 (-63.6%), cone_margin=+3.6444",
+          "actual": "res: 0.0819 -> 0.0298 (-63.6%), cone_margin=+3.6439",
           "passed": true,
           "margin": ""
         }
@@ -1029,13 +1029,13 @@
       "title": "Mode B: Filtered-X 12x12 RLS, Stability Cone & Helmet/Fatigue",
       "scenario": "Verify 3.5 Hz Filtered-X SPR sign restoration, adversarial stability cone invariance, and continuous adaptation (past t=3s) under +1.5 kg eccentric helmet + 35% fatigue.",
       "passed": true,
-      "wall_s": 460.93,
+      "wall_s": 446.76,
       "error": "",
       "checks": [
         {
           "check_id": "B33.1_filtered_x_spr_phase_alignment_3p5hz",
           "expected": "Raw regressor <Y*dth, de> < 0 (3.5 Hz >90 deg lag) while Filtered-X <Phi_f*dth, de> > 0",
-          "actual": "raw_inner=-3.0279e-03, fx_inner=+1.8870e-03",
+          "actual": "raw_inner=-3.0281e-03, fx_inner=+1.8866e-03",
           "passed": true,
           "margin": ""
         },
@@ -1050,6 +1050,45 @@
           "check_id": "B33.3_helmet_fatigue_continuous_adaptation_past_3s",
           "expected": "Late RMS [4.5, 8.0]s drops > 30% and ||theta(8.0)-theta(3.0)||_2 > 1e-2 (unfrozen past 3s)",
           "actual": "RMS: fixed=8.948->adapt=5.801 deg (-35.2%), ||d_theta(3->8s)||=0.8058",
+          "passed": true,
+          "margin": ""
+        }
+      ]
+    },
+    {
+      "block_id": "B34",
+      "layer": "adaptive",
+      "title": "Residual 17D Delta-LIP & +5 Cortical/Nullspace Columns",
+      "scenario": "Verify 0 RPY, exact <5,000 equivalence at delta_theta=0, +3 cortical columns reducing voluntary +50d axial offset, and +2 nullspace columns reducing +2.0cm station shift offset.",
+      "passed": true,
+      "wall_s": 364.21,
+      "error": "",
+      "checks": [
+        {
+          "check_id": "B34.1_zero_rpy_and_17d_registration",
+          "expected": "0 RPY, 0 legacy hacks, 17D theta==0, and 51-element raw/fx regressor outputs",
+          "actual": "rpy=0, len(th)=17, len(raw)=51, max|th|=0.0e+00",
+          "passed": true,
+          "margin": ""
+        },
+        {
+          "check_id": "B34.2_exact_sub5k_equivalence_at_zero_delta_theta",
+          "expected": "max|d_tau_qp| < 0.01 Nm and max|d_att| < 1e-3 deg vs baseline <5,000 HeadNeckNeuralController",
+          "actual": "max|d_tau|=1.87e-03 Nm, max|d_att|=2.27e-04 deg",
+          "passed": true,
+          "margin": ""
+        },
+        {
+          "check_id": "B34.3_cortical_columns_reduce_voluntary_axial_offset",
+          "expected": "theta[12]+theta[13] > 0.05, min_cone > 0, and +50d axial offset drops > 33% to ~41.7d muscle ceiling by Run 3",
+          "actual": "err: 12.75->8.30 deg (-34.9%), th[12:14]=(0.96,3.15), cone=+0.56",
+          "passed": true,
+          "margin": ""
+        },
+        {
+          "check_id": "B34.4_nullspace_columns_reduce_station_shift_offset",
+          "expected": "theta[15] > 0.05 and +2.0cm AP shift error drops > 35% by Run 3",
+          "actual": "err: 0.336->0.203 cm (-39.6%), th[15:17]=(0.66,0.89)",
           "passed": true,
           "margin": ""
         }

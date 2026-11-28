@@ -20,6 +20,17 @@ inline double alertSpinalAdaptive(double u) {
     return std::clamp(1.0 + u, 0.0, 1.0);
 }
 
+inline double volEngageAdaptive(double u) {
+    if (u <= 0.0) return 0.0;
+    static const double kNorm = std::tanh(1.0 / 0.15);
+    return std::clamp(std::tanh(u / 0.15) / kNorm, 0.0, 1.0);
+}
+
+inline double smoothstepAdaptive(double t) {
+    const double x = std::clamp(t, 0.0, 1.0);
+    return x * x * (3.0 - 2.0 * x);
+}
+
 inline SimTK::Vec3 logSO3Adaptive(const SimTK::Mat33& R) {
     const SimTK::Vec3 v(
         0.5 * (R(2, 1) - R(1, 2)),
@@ -39,9 +50,13 @@ inline SimTK::Vec3 skullOmegaInBody(const OpenSim::Body& skull, const SimTK::Sta
     return (~R_HW) * skull.getVelocityInGround(state)[0];
 }
 
-inline int upperTriIdx(int r, int c) {
+inline int upperTriIdx17(int r, int c) {
     if (r > c) std::swap(r, c);
-    return r * 12 - (r * (r - 1)) / 2 + (c - r);
+    return r * 17 - (r * (r - 1)) / 2 + (c - r);
+}
+
+inline int slotIndex17(int col, int row) {
+    return (col < 12) ? (row * 12 + col) : (36 + (col - 12) * 3 + row);
 }
 
 } // namespace
@@ -49,6 +64,9 @@ inline int upperTriIdx(int r, int c) {
 HeadNeckNeuralControllerAdaptive::HeadNeckNeuralControllerAdaptive() : HeadNeckNeuralController() {
     constructProperty_enable_adaptation(true);
     constructProperty_use_lip_reflex_law(true);
+    constructProperty_use_residual_lip_law(false);
+    constructProperty_enable_extended_17d_lip(false);
+    constructProperty_residual_theta_bound(15.0);
     constructProperty_adaptation_gain(12.0);
     constructProperty_rls_forgetting_rate(0.80);
     constructProperty_rls_cov_init(4.0);
@@ -64,15 +82,29 @@ HeadNeckNeuralControllerAdaptive::HeadNeckNeuralControllerAdaptive() : HeadNeckN
     constructProperty_initial_lip_theta();
 }
 
-std::array<double, HeadNeckNeuralControllerAdaptive::kNumTheta> HeadNeckNeuralControllerAdaptive::getDefaultTheta12() const {
-    std::array<double, kNumTheta> out = {{
-        1.20, 3.50, 0.80,
-        0.08, 0.62, 0.06, 0.20,
-        2.20, 0.15,
-        0.55, 0.18, 0.22
-    }};
+int HeadNeckNeuralControllerAdaptive::activeThetaDim() const {
+    return get_enable_extended_17d_lip() ? kMaxTheta : kNumLegacyTheta;
+}
+
+double HeadNeckNeuralControllerAdaptive::activeConeRhs(int axis) const {
+    return get_use_residual_lip_law() ? cone_rhs_residual[axis] : cone_rhs_legacy[axis];
+}
+
+std::array<double, HeadNeckNeuralControllerAdaptive::kMaxTheta> HeadNeckNeuralControllerAdaptive::getDefaultTheta() const {
+    std::array<double, kMaxTheta> out{};
+    if (get_use_residual_lip_law()) {
+        out.fill(0.0);
+    } else {
+        out = {{
+            1.20, 3.50, 0.80,
+            0.08, 0.62, 0.06, 0.20,
+            2.20, 0.15,
+            0.55, 0.18, 0.22,
+            0.0, 0.0, 0.0, 0.0, 0.0
+        }};
+    }
     const int n_prop = getProperty_initial_lip_theta().size();
-    for (int i = 0; i < std::min(n_prop, kNumTheta); ++i) {
+    for (int i = 0; i < std::min(n_prop, kMaxTheta); ++i) {
         out[i] = get_initial_lip_theta(i);
     }
     return out;
@@ -80,14 +112,14 @@ std::array<double, HeadNeckNeuralControllerAdaptive::kNumTheta> HeadNeckNeuralCo
 
 void HeadNeckNeuralControllerAdaptive::extendAddToSystem(SimTK::MultibodySystem& system) const {
     Super::extendAddToSystem(system);
-    for (int k = 0; k < kNumTheta; ++k) {
+    for (int k = 0; k < kMaxTheta; ++k) {
         addStateVariable("adapt_theta_" + std::to_string(k), SimTK::Stage::Velocity);
     }
-    for (int i = 0; i < kNumFxEntries; ++i) {
+    for (int i = 0; i < kMaxFxEntries; ++i) {
         addStateVariable("fx_pos_" + std::to_string(i), SimTK::Stage::Velocity);
         addStateVariable("fx_vel_" + std::to_string(i), SimTK::Stage::Velocity);
     }
-    for (int i = 0; i < kNumCovEntries; ++i) {
+    for (int i = 0; i < kMaxCovEntries; ++i) {
         addStateVariable("adapt_P_" + std::to_string(i), SimTK::Stage::Velocity);
     }
 }
@@ -102,19 +134,26 @@ void HeadNeckNeuralControllerAdaptive::initializeAdaptiveGeometry(const SimTK::S
     if (!is_initialized) {
         initializeGeometryAndBaseline(state);
     }
-    for (int k = 0; k < kNumTheta; ++k) {
+    for (int k = 0; k < kMaxTheta; ++k) {
         sv_adapt_theta[k] = traverseToStateVariable("adapt_theta_" + std::to_string(k));
     }
-    for (int i = 0; i < kNumFxEntries; ++i) {
+    for (int i = 0; i < kMaxFxEntries; ++i) {
         sv_fx_pos[i] = traverseToStateVariable("fx_pos_" + std::to_string(i));
         sv_fx_vel[i] = traverseToStateVariable("fx_vel_" + std::to_string(i));
     }
-    for (int i = 0; i < kNumCovEntries; ++i) {
+    for (int i = 0; i < kMaxCovEntries; ++i) {
         sv_adapt_P[i] = traverseToStateVariable("adapt_P_" + std::to_string(i));
     }
 
+    if (cached_skull) {
+        const double b_sh = std::clamp(get_shift_station_blend(), 0.0, 1.0);
+        const SimTK::Vec3 dr_blended = b_sh * cached_skull->getMassCenter();
+        const SimTK::Transform T_sk0 = cached_skull->getTransformInGround(state);
+        const SimTK::Transform T_tr0 = cached_trunk ? cached_trunk->getTransformInGround(state) : SimTK::Transform();
+        cached_p_rel_T0 = (~T_tr0.R().asMat33()) * (T_sk0.shiftFrameStationToBase(dr_blended) - T_tr0.p());
+    }
+
     // Horizontal gravitational Hessian eigenbasis for exact upright stability cone
-    const SimTK::Vec3 g_world(0.0, -9.81, 0.0);
     const SimTK::Vec3 u_g = (~cached_R_A0_W) * (SimTK::Vec3(0.0, 1.0, 0.0));
     SimTK::Mat33 Pi_H(1.0);
     for (int r = 0; r < 3; ++r)
@@ -140,54 +179,77 @@ void HeadNeckNeuralControllerAdaptive::initializeAdaptiveGeometry(const SimTK::S
 
     const double s_G = std::max(1e-4, get_plant_tensor_scale_grav());
     const double s_M = std::max(1e-4, get_plant_tensor_scale_musc());
+    const double s_I = std::max(1e-4, get_plant_tensor_scale_inertia());
     const double s_sup = alertSupraAdaptive(get_urgency());
     const double s_spn = alertSpinalAdaptive(get_urgency());
     const double safety = std::max(0.0, get_upright_cone_safety());
-    const double g_norm = g_world.norm();
-    (void)g_norm;
 
     for (int a = 0; a < 2; ++a) {
         const SimTK::Vec3& ea = cone_eig_vec[a];
-        cone_kg_eig[a] = std::max(0.0, ~ea * (tensor_Kg3 * ea));
-        for (int k = 0; k < kNumTheta; ++k) cone_c_vec[a][k] = 0.0;
-        cone_c_vec[a][0]  = s_sup * s_G * std::max(0.0, ~ea * (tensor_Kg3 * ea));
-        cone_c_vec[a][1]  = s_sup * std::max(0.0, ~ea * (tensor_Kdisc3 * ea));
-        cone_c_vec[a][9]  = s_spn * std::max(0.0, ~ea * (tensor_Kdisc3 * ea));
-        cone_c_vec[a][10] = s_spn * s_M * std::max(0.0, ~ea * (tensor_Gmu3 * ea));
-        cone_rhs[a] = safety * cone_kg_eig[a];
+        const double eig_i  = std::max(0.0, ~ea * (tensor_I3 * ea));
+        const double eig_kg = std::max(0.0, ~ea * (tensor_Kg3 * ea));
+        const double eig_kd = std::max(0.0, ~ea * (tensor_Kdisc3 * ea));
+        const double eig_gm = std::max(0.0, ~ea * (tensor_Gmu3 * ea));
+        cone_kg_eig[a] = eig_kg;
+        for (int k = 0; k < kMaxTheta; ++k) cone_c_vec[a][k] = 0.0;
+        cone_c_vec[a][0]  = s_sup * s_G * eig_kg;
+        cone_c_vec[a][1]  = s_sup * eig_kd;
+        cone_c_vec[a][9]  = s_spn * eig_kd;
+        cone_c_vec[a][10] = s_spn * s_M * eig_gm;
+        cone_rhs_legacy[a] = safety * cone_kg_eig[a];
+
+        const double k_ton_base = s_sup * (
+            get_alpha_grav_ton() * s_G * eig_kg +
+            get_omega_ton() * get_omega_ton() * s_I * eig_i +
+            get_gamma_musc_ton() * s_M * eig_gm +
+            get_c_disc_ton() * eig_kd);
+        const double k_ccr_base = s_spn * (
+            get_c_disc_ccr() * eig_kd +
+            get_gamma_musc_ccr() * s_M * eig_gm +
+            get_c_grav_ccr() * s_G * eig_kg);
+        const double k_base_eff = std::max(cone_rhs_legacy[a] + 4.0, eig_kd + k_ton_base + k_ccr_base);
+        cone_rhs_residual[a] = cone_rhs_legacy[a] - k_base_eff;
     }
 
     adaptive_geom_initialized = true;
 }
 
-void HeadNeckNeuralControllerAdaptive::projectThetaOntoCone(double theta[kNumTheta]) const {
-    for (int k = 0; k < kNumTheta; ++k) {
-        theta[k] = std::clamp(theta[k], 0.0, 30.0);
+void HeadNeckNeuralControllerAdaptive::projectThetaOntoCone(double theta[kMaxTheta]) const {
+    const int n_th = activeThetaDim();
+    const bool res_mode = get_use_residual_lip_law();
+    const double lo = res_mode ? -std::max(1.0, get_residual_theta_bound()) : 0.0;
+    const double hi = res_mode ?  std::max(1.0, get_residual_theta_bound()) : 30.0;
+
+    for (int k = 0; k < n_th; ++k) {
+        theta[k] = std::clamp(theta[k], lo, hi);
     }
+    for (int k = n_th; k < kMaxTheta; ++k) theta[k] = 0.0;
+
     for (int pass = 0; pass < 3; ++pass) {
         for (int a = 0; a < 2; ++a) {
             double dot_v = 0.0, csq = 0.0;
-            for (int k = 0; k < kNumTheta; ++k) {
+            for (int k = 0; k < n_th; ++k) {
                 dot_v += cone_c_vec[a][k] * theta[k];
                 csq   += cone_c_vec[a][k] * cone_c_vec[a][k];
             }
-            const double viol = cone_rhs[a] - dot_v;
+            const double viol = activeConeRhs(a) - dot_v;
             if (viol > 0.0 && csq > 1e-12) {
                 const double step = viol / csq;
-                for (int k = 0; k < kNumTheta; ++k) {
-                    theta[k] = std::clamp(theta[k] + step * cone_c_vec[a][k], 0.0, 30.0);
+                for (int k = 0; k < n_th; ++k) {
+                    theta[k] = std::clamp(theta[k] + step * cone_c_vec[a][k], lo, hi);
                 }
             }
         }
     }
 }
 
-double HeadNeckNeuralControllerAdaptive::computeConeMargin(const double theta[kNumTheta]) const {
+double HeadNeckNeuralControllerAdaptive::computeConeMargin(const double theta[kMaxTheta]) const {
+    const int n_th = activeThetaDim();
     double min_m = 1e12;
     for (int a = 0; a < 2; ++a) {
         double d = 0.0;
-        for (int k = 0; k < kNumTheta; ++k) d += cone_c_vec[a][k] * theta[k];
-        min_m = std::min(min_m, d - cone_rhs[a]);
+        for (int k = 0; k < n_th; ++k) d += cone_c_vec[a][k] * theta[k];
+        min_m = std::min(min_m, d - activeConeRhs(a));
     }
     return min_m;
 }
@@ -195,39 +257,82 @@ double HeadNeckNeuralControllerAdaptive::computeConeMargin(const double theta[kN
 void HeadNeckNeuralControllerAdaptive::extendInitStateFromProperties(SimTK::State& state) const {
     Super::extendInitStateFromProperties(state);
     fx_history.clear();
-    const auto th_def = getDefaultTheta12();
-    for (int k = 0; k < kNumTheta; ++k) {
-        setStateVariableValue(state, "adapt_theta_" + std::to_string(k), std::clamp(th_def[k], 0.0, 30.0));
+    const auto th_def = getDefaultTheta();
+    const bool res_mode = get_use_residual_lip_law();
+    const double lo = res_mode ? -std::max(1.0, get_residual_theta_bound()) : 0.0;
+    const double hi = res_mode ?  std::max(1.0, get_residual_theta_bound()) : 30.0;
+    const int n_th = activeThetaDim();
+    for (int k = 0; k < kMaxTheta; ++k) {
+        const double v = (k < n_th) ? std::clamp(th_def[k], lo, hi) : 0.0;
+        setStateVariableValue(state, "adapt_theta_" + std::to_string(k), v);
     }
-    for (int i = 0; i < kNumFxEntries; ++i) {
+    for (int i = 0; i < kMaxFxEntries; ++i) {
         setStateVariableValue(state, "fx_pos_" + std::to_string(i), 0.0);
         setStateVariableValue(state, "fx_vel_" + std::to_string(i), 0.0);
     }
     const double p0 = std::max(1e-3, get_rls_cov_init());
-    for (int r = 0; r < kNumTheta; ++r) {
-        for (int c = r; c < kNumTheta; ++c) {
-            setStateVariableValue(state, "adapt_P_" + std::to_string(upperTriIdx(r, c)), (r == c) ? p0 : 0.0);
+    for (int r = 0; r < kMaxTheta; ++r) {
+        for (int c = r; c < kMaxTheta; ++c) {
+            setStateVariableValue(state, "adapt_P_" + std::to_string(upperTriIdx17(r, c)), (r == c && r < n_th) ? p0 : 0.0);
         }
     }
 }
 
-void HeadNeckNeuralControllerAdaptive::readThetaFromState(const SimTK::State& state, double theta_out[kNumTheta]) const {
-    for (int k = 0; k < kNumTheta; ++k) {
+void HeadNeckNeuralControllerAdaptive::readThetaFromState(const SimTK::State& state, double theta_out[kMaxTheta]) const {
+    const int n_th = activeThetaDim();
+    for (int k = 0; k < kMaxTheta; ++k) {
+        if (k >= n_th) {
+            theta_out[k] = 0.0;
+            continue;
+        }
         theta_out[k] = sv_adapt_theta[k]
             ? sv_adapt_theta[k]->getValue(state)
             : getStateVariableValue(state, "adapt_theta_" + std::to_string(k));
     }
 }
 
-void HeadNeckNeuralControllerAdaptive::evaluateRawRegressorAndError(
+void HeadNeckNeuralControllerAdaptive::computeStationState(
     const SimTK::State& state,
-    double Y_out[3][kNumTheta],
-    SimTK::Vec3& e_adapt_out) const {
+    SimTK::Vec3& p_sta_A_out,
+    SimTK::Vec3& v_sta_A_out) const {
+    p_sta_A_out = SimTK::Vec3(0.0);
+    v_sta_A_out = SimTK::Vec3(0.0);
+    if (!cached_skull) return;
+
+    const double b_sh = std::clamp(get_shift_station_blend(), 0.0, 1.0);
+    const SimTK::Vec3 dr_loc = b_sh * cached_skull->getMassCenter();
+    const SimTK::Transform T_sk = cached_skull->getTransformInGround(state);
+    const SimTK::Transform T_tr = cached_trunk ? cached_trunk->getTransformInGround(state) : SimTK::Transform();
+    const SimTK::Mat33 R_tr = T_tr.R().asMat33();
+    const SimTK::Vec3 p_rel_base = R_tr * cached_p_rel_T0;
+
+    p_sta_A_out = (~cached_R_A0_W) * (T_sk.shiftFrameStationToBase(dr_loc) - T_tr.p() - p_rel_base);
+    p_sta_A_out[1] = 0.0;
+
+    const SimTK::Vec3 v_sk_com = cached_skull->getVelocityInGround(state)[1];
+    const SimTK::Vec3 w_sk_W = cached_skull->getVelocityInGround(state)[0];
+    const SimTK::Vec3 dr_st_W = T_sk.R().asMat33() * (dr_loc - cached_skull->getMassCenter());
+    const SimTK::Vec3 v_st_W = v_sk_com + (w_sk_W % dr_st_W);
+    const SimTK::Vec3 v_tr_W = cached_trunk ? cached_trunk->getVelocityInGround(state)[1] : SimTK::Vec3(0.0);
+    const SimTK::Vec3 w_tr_W = cached_trunk ? cached_trunk->getVelocityInGround(state)[0] : SimTK::Vec3(0.0);
+    v_sta_A_out = (~cached_R_A0_W) * (v_st_W - v_tr_W - (w_tr_W % p_rel_base));
+    v_sta_A_out[1] = 0.0;
+}
+
+void HeadNeckNeuralControllerAdaptive::evaluateExtendedRegressorAndErrors(
+    const SimTK::State& state,
+    double Y_out[3][kMaxTheta],
+    SimTK::Vec3& e_rot_out,
+    SimTK::Vec3& e_trans_out,
+    SimTK::Vec3& e_sh_cmd_out,
+    SimTK::Vec3& e_sh_vcmd_out,
+    double& g_sh_out,
+    double& e_eng_out) const {
     if (!adaptive_geom_initialized) {
         initializeAdaptiveGeometry(state);
     }
     for (int r = 0; r < 3; ++r)
-        for (int k = 0; k < kNumTheta; ++k) Y_out[r][k] = 0.0;
+        for (int k = 0; k < kMaxTheta; ++k) Y_out[r][k] = 0.0;
 
     const double s_I = std::max(1e-4, get_plant_tensor_scale_inertia());
     const double s_G = std::max(1e-4, get_plant_tensor_scale_grav());
@@ -241,17 +346,23 @@ void HeadNeckNeuralControllerAdaptive::evaluateRawRegressorAndError(
     const double u_urg = get_urgency();
     const double s_sup = alertSupraAdaptive(u_urg);
     const double s_spn = alertSpinalAdaptive(u_urg);
+    e_eng_out = volEngageAdaptive(u_urg);
 
-    SimTK::Vec3 x_ton(0.0), x_ti(0.0), x_sc(0.0), v_sc(0.0), x_ph(0.0), v_ph(0.0), traj_xi(0.0), traj_om(0.0);
+    SimTK::Vec3 x_ton(0.0), x_ti(0.0), x_sc(0.0), v_sc(0.0), x_ph(0.0), v_ph(0.0);
+    SimTK::Vec3 traj_xi(0.0), traj_om(0.0), traj_p(0.0), traj_v(0.0), e_int_rot(0.0), e_int_sh(0.0);
     for (int i = 0; i < 3; ++i) {
-        x_ton[i]   = state_variable_tonic_state[i]  ? state_variable_tonic_state[i]->getValue(state)  : 0.0;
-        x_ti[i]    = state_variable_tonic_int[i]    ? state_variable_tonic_int[i]->getValue(state)    : 0.0;
-        x_sc[i]    = state_variable_canal_state[i]  ? state_variable_canal_state[i]->getValue(state)  : 0.0;
-        v_sc[i]    = state_variable_canal_vel[i]    ? state_variable_canal_vel[i]->getValue(state)    : 0.0;
-        x_ph[i]    = state_variable_phasic_state[i] ? state_variable_phasic_state[i]->getValue(state) : 0.0;
-        v_ph[i]    = state_variable_phasic_vel[i]   ? state_variable_phasic_vel[i]->getValue(state)   : 0.0;
-        traj_xi[i] = state_variable_traj_rot[i]     ? state_variable_traj_rot[i]->getValue(state)     : 0.0;
-        traj_om[i] = state_variable_traj_vel[i]     ? state_variable_traj_vel[i]->getValue(state)     : 0.0;
+        x_ton[i]     = state_variable_tonic_state[i]  ? state_variable_tonic_state[i]->getValue(state)  : 0.0;
+        x_ti[i]      = state_variable_tonic_int[i]    ? state_variable_tonic_int[i]->getValue(state)    : 0.0;
+        x_sc[i]      = state_variable_canal_state[i]  ? state_variable_canal_state[i]->getValue(state)  : 0.0;
+        v_sc[i]      = state_variable_canal_vel[i]    ? state_variable_canal_vel[i]->getValue(state)    : 0.0;
+        x_ph[i]      = state_variable_phasic_state[i] ? state_variable_phasic_state[i]->getValue(state) : 0.0;
+        v_ph[i]      = state_variable_phasic_vel[i]   ? state_variable_phasic_vel[i]->getValue(state)   : 0.0;
+        traj_xi[i]   = state_variable_traj_rot[i]     ? state_variable_traj_rot[i]->getValue(state)     : 0.0;
+        traj_om[i]   = state_variable_traj_vel[i]     ? state_variable_traj_vel[i]->getValue(state)     : 0.0;
+        traj_p[i]    = state_variable_traj_pos[i]     ? state_variable_traj_pos[i]->getValue(state)     : 0.0;
+        traj_v[i]    = state_variable_traj_tvel[i]    ? state_variable_traj_tvel[i]->getValue(state)    : 0.0;
+        e_int_rot[i] = state_variable_rot_err_int[i]  ? state_variable_rot_err_int[i]->getValue(state)  : 0.0;
+        e_int_sh[i]  = state_variable_shift_err_int[i]? state_variable_shift_err_int[i]->getValue(state): 0.0;
     }
 
     // Semicircular canal angular acceleration state readout in frame A
@@ -348,22 +459,52 @@ void HeadNeckNeuralControllerAdaptive::evaluateRawRegressorAndError(
         setCol(11, s_spn * ((0.15 * Gm3_s) * c_vel));
     }
 
-    e_adapt_out = SimTK::Vec3(0.0);
+    const double cv = std::max(0.0, get_fx_error_vel_lead());
+    SimTK::Vec3 xi_space_A(0.0), om_space_A(0.0);
     if (cached_skull) {
         const SimTK::Mat33 R_HW = cached_skull->getTransformInGround(state).R().asMat33();
-        const SimTK::Vec3 xi_space_A = (~cached_R_A0_W) * logSO3Adaptive(R_HW * (~baseline_R_head_to_world.asMat33()));
-        const SimTK::Vec3 om_space_A = (~cached_R_A0_W) * cached_skull->getVelocityInGround(state)[0];
-        const double cv = std::max(0.0, get_fx_error_vel_lead());
-        e_adapt_out = (xi_space_A - traj_xi) + cv * (om_space_A - traj_om);
+        xi_space_A = (~cached_R_A0_W) * logSO3Adaptive(R_HW * (~baseline_R_head_to_world.asMat33()));
+        om_space_A = (~cached_R_A0_W) * cached_skull->getVelocityInGround(state)[0];
+    }
+    e_rot_out = (xi_space_A - traj_xi) + cv * (om_space_A - traj_om);
+
+    SimTK::Vec3 p_sta_A(0.0), v_sta_A(0.0);
+    computeStationState(state, p_sta_A, v_sta_A);
+    const SimTK::Vec3 p_traj_h(traj_p[0], 0.0, traj_p[2]);
+    const SimTK::Vec3 v_traj_h(traj_v[0], 0.0, traj_v[2]);
+
+    const double w_tr = std::clamp(get_w_translation(), 0.0, 1.0);
+    const double sh_mag = std::max(get_desired_translation_vec().norm(), std::max(traj_p.norm(), traj_v.norm()));
+    g_sh_out = w_tr * e_eng_out * smoothstepAdaptive(sh_mag / 1e-5);
+
+    constexpr double kLambdaShift = 28.0;
+    e_trans_out   = (g_sh_out * kLambdaShift) * ((p_sta_A - p_traj_h) + cv * (v_sta_A - v_traj_h));
+    e_sh_cmd_out  = (p_traj_h - p_sta_A) + 1.5 * SimTK::Vec3(e_int_sh[0], 0.0, e_int_sh[2]);
+    e_sh_vcmd_out = v_traj_h - v_sta_A;
+
+    if (get_enable_extended_17d_lip() && get_enable_task_controller()) {
+        if (e_eng_out > 1e-12) {
+            const SimTK::Vec3 e_cmd_rot = traj_xi - xi_space_A;
+            const SimTK::Vec3 e_cmd_vel = traj_om - om_space_A;
+            // Minus sign aligns -Y_cort * theta with restorative cortical wrench along (traj - xi)
+            setCol(12, -e_eng_out * ((2.5 * Kd3_s) * e_cmd_rot));
+            setCol(13, -e_eng_out * (Gm3_s * (e_cmd_rot + 0.80 * e_int_rot)));
+            setCol(14, -e_eng_out * (((8.0 * I3_s) + (0.15 * Gm3_s)) * e_cmd_vel));
+        }
+        if (g_sh_out > 1e-12) {
+            setCol(15, (-g_sh_out * kLambdaShift * 3.0) * e_sh_cmd_out);
+            setCol(16, (-g_sh_out * kLambdaShift * 0.25) * e_sh_vcmd_out);
+        }
     }
 }
 
-void HeadNeckNeuralControllerAdaptive::sampleDelayedY(
-    double current_time, const double Y_now[3][kNumTheta], double Y_del_out[3][kNumTheta]) const {
+void HeadNeckNeuralControllerAdaptive::sampleDelayedY17(
+    double current_time, const double Y_now[3][kMaxTheta], double Y_del_out[3][kMaxTheta]) const {
+    const int n_th = activeThetaDim();
     const double dly = std::max(0.0, get_fx_delay_s());
     if (fx_history.empty() || dly <= 1e-6) {
         for (int r = 0; r < 3; ++r)
-            for (int k = 0; k < kNumTheta; ++k) Y_del_out[r][k] = Y_now[r][k];
+            for (int k = 0; k < kMaxTheta; ++k) Y_del_out[r][k] = (k < n_th) ? Y_now[r][k] : 0.0;
         return;
     }
     const double t_tgt = current_time - dly;
@@ -372,13 +513,15 @@ void HeadNeckNeuralControllerAdaptive::sampleDelayedY(
     if (it == fx_history.end()) {
         const auto& bk = fx_history.back().y_flat;
         for (int r = 0; r < 3; ++r)
-            for (int k = 0; k < kNumTheta; ++k) Y_del_out[r][k] = bk[r * kNumTheta + k];
+            for (int k = 0; k < kMaxTheta; ++k)
+                Y_del_out[r][k] = (k < n_th) ? bk[slotIndex17(k, r)] : 0.0;
         return;
     }
     if (it == fx_history.begin()) {
         const auto& fr = it->y_flat;
         for (int r = 0; r < 3; ++r)
-            for (int k = 0; k < kNumTheta; ++k) Y_del_out[r][k] = fr[r * kNumTheta + k];
+            for (int k = 0; k < kMaxTheta; ++k)
+                Y_del_out[r][k] = (k < n_th) ? fr[slotIndex17(k, r)] : 0.0;
         return;
     }
     auto it0 = it;
@@ -386,8 +529,9 @@ void HeadNeckNeuralControllerAdaptive::sampleDelayedY(
     const double w = (it->time > it0->time) ? (t_tgt - it0->time) / (it->time - it0->time) : 0.0;
     const double omw = 1.0 - w;
     for (int r = 0; r < 3; ++r) {
-        for (int k = 0; k < kNumTheta; ++k) {
-            const int idx = r * kNumTheta + k;
+        for (int k = 0; k < kMaxTheta; ++k) {
+            if (k >= n_th) { Y_del_out[r][k] = 0.0; continue; }
+            const int idx = slotIndex17(k, r);
             Y_del_out[r][k] = omw * it0->y_flat[idx] + w * it->y_flat[idx];
         }
     }
@@ -398,9 +542,10 @@ SimTK::Vec3 HeadNeckNeuralControllerAdaptive::computeAdaptiveWrenchOverride(
     const SimTK::Vec3& /*vcr_wrench*/,
     const SimTK::Vec3& /*ccr_wrench*/,
     bool& replace_reflex_wrench) const {
-    double Y_now[3][kNumTheta];
-    SimTK::Vec3 e_adp(0.0);
-    evaluateRawRegressorAndError(state, Y_now, e_adp);
+    double Y_now[3][kMaxTheta];
+    SimTK::Vec3 e_rot(0.0), e_tr(0.0), e_sh_c(0.0), e_sh_vc(0.0);
+    double g_sh = 0.0, e_eng = 0.0;
+    evaluateExtendedRegressorAndErrors(state, Y_now, e_rot, e_tr, e_sh_c, e_sh_vc, g_sh, e_eng);
 
     const double t_sim = state.getTime();
     while (!fx_history.empty() && fx_history.back().time >= t_sim) {
@@ -408,50 +553,121 @@ SimTK::Vec3 HeadNeckNeuralControllerAdaptive::computeAdaptiveWrenchOverride(
     }
     FxSample smp;
     smp.time = t_sim;
+    const int n_th = activeThetaDim();
     for (int r = 0; r < 3; ++r)
-        for (int k = 0; k < kNumTheta; ++k) smp.y_flat[r * kNumTheta + k] = Y_now[r][k];
+        for (int k = 0; k < n_th; ++k) smp.y_flat[slotIndex17(k, r)] = Y_now[r][k];
     fx_history.push_back(smp);
     while (!fx_history.empty() && fx_history.front().time < t_sim - 0.10) {
         fx_history.pop_front();
     }
 
-    if (!get_use_lip_reflex_law()) {
+    const bool res_mode = get_use_residual_lip_law();
+    if (!get_use_lip_reflex_law() && !res_mode) {
         replace_reflex_wrench = false;
         return SimTK::Vec3(0.0);
     }
 
-    double th[kNumTheta];
+    double th[kMaxTheta];
     readThetaFromState(state, th);
     projectThetaOntoCone(th);
 
+    // Rotational wrench uses cols 0..11 (reflex) and cols 12..14 (cortical SO(3)); cols 15..16 act purely inside ker(J_w)
+    const int n_rot_cols = get_enable_extended_17d_lip() ? 15 : 12;
     SimTK::Vec3 tau_lip(0.0);
     for (int r = 0; r < 3; ++r) {
         double acc = 0.0;
-        for (int k = 0; k < kNumTheta; ++k) acc -= Y_now[r][k] * th[k];
+        for (int k = 0; k < n_rot_cols; ++k) acc -= Y_now[r][k] * th[k];
         tau_lip[r] = acc;
     }
-    replace_reflex_wrench = true;
+    replace_reflex_wrench = !res_mode;
     return tau_lip;
 }
 
+void HeadNeckNeuralControllerAdaptive::addAdaptiveNullspaceWrench(
+    const SimTK::State& state,
+    int d_cap,
+    const SimTK::Matrix& active_null_proj,
+    double* null_tot_d) const {
+    if (!get_enable_extended_17d_lip() || !get_enable_task_controller() || d_cap <= 0 || !null_tot_d) return;
+    if (!adaptive_geom_initialized) initializeAdaptiveGeometry(state);
+
+    double th[kMaxTheta];
+    readThetaFromState(state, th);
+    projectThetaOntoCone(th);
+    if (std::abs(th[15]) < 1e-12 && std::abs(th[16]) < 1e-12) return;
+
+    double Y_now[3][kMaxTheta];
+    SimTK::Vec3 e_rot(0.0), e_tr(0.0), e_sh_c(0.0), e_sh_vc(0.0);
+    double g_sh = 0.0, e_eng = 0.0;
+    evaluateExtendedRegressorAndErrors(state, Y_now, e_rot, e_tr, e_sh_c, e_sh_vc, g_sh, e_eng);
+    if (g_sh <= 1e-10) return;
+
+    SimTK::Vec3 traj_xi(0.0), traj_om(0.0), traj_al(0.0), traj_p(0.0), traj_v(0.0), traj_a(0.0);
+    for (int i = 0; i < 3; ++i) {
+        traj_xi[i] = state_variable_traj_rot[i]   ? state_variable_traj_rot[i]->getValue(state)   : 0.0;
+        traj_om[i] = state_variable_traj_vel[i]   ? state_variable_traj_vel[i]->getValue(state)   : 0.0;
+        traj_al[i] = state_variable_traj_acc[i]   ? state_variable_traj_acc[i]->getValue(state)   : 0.0;
+        traj_p[i]  = state_variable_traj_pos[i]   ? state_variable_traj_pos[i]->getValue(state)   : 0.0;
+        traj_v[i]  = state_variable_traj_tvel[i]  ? state_variable_traj_tvel[i]->getValue(state)  : 0.0;
+        traj_a[i]  = state_variable_traj_tacc[i]  ? state_variable_traj_tacc[i]->getValue(state)  : 0.0;
+    }
+    const double w_tr = std::clamp(get_w_translation(), 0.0, 1.0);
+    const double b_sh = std::clamp(get_shift_station_blend(), 0.0, 1.0);
+    std::vector<double> q_null_a, qd_null_a, qdd_null_a;
+    double gamma_ik_a = 0.0;
+    solveNullspaceShiftIK(w_tr, g_sh, b_sh, traj_xi, traj_om, traj_al, traj_p, traj_v, traj_a, q_null_a, qd_null_a, qdd_null_a, gamma_ik_a);
+
+    const SimTK::Vec3 f_15 = 650.0 * e_sh_c;
+    const SimTK::Vec3 f_16 = 35.0 * e_sh_vc;
+    double raw_adp[32] = {0.0};
+    for (int r = 0; r < d_cap; ++r) {
+        double jtf15 = 0.0, jtf16 = 0.0;
+        for (int a = 0; a < 3; ++a) {
+            const double j_ar = (1.0 - b_sh) * J_c1_d(a, r) + b_sh * J_com_d(a, r);
+            jtf15 += j_ar * f_15[a];
+            jtf16 += j_ar * f_16[a];
+        }
+        double kd_qn = 0.0, kd_qdn = 0.0;
+        for (int c = 0; c < d_cap; ++c) {
+            if (static_cast<int>(q_null_a.size()) == d_cap) kd_qn += Kdisc_neck_d(r, c) * q_null_a[c];
+            double qdn_c = 0.0;
+            for (int m = 0; m < d_cap; ++m) qdn_c += Pi_null_d(c, m) * estimated_neck_qd[m];
+            kd_qdn += Kdisc_neck_d(r, c) * qdn_c;
+        }
+        raw_adp[r] = g_sh * (th[15] * (jtf15 + 1.5 * kd_qn) + th[16] * (jtf16 - 0.06 * kd_qdn));
+    }
+    for (int r = 0; r < d_cap; ++r) {
+        double proj = 0.0;
+        for (int c = 0; c < d_cap; ++c) proj += active_null_proj(r, c) * raw_adp[c];
+        null_tot_d[r] += proj;
+    }
+}
+
 void HeadNeckNeuralControllerAdaptive::computeExtraStateDerivatives(const SimTK::State& state) const {
-    double Y_now[3][kNumTheta];
-    SimTK::Vec3 e_adp(0.0);
-    evaluateRawRegressorAndError(state, Y_now, e_adp);
+    double Y_now[3][kMaxTheta];
+    SimTK::Vec3 e_rot(0.0), e_tr(0.0), e_sh_c(0.0), e_sh_vc(0.0);
+    double g_sh = 0.0, e_eng = 0.0;
+    evaluateExtendedRegressorAndErrors(state, Y_now, e_rot, e_tr, e_sh_c, e_sh_vc, g_sh, e_eng);
 
-    double Y_del[3][kNumTheta];
-    sampleDelayedY(state.getTime(), Y_now, Y_del);
+    double Y_del[3][kMaxTheta];
+    sampleDelayedY17(state.getTime(), Y_now, Y_del);
 
+    const int n_th = activeThetaDim();
     const double w_ref = std::max(0.5, get_fx_omega_ref());
     const double z_ref = std::max(0.05, get_fx_zeta_ref());
     const double w_sq = w_ref * w_ref;
     const double two_zw = 2.0 * z_ref * w_ref;
     const double c_v = std::max(0.0, get_fx_error_vel_lead());
 
-    double Phi_f[3][kNumTheta];
+    double Phi_f[3][kMaxTheta] = {{0.0}};
     for (int r = 0; r < 3; ++r) {
-        for (int k = 0; k < kNumTheta; ++k) {
-            const int idx = r * kNumTheta + k;
+        for (int k = 0; k < kMaxTheta; ++k) {
+            const int idx = slotIndex17(k, r);
+            if (k >= n_th) {
+                sv_fx_pos[idx]->setDerivative(state, 0.0);
+                sv_fx_vel[idx]->setDerivative(state, 0.0);
+                continue;
+            }
             const double z = sv_fx_pos[idx]->getValue(state);
             const double v = sv_fx_vel[idx]->getValue(state);
             sv_fx_pos[idx]->setDerivative(state, v);
@@ -461,19 +677,19 @@ void HeadNeckNeuralControllerAdaptive::computeExtraStateDerivatives(const SimTK:
     }
 
     if (!get_enable_adaptation()) {
-        for (int k = 0; k < kNumTheta; ++k) sv_adapt_theta[k]->setDerivative(state, 0.0);
-        for (int i = 0; i < kNumCovEntries; ++i) sv_adapt_P[i]->setDerivative(state, 0.0);
+        for (int k = 0; k < kMaxTheta; ++k) sv_adapt_theta[k]->setDerivative(state, 0.0);
+        for (int i = 0; i < kMaxCovEntries; ++i) sv_adapt_P[i]->setDerivative(state, 0.0);
         return;
     }
 
-    double th[kNumTheta];
+    double th[kMaxTheta];
     readThetaFromState(state, th);
 
-    double P[kNumTheta][kNumTheta];
+    double P[kMaxTheta][kMaxTheta] = {{0.0}};
     double trP = 0.0;
-    for (int r = 0; r < kNumTheta; ++r) {
-        for (int c = r; c < kNumTheta; ++c) {
-            const double pv = sv_adapt_P[upperTriIdx(r, c)]->getValue(state);
+    for (int r = 0; r < n_th; ++r) {
+        for (int c = r; c < n_th; ++c) {
+            const double pv = sv_adapt_P[upperTriIdx17(r, c)]->getValue(state);
             P[r][c] = pv;
             P[c][r] = pv;
         }
@@ -481,138 +697,150 @@ void HeadNeckNeuralControllerAdaptive::computeExtraStateDerivatives(const SimTK:
     }
 
     double norm_sq = 0.0;
-    double grad_raw[kNumTheta] = {0.0};
-    for (int k = 0; k < kNumTheta; ++k) {
+    double grad_raw[kMaxTheta] = {0.0};
+    for (int k = 0; k < n_th; ++k) {
+        const SimTK::Vec3& err_k = (k >= 15) ? e_tr : e_rot;
         double gk = 0.0;
         for (int r = 0; r < 3; ++r) {
             const double phi = Phi_f[r][k];
             norm_sq += phi * phi;
-            gk += phi * e_adp[r];
+            gk += phi * err_k[r];
         }
         grad_raw[k] = gk;
     }
 
     const double m2 = 1.0 + norm_sq;
     const double gamma = std::max(0.0, get_adaptation_gain());
-    double dth[kNumTheta] = {0.0};
-    for (int i = 0; i < kNumTheta; ++i) {
+    double dth[kMaxTheta] = {0.0};
+    for (int i = 0; i < n_th; ++i) {
         double s = 0.0;
-        for (int j = 0; j < kNumTheta; ++j) s += P[i][j] * grad_raw[j];
+        for (int j = 0; j < n_th; ++j) s += P[i][j] * grad_raw[j];
         dth[i] = (gamma / m2) * s;
     }
 
-    // Smooth box barriers [0, 30]
-    for (int k = 0; k < kNumTheta; ++k) {
-        if (th[k] <= 1e-4 && dth[k] < 0.0) dth[k] = 0.0;
-        if (th[k] < 0.0) dth[k] += -40.0 * th[k];
-        if (th[k] >= 29.9 && dth[k] > 0.0) dth[k] = 0.0;
+    const bool res_mode = get_use_residual_lip_law();
+    const double lo = res_mode ? -std::max(1.0, get_residual_theta_bound()) : 0.0;
+    const double hi = res_mode ?  std::max(1.0, get_residual_theta_bound()) : 30.0;
+    for (int k = 0; k < n_th; ++k) {
+        if (th[k] <= lo + 1e-4 && dth[k] < 0.0) dth[k] = 0.0;
+        if (th[k] < lo) dth[k] += -40.0 * (th[k] - lo);
+        if (th[k] >= hi - 1e-4 && dth[k] > 0.0) dth[k] = 0.0;
+        if (th[k] > hi) dth[k] += -40.0 * (th[k] - hi);
     }
 
     // Exact P-metric convex upright stability cone smooth CBF tangent projection & restoration
     constexpr double kConeCbfGate = 0.35;
     for (int a = 0; a < 2; ++a) {
-        double g_val = -cone_rhs[a];
+        double g_val = -activeConeRhs(a);
         double c_dth = 0.0;
-        double Pc[kNumTheta] = {0.0};
-        for (int i = 0; i < kNumTheta; ++i) {
+        double Pc[kMaxTheta] = {0.0};
+        for (int i = 0; i < n_th; ++i) {
             g_val += cone_c_vec[a][i] * th[i];
             c_dth += cone_c_vec[a][i] * dth[i];
             double acc = 0.0;
-            for (int j = 0; j < kNumTheta; ++j) acc += P[i][j] * cone_c_vec[a][j];
+            for (int j = 0; j < n_th; ++j) acc += P[i][j] * cone_c_vec[a][j];
             Pc[i] = acc;
         }
         double cPc = 0.0;
-        for (int i = 0; i < kNumTheta; ++i) cPc += cone_c_vec[a][i] * Pc[i];
+        for (int i = 0; i < n_th; ++i) cPc += cone_c_vec[a][i] * Pc[i];
         cPc = std::max(1e-8, cPc);
         if (g_val < kConeCbfGate && c_dth < 0.0) {
             const double u_cb = std::clamp((kConeCbfGate - g_val) / kConeCbfGate, 0.0, 1.0);
             const double w_cb = u_cb * u_cb * (3.0 - 2.0 * u_cb);
             const double alpha = w_cb * (c_dth / cPc);
-            for (int i = 0; i < kNumTheta; ++i) dth[i] -= alpha * Pc[i];
+            for (int i = 0; i < n_th; ++i) dth[i] -= alpha * Pc[i];
         }
         if (g_val < 0.0) {
             const double restore = (-120.0 * g_val) / cPc;
-            for (int i = 0; i < kNumTheta; ++i) dth[i] += restore * Pc[i];
+            for (int i = 0; i < n_th; ++i) dth[i] += restore * Pc[i];
         }
     }
 
-    for (int k = 0; k < kNumTheta; ++k) {
-        sv_adapt_theta[k]->setDerivative(state, dth[k]);
+    for (int k = 0; k < kMaxTheta; ++k) {
+        sv_adapt_theta[k]->setDerivative(state, (k < n_th) ? dth[k] : 0.0);
     }
 
     // Excitation-gated bounded-trace covariance ODE (no covariance windup during quiet periods)
     const double w_exc = norm_sq / (0.05 + norm_sq);
     const double lam_f = std::max(0.0, get_rls_forgetting_rate());
     const double p_max = std::max(0.5, get_rls_cov_max());
-    const double forget_coef = w_exc * lam_f * (1.0 - trP / (static_cast<double>(kNumTheta) * p_max));
+    const double forget_coef = w_exc * lam_f * (1.0 - trP / (static_cast<double>(n_th) * p_max));
 
-    double G_phi[kNumTheta][kNumTheta];
-    for (int i = 0; i < kNumTheta; ++i) {
-        for (int j = i; j < kNumTheta; ++j) {
+    double G_phi[kMaxTheta][kMaxTheta] = {{0.0}};
+    for (int i = 0; i < n_th; ++i) {
+        for (int j = i; j < n_th; ++j) {
             double s = 0.0;
             for (int r = 0; r < 3; ++r) s += Phi_f[r][i] * Phi_f[r][j];
             G_phi[i][j] = s;
             G_phi[j][i] = s;
         }
     }
-    double GP[kNumTheta][kNumTheta];
-    for (int i = 0; i < kNumTheta; ++i) {
-        for (int j = 0; j < kNumTheta; ++j) {
+    double GP[kMaxTheta][kMaxTheta] = {{0.0}};
+    for (int i = 0; i < n_th; ++i) {
+        for (int j = 0; j < n_th; ++j) {
             double s = 0.0;
-            for (int q = 0; q < kNumTheta; ++q) s += G_phi[i][q] * P[q][j];
+            for (int q = 0; q < n_th; ++q) s += G_phi[i][q] * P[q][j];
             GP[i][j] = s;
         }
     }
 
-    for (int i = 0; i < kNumTheta; ++i) {
-        for (int j = i; j < kNumTheta; ++j) {
+    for (int i = 0; i < kMaxTheta; ++i) {
+        for (int j = i; j < kMaxTheta; ++j) {
+            if (i >= n_th || j >= n_th) {
+                sv_adapt_P[upperTriIdx17(i, j)]->setDerivative(state, 0.0);
+                continue;
+            }
             double pgp = 0.0;
-            for (int q = 0; q < kNumTheta; ++q) pgp += P[i][q] * GP[q][j];
+            for (int q = 0; q < n_th; ++q) pgp += P[i][q] * GP[q][j];
             const double dP_ij = forget_coef * P[i][j] - (gamma / m2) * pgp;
-            sv_adapt_P[upperTriIdx(i, j)]->setDerivative(state, dP_ij);
+            sv_adapt_P[upperTriIdx17(i, j)]->setDerivative(state, dP_ij);
         }
     }
 }
 
 SimTK::Vector HeadNeckNeuralControllerAdaptive::getAdaptThetaVec(const SimTK::State& state) const {
     if (!adaptive_geom_initialized) initializeAdaptiveGeometry(state);
-    double th[kNumTheta];
+    double th[kMaxTheta];
     readThetaFromState(state, th);
-    SimTK::Vector out(kNumTheta, 0.0);
-    for (int k = 0; k < kNumTheta; ++k) out[k] = th[k];
+    const int n_th = activeThetaDim();
+    SimTK::Vector out(n_th, 0.0);
+    for (int k = 0; k < n_th; ++k) out[k] = th[k];
     return out;
 }
 
 SimTK::Vec3 HeadNeckNeuralControllerAdaptive::getDbgLipWrench(const SimTK::State& state) const {
-    double Y_now[3][kNumTheta];
-    SimTK::Vec3 e_adp(0.0);
-    evaluateRawRegressorAndError(state, Y_now, e_adp);
-    double th[kNumTheta];
+    double Y_now[3][kMaxTheta];
+    SimTK::Vec3 e_rot(0.0), e_tr(0.0), e_sh_c(0.0), e_sh_vc(0.0);
+    double g_sh = 0.0, e_eng = 0.0;
+    evaluateExtendedRegressorAndErrors(state, Y_now, e_rot, e_tr, e_sh_c, e_sh_vc, g_sh, e_eng);
+    double th[kMaxTheta];
     readThetaFromState(state, th);
+    const int n_rot_cols = get_enable_extended_17d_lip() ? 15 : 12;
     SimTK::Vec3 tau(0.0);
     for (int r = 0; r < 3; ++r) {
         double acc = 0.0;
-        for (int k = 0; k < kNumTheta; ++k) acc -= Y_now[r][k] * th[k];
+        for (int k = 0; k < n_rot_cols; ++k) acc -= Y_now[r][k] * th[k];
         tau[r] = acc;
     }
     return tau;
 }
 
 SimTK::Vector HeadNeckNeuralControllerAdaptive::getDbgRawRegressorFlat(const SimTK::State& state) const {
-    double Y_now[3][kNumTheta];
-    SimTK::Vec3 e_adp(0.0);
-    evaluateRawRegressorAndError(state, Y_now, e_adp);
-    SimTK::Vector out(kNumFxEntries, 0.0);
+    double Y_now[3][kMaxTheta];
+    SimTK::Vec3 e_rot(0.0), e_tr(0.0), e_sh_c(0.0), e_sh_vc(0.0);
+    double g_sh = 0.0, e_eng = 0.0;
+    evaluateExtendedRegressorAndErrors(state, Y_now, e_rot, e_tr, e_sh_c, e_sh_vc, g_sh, e_eng);
+    SimTK::Vector out(kLegacyFxEntries, 0.0);
     for (int r = 0; r < 3; ++r)
-        for (int k = 0; k < kNumTheta; ++k) out[r * kNumTheta + k] = Y_now[r][k];
+        for (int k = 0; k < kNumLegacyTheta; ++k) out[r * kNumLegacyTheta + k] = Y_now[r][k];
     return out;
 }
 
 SimTK::Vector HeadNeckNeuralControllerAdaptive::getDbgFxRegressorFlat(const SimTK::State& state) const {
     if (!adaptive_geom_initialized) initializeAdaptiveGeometry(state);
     const double c_v = std::max(0.0, get_fx_error_vel_lead());
-    SimTK::Vector out(kNumFxEntries, 0.0);
-    for (int i = 0; i < kNumFxEntries; ++i) {
+    SimTK::Vector out(kLegacyFxEntries, 0.0);
+    for (int i = 0; i < kLegacyFxEntries; ++i) {
         const double z = sv_fx_pos[i] ? sv_fx_pos[i]->getValue(state) : getStateVariableValue(state, "fx_pos_" + std::to_string(i));
         const double v = sv_fx_vel[i] ? sv_fx_vel[i]->getValue(state) : getStateVariableValue(state, "fx_vel_" + std::to_string(i));
         out[i] = z + c_v * v;
@@ -620,16 +848,51 @@ SimTK::Vector HeadNeckNeuralControllerAdaptive::getDbgFxRegressorFlat(const SimT
     return out;
 }
 
+SimTK::Vector HeadNeckNeuralControllerAdaptive::getDbgExt17RawFlat(const SimTK::State& state) const {
+    double Y_now[3][kMaxTheta];
+    SimTK::Vec3 e_rot(0.0), e_tr(0.0), e_sh_c(0.0), e_sh_vc(0.0);
+    double g_sh = 0.0, e_eng = 0.0;
+    evaluateExtendedRegressorAndErrors(state, Y_now, e_rot, e_tr, e_sh_c, e_sh_vc, g_sh, e_eng);
+    SimTK::Vector out(kMaxFxEntries, 0.0);
+    for (int r = 0; r < 3; ++r)
+        for (int k = 0; k < kMaxTheta; ++k) out[r * kMaxTheta + k] = Y_now[r][k];
+    return out;
+}
+
+SimTK::Vector HeadNeckNeuralControllerAdaptive::getDbgExt17FxFlat(const SimTK::State& state) const {
+    if (!adaptive_geom_initialized) initializeAdaptiveGeometry(state);
+    const double c_v = std::max(0.0, get_fx_error_vel_lead());
+    SimTK::Vector out(kMaxFxEntries, 0.0);
+    for (int r = 0; r < 3; ++r) {
+        for (int k = 0; k < kMaxTheta; ++k) {
+            const int idx = slotIndex17(k, r);
+            const double z = sv_fx_pos[idx] ? sv_fx_pos[idx]->getValue(state) : getStateVariableValue(state, "fx_pos_" + std::to_string(idx));
+            const double v = sv_fx_vel[idx] ? sv_fx_vel[idx]->getValue(state) : getStateVariableValue(state, "fx_vel_" + std::to_string(idx));
+            out[r * kMaxTheta + k] = z + c_v * v;
+        }
+    }
+    return out;
+}
+
 SimTK::Vec3 HeadNeckNeuralControllerAdaptive::getDbgAdaptErrorVec(const SimTK::State& state) const {
-    double Y_now[3][kNumTheta];
-    SimTK::Vec3 e_adp(0.0);
-    evaluateRawRegressorAndError(state, Y_now, e_adp);
-    return e_adp;
+    double Y_now[3][kMaxTheta];
+    SimTK::Vec3 e_rot(0.0), e_tr(0.0), e_sh_c(0.0), e_sh_vc(0.0);
+    double g_sh = 0.0, e_eng = 0.0;
+    evaluateExtendedRegressorAndErrors(state, Y_now, e_rot, e_tr, e_sh_c, e_sh_vc, g_sh, e_eng);
+    return e_rot;
+}
+
+SimTK::Vec3 HeadNeckNeuralControllerAdaptive::getDbgTransAdaptErrorVec(const SimTK::State& state) const {
+    double Y_now[3][kMaxTheta];
+    SimTK::Vec3 e_rot(0.0), e_tr(0.0), e_sh_c(0.0), e_sh_vc(0.0);
+    double g_sh = 0.0, e_eng = 0.0;
+    evaluateExtendedRegressorAndErrors(state, Y_now, e_rot, e_tr, e_sh_c, e_sh_vc, g_sh, e_eng);
+    return e_tr;
 }
 
 double HeadNeckNeuralControllerAdaptive::getDbgUprightConeMargin(const SimTK::State& state) const {
     if (!adaptive_geom_initialized) initializeAdaptiveGeometry(state);
-    double th[kNumTheta];
+    double th[kMaxTheta];
     readThetaFromState(state, th);
     return computeConeMargin(th);
 }

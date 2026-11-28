@@ -63,32 +63,56 @@ def test_B28_spatial_wrench_and_station() -> BlockReport:
             rel_err < 0.08,
         )
 
-        # B28.2: Body-station routing on Kuo 20-DOF spine ("cerv4" vs "skull")
+        # B28.2: Body-station routing on Kuo 20-DOF spine ("cerv4" vs "skull") via flexion moment (-1.5 Nm)
+        m0_20, _, s0_20, _ = _build_kuo20_isolated(ctrl_overrides=dict(
+            reflex_off,
+            task_station_body="skull",
+            task_station_offset=(0.0, 0.0, 0.0),
+            commanded_force_vec=(0.0, 0.0, 0.0),
+            commanded_moment_vec=(0.0, 0.0, 0.0),
+        ))
+        p_names = ("C7_T1_pitch", "C6_C7_pitch", "C5_C6_pitch", "C4_C5_pitch", "C3_C4_pitch", "C0_C1_pitch")
+        cs0_20 = m0_20.getCoordinateSet()
+        mus0_20 = m0_20.getMuscles()
+        non_eye0 = [mus0_20.get(i) for i in range(mus0_20.getSize()) if not mus0_20.get(i).getName().startswith(("r_", "l_"))]
+        m0_20.realizePosition(s0_20)
+        r0 = np.array([[float(mu.computeMomentArm(s0_20, cs0_20.get(cn))) for mu in non_eye0] for cn in p_names], dtype=float)
+        fmax = np.array([float(mu.getMaxIsometricForce()) for mu in non_eye0], dtype=float)
+
+        def probe_u(model, mus_list, cs_b, s):
+            model.realizeDynamics(s)
+            return {
+                "u": np.array([float(mu.getControl(s)) for mu in mus_list], dtype=float),
+                "p2": abs(math.degrees(float(cs_b.get("C7_T1_pitch").getAccelerationValue(s)))),
+            }
+
+        tr0_20 = integrate_and_sample(m0_20, s0_20, t_end=0.004, dt=0.004, probe_fn=lambda t, s: probe_u(m0_20, non_eye0, cs0_20, s))
+        u_base = tr0_20[-1]["u"]
+
         def run_body_moment(body_name: str):
             ov20 = dict(
                 reflex_off,
                 task_station_body=body_name,
                 task_station_offset=(0.0, 0.0, 0.0),
                 commanded_force_vec=(0.0, 0.0, 0.0),
-                commanded_moment_vec=(0.0, 0.0, 1.5),
+                commanded_moment_vec=(0.0, 0.0, -1.5),
             )
             m, _, st, _ = _build_kuo20_isolated(ctrl_overrides=ov20)
-            tr = integrate_and_sample(
-                m, st, t_end=0.02, dt=0.02,
-                probe_fn=lambda t, s: {
-                    "aux1": abs(math.degrees(m.getCoordinateSet().get("aux1jnt_r3").getAccelerationValue(s))),
-                    "pitch2": abs(math.degrees(m.getCoordinateSet().get("pitch2").getAccelerationValue(s))),
-                },
-            )
-            return tr[-1]["aux1"], tr[-1]["pitch2"]
+            cs_b = m.getCoordinateSet()
+            mus_b = m.getMuscles()
+            non_eye_b = [mus_b.get(i) for i in range(mus_b.getSize()) if not mus_b.get(i).getName().startswith(("r_", "l_"))]
+            tr = integrate_and_sample(m, st, t_end=0.004, dt=0.004, probe_fn=lambda t, s: probe_u(m, non_eye_b, cs_b, s))
+            dtau = r0 @ (fmax * (tr[-1]["u"] - u_base))
+            tau_low_sum = float(np.sum(dtau[:5]))
+            return float(dtau[5]), float(dtau[0]), tau_low_sum, float(tr[-1]["p2"])
 
-        aux1_sk, _ = run_body_moment("skull")
-        aux1_c4, p2_c4 = run_body_moment("cerv4")
+        tau_a1_sk, tau_p2_sk, _, _ = run_body_moment("skull")
+        tau_a1_c4, tau_p2_c4, tau_low_c4, p2_c4 = run_body_moment("cerv4")
         rep.add(
             "B28.2_cervical_body_station_routing",
-            "cerv4 moment isolates lower cervical joints: |qdd_aux1(cerv4)| < 0.15*|qdd_aux1(skull)| and pitch2 > 5 deg/s^2",
-            f"aux1(cerv4)={aux1_c4:.2f} vs aux1(skull)={aux1_sk:.2f}, pitch2(cerv4)={p2_c4:.2f} deg/s^2",
-            aux1_sk > 5.0 and aux1_c4 < 0.15 * aux1_sk and p2_c4 > 5.0,
+            "cerv4 flexion routing isolates C0-C1: |tau_aux1(cerv4)| < 0.10*|tau_aux1(skull)|, |tau_low_sum(cerv4)| > 0.15 Nm, |tau_p2(cerv4)| > 0.04 Nm, |qdd_p2| > 5 deg/s^2",
+            f"tau_aux1: cerv4={tau_a1_c4:+.4f} vs skull={tau_a1_sk:+.4f} Nm, tau_p2(cerv4)={tau_p2_c4:+.4f} Nm (low_sum={tau_low_c4:+.4f} Nm), qdd_p2={p2_c4:.2f} deg/s^2",
+            abs(tau_a1_sk) > 0.15 and abs(tau_a1_c4) < 0.10 * abs(tau_a1_sk) and abs(tau_low_c4) > 0.15 and abs(tau_p2_c4) > 0.04 and p2_c4 > 5.0,
         )
     except Exception as e:
         rep.error = str(e)
@@ -103,7 +127,7 @@ def test_B29_s2_gaze_and_rom_redistribution_ik() -> BlockReport:
         block_id="B29",
         layer="osc",
         title="Priority-1 S^2 Gaze Ray (Donders') & 20-DOF ROM Redistribution",
-        scenario="Command oblique (+18d az, +12d el) S^2 gaze ray verifying zero torsion along s_hat, then clamp C0-C1 to +-4 deg during a +18 deg 20-DOF nod.",
+        scenario="Command oblique (+18d az, +12d el) S^2 gaze ray verifying zero torsion along s_hat, then clamp C0-C1 to +-2 deg during a -18 deg 20-DOF sagittal flexion nod.",
     )
     try:
         # B29.1: S^2 Gaze Ray Control (+18 deg yaw, +12 deg elevation)
@@ -139,12 +163,15 @@ def test_B29_s2_gaze_and_rom_redistribution_ik() -> BlockReport:
             end_err < 1.8 and max_tor < 1e-6,
         )
 
-        # B29.2: Active-set ROM redistribution on 20-DOF spine with aux1jnt_r3 clamped to +-0.035 rad (+-2.01 deg)
+        # B29.2: Active-set ROM redistribution on 20-DOF spine with C0_C1_pitch clamped to +-0.035 rad (+-2.01 deg)
         def clamp_aux1(model, _ctrl):
-            c_a1 = model.updCoordinateSet().get("aux1jnt_r3")
+            c_a1 = model.updCoordinateSet().get("C0_C1_pitch")
             c_a1.setRangeMin(-0.035)
             c_a1.setRangeMax(+0.035)
             c_a1.setDefaultClamped(True)
+            clf = osim.CoordinateLimitForce("C0_C1_pitch", 2.0, 25.0, -2.0, 25.0, 0.25, 0.2)
+            clf.setName("UT_aux1_clamp_limit")
+            model.addForce(clf)
 
         m20, _, st20, _ = _build_kuo20_isolated(
             ctrl_overrides={"desired_rotation_vec": (0.0, 0.0, -0.314159), "urgency": 0.75},
@@ -154,19 +181,19 @@ def test_B29_s2_gaze_and_rom_redistribution_ik() -> BlockReport:
         m20.realizePosition(st20)
         R0_20 = osim.Rotation(sk20.getTransformInGround(st20).R())
         cs20 = m20.getCoordinateSet()
-        lower_sag = ("pitch2", "aux7jnt_r3", "aux6jnt_r3", "aux5jnt_r3", "aux4jnt_r3", "aux3jnt_r3")
+        lower_sag = ("C7_T1_pitch", "C6_C7_pitch", "C5_C6_pitch", "C4_C5_pitch", "C3_C4_pitch", "C2_C3_pitch")
         tr20 = integrate_and_sample(
             m20, st20, t_end=2.0, dt=0.05,
             probe_fn=lambda t, s: {
                 "att0": extract_skull_zxy_deg(sk20, s, R0_20)[0],
-                "aux1": math.degrees(float(cs20.get("aux1jnt_r3").getValue(s))),
+                "aux1": math.degrees(float(cs20.get("C0_C1_pitch").getValue(s))),
                 "low_sum": sum(math.degrees(float(cs20.get(cn).getValue(s))) for cn in lower_sag),
             },
         )
         fin = tr20[-1]
         rep.add(
             "B29.2_rom_redistribution_20dof",
-            "|aux1jnt_r3| <= 2.3 deg, lower_sum < -13.5 deg, skull pitch in [-20.5, -15.5] deg",
+            "|C0_C1_pitch| <= 2.3 deg, lower_sum < -13.5 deg, skull pitch in [-20.5, -15.5] deg",
             f"aux1={fin['aux1']:.2f} deg, lower_sum={fin['low_sum']:.2f} deg, skull={fin['att0']:.2f} deg",
             abs(fin["aux1"]) <= 2.3 and fin["low_sum"] < -13.5 and (-20.5 <= fin["att0"] <= -15.5),
         )

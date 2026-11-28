@@ -1,46 +1,41 @@
-# Biomimetic Head-Neck-Eye Neuromotor System in OpenSim 4.6
-### 100% Sensor-Driven Closed-Loop Control with Per-Sensor Luenberger Observers, Multisensory Mahony Fusion, and Spinal/Brainstem Reflexes
+# Coordinate-Free Geometric & Tensor-Network Head-Neck-Eye Neuromotor System in OpenSim 4.6
+### Zero-RPY $\mathrm{SO}(3)/\mathrm{SE}_2(3)$ Lie-Group Estimation, Covariant Tensor Reflex Pencils, 20-DOF Khatib OSC & 12D LIP Adaptive RLS
 
 [![OpenSim](https://img.shields.io/badge/OpenSim-4.6-blue.svg)](https://opensim.stanford.edu/)
 [![C++](https://img.shields.io/badge/C%2B%2B-17%20(AVX2%20%2B%20LTCG)-00599C.svg?logo=c%2B%2B)](https://isocpp.org/)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python)](https://python.org/)
-[![Optimization](https://img.shields.io/badge/CMA--ES-Phase%202.4%20(16D%2C%20popsize%3D28%2C%20TPA%20%2B%20Orthogonal%20%2B%20GP)-brightgreen.svg)](https://github.com/CMA-ES/pycma)
-[![Sensor-Only](https://img.shields.io/badge/CNS%20State%20Estimation-100%25%20Sensor--Driven%20(r%3D0.9997)-brightgreen.svg)](docs/neuromotor_control_architecture_c4.md)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![Coordinate-Free](https://img.shields.io/badge/Controller-Zero--RPY%20SO(3)%2FSE2(3)-059669.svg)](coordinate_free_master_report.html)
+[![3-Axis Bode](https://img.shields.io/badge/3--Axis%20Bode-ALL%20%3C%205%2C000%20(14%2C022%20pts)-brightgreen.svg)](coordinate_free_master_report.html)
+[![TDD Suite](https://img.shields.io/badge/Functional%20TDD-33%2F33%20Blocks%20(98%2F98%20PASS)-brightgreen.svg)](unit_tests/README.md)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 ---
 
-## 🧭 Documentation Map (Start Here)
+## 🧭 Documentation & Interactive Reports (Start Here)
 
-To keep documentation clean and non-redundant, the mathematical formulations, interactive block diagrams, and engineering rationale are organized into two dedicated resources:
-
-1. 🖥️ **[Interactive Simulink & Anatomical Explorer (`neuromotor_block_explorer.html`)](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/neuromotor_block_explorer.html)**  
-   *Click to launch the live interactive web app in your browser ([view source](neuromotor_block_explorer.html)).* Contains the full Simulink-style block diagrams for the Top-Level Loop and all 7 Subsystems, interactive 3D brain region highlighting, annotated LaTeX transfer functions, `[Derivation]` analytical constant derivations, and universal pseudocode for every block.
-2. 📘 **[Engineering, Neurophysiological & Optimization Design Rationale (`docs/neuromotor_control_architecture_c4.md`)](docs/neuromotor_control_architecture_c4.md)**  
-   Explains **why** each design choice was made:
-   - The **Zero-Ground-Truth Rule** and dual-stream sensory split (Reflex vs. Luenberger Observer pathways).
-   - **Mahony `SE_2(3)` Observer Verification** & progressive augmentations against Simbody ground truth ($r = +0.9997$, $\text{RMSE} = 0.719^\circ$).
-   - **Sensory Transfer Function Modifications**, including the biproper *Schneider et al. (2015) / Happee et al. (2017)* otolith formulation (1st-order Taylor/Padé lead-lag, passband normalization, and 2-stage minimum-phase Luenberger inverse) and continuous ring-buffer delays.
-   - **5-Delay Causal Decomposition** ($\tau_{\text{vest}} = 2\text{ ms}$ CN VIII, $\tau_{\text{prop}} = 7\text{ ms}$ shared proprioceptive afferent to Sub 4 & Sub 6, $\tau_{\text{asc}} = 20\text{ ms}$ thalamocortical, $\tau_{\text{desc}} = 12\text{ ms}$ unified descending pyramidal to Sub 5 & Sub 7, and $\tau_{\text{spinal}} = 8\text{ ms}$ shared C1–C8 spinal QP/motoneuron/ventral-root delay—yielding $\text{VCR} = 10\text{ ms}$, $\text{CCR} = 15\text{ ms}$, and $\text{Cortical} = 40\text{ ms}$).
-   - **VCR & CCR Transfer Function Design** (center-frequency $\sqrt{r_{\text{lead}}}$ normalization, strictly-proper $D=0$ phasic otolith filter, physiological sensory & reflex recruitment thresholds, and voluntary-gated Sherrington reciprocal inhibition).
-   - **Per-Muscle Literature-Centered 6-DOF Equilibrium Co-Contraction & Incremental Active-Set QP** (all 72 individual cervical muscles centered inside human EMG `%MVC` literature bands `1.0–2.5%`, `2.0–4.0%`, `2.0–5.0%`, `3.0–7.0%` to achieve exact 6-DOF upright static equilibrium with zero $t=0$ integrator preload, resting spindle fusimotor initialization, and incremental $\Delta u_i = u_{\alpha,i} - u_{\min,i}$ QP allocation) & **Paradigm A 4-Zone ROM Containment** ($75\%$ deadband early-abort guard).
-   - **Intel AVX2 + LTCG Vectorization** & the **7 CMA-ES Algorithmic & Multibody Accelerators** (including oculomotor coordinate locking and extraocular muscle isolation during cervical campaigns).
+1. 📊 **[Master Multi-Tab Evaluation Report (`coordinate_free_master_report.html`)](coordinate_free_master_report.html)** *(self-contained HTML, 9 clickable tabs + stacked view)*  
+   Consolidates all freshly verified benchmarks on `HYOID_HeadNeckNeural_Model_KuoLigaments.osim` (**ALL 19 subsystems `true`, Zero-RPY**): **Mahony $\mathrm{SE}_2(3)$ Observer**, **All-Under-5,000 3-Axis Bode (`APEO` / `LatEC` / `YawMA`)**, **18.0 s Voluntary 3D Attitude Tracking**, **C1 Horizontal Shift Command**, **Zheng `2g/3g` Frontal Sled Urgency Sweep**, and **`33/33` TDD Phases 1–3**.
+2. 🖼️ **[ORD 2026 Print Poster (`docs/open_research_day_2026_poster.html`)](docs/open_research_day_2026_poster.html)**  
+   Exact `90 × 110 cm` (`1800 × 2200 px`) self-contained conference poster updated with the Coordinate-Free Tensor-Network architecture, `< 5,000` 3-Axis Bode plots, Voluntary 3D, C1 Shift, `2g/3g` Sled, Mahony KPIs, and Phases 1–3 highlights.
+3. 🖥️ **[Interactive Neuromotor Block Explorer (`neuromotor_block_explorer.html`)](neuromotor_block_explorer.html)** *(synced with [`docs/neuromotor_block_explorer.html`](docs/neuromotor_block_explorer.html))*  
+   Interactive Simulink-style diagrams, sagittal brain region highlighting, KaTeX equations, `[Derivation]` proofs, and coordinate-free pseudocode across all subsystems and all `13` axonal delay branches.
+4. 📘 **[Engineering, Neurophysiological & Geometric Control Design Rationale (`docs/neuromotor_control_architecture_c4.md`)](docs/neuromotor_control_architecture_c4.md)**  
+   Detailed derivation of the Zero-Ground-Truth rule, 5-delay decomposition, Per-Sensor Luenberger Observers, `SO(3)/SE_2(3)` covariant tensor formulation (`§12`), **Phases 1–3** (`§13`: 20-DOF Kuo, 4-Priority OSC, 12D LIP Adaptive RLS), and the engineering audit (`§14`).
+5. 🧪 **[33-Block Neurobiomechanical Unit Test Suite (`unit_tests/README.md`)](unit_tests/README.md)**  
+   Pre-specified biophysical & geometric tests (`33/33` blocks, `98/98` assertions PASS).
+6. 📈 **[Must-Have Publication Analyses (`docs/must_have_publication_analyses.md`)](docs/must_have_publication_analyses.md)**  
+   Publication validation protocols: 19-block ablation & FIM identifiability, held-out human EMG validation, OOD 3D/sled generalization, and EO/EC retinal-slip + scene-depth ($\hat{D}$) state estimation.
 
 ---
 
-## 📌 System Overview
+## 📌 Coordinate-Free Control Architecture Overview
 
-This repository implements a biophysically grounded **3D musculoskeletal head-neck-eye neuromotor model** in **OpenSim 4.6** (`72` Hill-type cervical muscles, `6-DOF` upper/lower cervical spine). Operating under a **strict zero-ground-truth rule**, the Central Nervous System (CNS) never queries Simbody joint coordinates (`q`), joint velocities (`u`), or muscle lengths (`m.getLength`). Instead, all state estimation and reflex stabilization emerge from seven modular subsystems:
+This repository implements a biophysically grounded **3D musculoskeletal head-neck-eye neuromotor model** in **OpenSim 4.6**, operating seamlessly on both the canonical **6-DOF / 72-muscle Kuo-ligament model** ([`HYOID_HeadNeckNeural_Model_KuoLigaments.osim`](osim_files/HYOID_HeadNeckNeural_Model_KuoLigaments.osim), with **67 Kuo et al. 2019 rate-dependent ligaments** + `B_k50_c30` disc bushings + **Plan 2 cross-bridge SRS/thixotropy** + **Lin & Crago GTO `Ib`** + **Renshaw cells** + **articular capsule reflex**) and the uncoupled **20-DOF / 98-muscle spine** ([`HYOID_HeadNeckNeural_Model_Kuo20DOF.osim`](osim_files/HYOID_HeadNeckNeural_Model_Kuo20DOF.osim)).
 
-| Subsystem | Functional Role & Biological Substrates | Details & Equations |
-| :--- | :--- | :---: |
-| **Subsystem 1: Voluntary Motor Cortex** | 2nd-order critically damped trajectory generator, $20\text{ ms}$ ascending thalamocortical delay, decoupled task-space PID ($K_{i,\text{pitch}}$ with zero $t=0$ preload $I_\theta(0)=0$ and $K_{i,\text{roll}}=K_{i,\text{yaw}}=0$), $2\text{ Hz}$ cortical LPF, and unified $\tau_{\text{desc}} = 12\text{ ms}$ descending pyramidal delay to Sub 5 & Sub 7. | [Open in HTML Explorer](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/neuromotor_block_explorer.html) |
-| **Subsystem 2: Vestibular Labyrinth** | 6 non-orthogonal semicircular canals (*Schneider et al., 2015*) + 3D utricle/saccule otolith maculae (*Schneider 2015 / Happee 2017 Biproper*). Splits **Irregular** phase-leading streams to VCR and **Regular** streams through biproper **Canal & 2-Stage Otolith Luenberger Observers** to Mahony fusion. | [Open in HTML Explorer](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/neuromotor_block_explorer.html) · [Rationale §3](docs/neuromotor_control_architecture_c4.md#3-sensory-transfer-function-modifications--realizations) |
-| **Subsystem 3: 72-Spindles, Prop. Luenberger & Decoder** | 72 intrafusal muscle spindles (*Mileusnic et al., 2006*) initialized at resting coactivation equilibrium ($f_{\text{dyn},0}, f_{\text{stat},0}, f_{\text{chain},0}$) outputting Primary `Ia` and Secondary `II` firing rates ($\tau_{\text{prop}} = 7\text{ ms}$ to both Sub 4 and Sub 6), 72 **4-state Per-Spindle Luenberger Observers** (288 ODE states) removing incremental $\gamma_{\text{dyn}}/\gamma_{\text{stat}}$ efference copies, and a **$6\times 72$ Cervical Jacobian Decoder** eliminating S-shape intervertebral buckling cross-talk. | [Open in HTML Explorer](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/neuromotor_block_explorer.html) · [Rationale §2](docs/neuromotor_control_architecture_c4.md#2-qualitative--quantitative-verification-of-the-mahony-observer--its-augmentations-against-ground-truth) |
-| **Subsystem 4: Mahony `SE_2(3)` Observer** | Multi-delay cerebellar Smith-compensated quaternion observer fusing $2\text{ ms}$-delayed Canal Luenberger velocity, $2\text{ ms}$-delayed Otolith Luenberger gravitoinertial force, and $7\text{ ms}$-delayed 6-DOF proprioceptive neck posture ($r = +0.9997$ vs. Simbody ground truth). | [Open in HTML Explorer](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/neuromotor_block_explorer.html) · [Rationale §2](docs/neuromotor_control_architecture_c4.md#2-qualitative--quantitative-verification-of-the-mahony-observer--its-augmentations-against-ground-truth) |
-| **Subsystem 5: Vestibulo-Collic Reflex (VCR)** | Brainstem VCR ($\tau_{\text{vest}} = 2\text{ ms}$ input + $\tau_{\text{spinal}} = 8\text{ ms}$ in Sub 7 $= 10\text{ ms}$ total) combining Tonic Spatial Attitude LPF (`H_ton`, $D=0$), center-frequency normalized Semicircular Canal lead-lag (`H_sc`), and 1-state strictly-proper Irregular Otolith Phasic LPF (`H_phas`, $D=0$) with physiological sensory deadzone thresholds ($0.002\text{ rad}$, $0.005\text{ rad/s}$, $0.020\text{ m/s}^2$), matched-adaptation gravity cancellation, and a $+10\text{ ms}$ **Cerebellar Efference Forward Predictor** (*Roy & Cullen, 2004; Cullen, 2012; Brooks & Cullen, 2013, 2014*) synchronizing corticobulbar efference copies from $-12\text{ ms}$ to $-2\text{ ms}$. | [Open in HTML Explorer](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/neuromotor_block_explorer.html) · [Rationale §5](docs/neuromotor_control_architecture_c4.md#5-why-the-vcr--ccr-reflex-transfer-functions-are-formulated-this-way) |
-| **Subsystem 6: Spinal CCR Reflex Filters** | Segmental C1–C8 Cervico-Collic Reflex (`CCR`) receiving the $7\text{ ms}$-delayed `Ia` spindle stretch from Subsystem 3 with $0\text{ ms}$ extra internal delay ($7 + 0 + 8 = 15\text{ ms}$ total CCR loop), applying the $0.5\text{ imp/s}$ synaptic recruitment threshold, filtering through a 72-channel center-frequency normalized lead-lag transfer function (`H_ccr`) and excitatory half-wave rectification (`s6_rect`) to output `spinal_ccr_drive[72]`. | [Open in HTML Explorer](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/neuromotor_block_explorer.html) · [Rationale §5](docs/neuromotor_control_architecture_c4.md#5-why-the-vcr--ccr-reflex-transfer-functions-are-formulated-this-way) |
-| **Subsystem 7: Active-Set QP & Motoneuron Pool** | Final C1–C8 spinal motor integration stage receiving `voluntary_torque[3]` (Subsystem 1), `vestibulo_collic_torque[3]` (Subsystem 5), and `spinal_ccr_drive[72]` (Subsystem 6). Executes a 15-iteration **Incremental Active-Set Cholesky/LU Quadratic Programming (QP)** synergy solver ($\Delta u_i = u_{\alpha,i} - u_{\min,i} \in [0, 1 - u_{\min,i}]$) around the **72-muscle literature-centered 6-DOF static equilibrium co-contraction baseline**, voluntary-gated Sherrington reciprocal inhibition, Lamina IX motoneuron pool summation, the shared **$\tau_{\text{spinal}} = 8\text{ ms}$ spinal/ventral-root execution delay**, and supraspinal-only $\alpha\text{–}\gamma$ coactivation (*Hulliger, 1984*). | [Open in HTML Explorer](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/neuromotor_block_explorer.html) · [Rationale §6](docs/neuromotor_control_architecture_c4.md#6-per-muscle-literature-centered-6-dof-equilibrium-co-contraction--incremental-active-set-qp) |
+Under the **`coordinate_free`** architecture:
+- **Zero Euler/Cardan Suffixes in Control Laws:** `roll` / `pitch` / `yaw` property names, state variables, and `if (axis == ...)` branches are completely eliminated from `HeadNeckNeuralController` and `HeadNeckNeuralControllerAdaptive`.
+- **Commuting Covariant Tensor Pencils in Triad $A$:** Reflexes and cortical impedances are parameterized as scalar invariants multiplying four physical pulled-back Simbody `(0,2)` tensors: inertia $\mathbf{I}_3(q)$, gravitational Hessian $\mathbf{K}_{g,3}(q)$, osteoligamentous stiffness $\mathbf{K}_{\text{disc},3}(q)$, and muscle capacity $\mathbf{G}_{\mu,3}(q)$, plus horizontal Schur complements $\mathbf{G}_{\mu,H\leftarrow g}\mathbf{G}_{\mu,gg}^+\mathbf{G}_{\mu,g\leftarrow H}$ and oblique cross-coupling $\mathbf{G}_{\mu,\text{off}}$.
+- **4-Priority Operational Space Control (`§13.2`):** Supports direct $\mathrm{SE}(3)^*$ anatomical body/station wrench routing (`task_station_body`, `commanded_moment_vec`, `commanded_force_vec`), Priority-1 $S^2$ Donders' zero-torsion gaze ray (`desired_gaze_dir`), disc-metric or Khatib $\mathbf{M}_d^{-1}$ dynamically consistent nullspace projection ($\mathbf{N}_1^\top$), and Priority-4 $\ker(\mathbf{J}_l)$ isometric co-contraction preload.
+- **Coordinate-Free 12D LIP Adaptive RLS (`§13.3`):** Subclass [`HeadNeckNeuralControllerAdaptive`](HeadNeckNeuralControllerAdaptive_plugin/HeadNeckNeuralControllerAdaptive.h) learns 12 tensor weights via Mode A (`3D so(3)` Quadrature Demodulator + `12×12` Harmonic RLS) and Mode B (Continuous Filtered-X SPR RLS with Control Barrier Function upright stability cone invariance).
 
 ---
 
@@ -48,128 +43,126 @@ This repository implements a biophysically grounded **3D musculoskeletal head-ne
 
 ```text
 HeadNeck_Control_w_Sensors_Opensim4_6/
-├── neuromotor_block_explorer.html           # Interactive Simulink diagrams, LaTeX & [Derivation] cards
-├── docs/                                    # Engineering Rationale & Explorer Mirror
-│   ├── neuromotor_block_explorer.html       # Synced copy of the interactive HTML explorer
-│   └── neuromotor_control_architecture_c4.md# Design rationale, verification, ROM, zones & CMA-ES
-├── osim_files/                              # OpenSim 4.6 musculoskeletal models (.osim)
-│   ├── HYOID_HeadNeckNeural_Model_Detailed.osim   # Canonical model (Paradigm A 4-zone ROM limits)
-│   └── HYOID_HeadNeckNeural_Model_WithLimits.osim
-├── proprioception_plugin/                   # Mileusnic (2006) muscle spindle C++ plugin (AVX2)
-├── vestibular_plugin/                       # Schneider (2015) vestibular afferent C++ plugin
-├── HeadNeckNeuralController_plugin/         # CNS Controller, Luenbergers, Mahony, VCR, CCR & QP (AVX2)
-├── FixationController_plugin/               # Binocular gaze & VOR/COR controller
-├── data/                                    # Initial centroids & pre-screen champions
-│   └── prescreen_rational_champion.json     # First-principles rational warm-start centroid (x0)
-├── scripts/                                 # Optimization campaigns & reporting tools
-│   ├── run_phase2_4_campaign.py             # 16D CMA-ES campaign (TPA + Orthogonal + Local GP Sieve)
-│   └── build_phase2_progress_table.py
-├── logs/                                    # Campaign logs, per-frequency JSON cache & progress tables
-└── cmaes_worker_p22.py                      # Single-frequency OpenSim worker with 75% ROM abort guard
+├── coordinate_free_master_report.html          # Master 9-tab self-contained benchmark report
+├── neuromotor_block_explorer.html              # Interactive Simulink diagram & equation explorer
+├── docs/
+│   ├── open_research_day_2026_poster.html      # 90×110 cm print-ready poster (updated)
+│   ├── neuromotor_block_explorer.html          # Synced explorer HTML
+│   ├── neuromotor_control_architecture_c4.md   # Architecture rationale, Phases 1-3 & audit (§1-§14)
+│   ├── must_have_publication_analyses.md       # Ablation, EMG, OOD & EO/EC visual-depth protocols
+│   └── nest_future_spiking_phenomena.md        # Deferred Tier-C SNN plasticity & OpenSim-NEST bridge
+├── osim_files/
+│   ├── HYOID_HeadNeckNeural_Model_KuoLigaments.osim  # Active 6-DOF / 72-muscle full model (<5,000 Bode)
+│   ├── HYOID_HeadNeckNeural_Model_Kuo20DOF.osim      # Uncoupled 20-DOF / 98-muscle model (Phase 1)
+│   └── HYOID_HeadNeckNeural_Model_Adaptive.osim      # 12D LIP Adaptive RLS model (Phase 3)
+├── HeadNeckNeuralController_plugin/            # Base Zero-RPY covariant tensor CNS plugin (AVX2)
+├── HeadNeckNeuralControllerAdaptive_plugin/    # Subclass: 12D LIP Filtered-X RLS & stability cone
+├── proprioception_plugin/                      # Mileusnic (2006) spindle + Plan 2 SRS + Lin02 GTO Ib
+├── ligament_plugin/                            # Kuo (2019) bilinear rate-dependent ligament plugin
+├── vestibular_plugin/                          # Schneider (2015) semicircular canal & otolith plugin
+├── FixationController_plugin/                  # Binocular gaze & VOR/COR controller
+├── unit_tests/                                 # 33-Block functional TDD suite (98/98 PASS)
+└── scripts/
+    ├── generate_standard_plot.py               # 3-Axis 15.8s Bode & self-contained viewer
+    ├── generate_coord_free_master_report.py    # Fresh Voluntary, C1 Shift, 2g/3g Sled & HTML master report
+    ├── coord_free_harmonic_rls.py              # Mode A so(3) quadrature demodulator & 12×12 Harmonic RLS
+    ├── build_hyoid_kuo_20dof_model.py          # Phase 1 20-DOF/98-muscle Rosetta-Stone model builder
+    └── update_poster_and_explorer.py           # Synced updater for poster & explorer HTML
 ```
 
 ---
 
-## 🛠️ Quick Start & Build Instructions
-
-### Prerequisites
-* **OS & Compiler:** Windows 10/11 x64, Visual Studio 2022 (MSVC C++17 with `/arch:AVX2 /GL /LTCG`), CMake 3.22+
-* **Simulation & Python:** OpenSim 4.6 (`C:\OpenSim 4.6`), Conda environment `opensim_env` (`python>=3.10`, `opensim`, `numpy`, `scipy`, `cma`)
-
-### 1. Build the C++ OpenSim Plugins (Release with Intel AVX2 + LTCG)
+## 🛠️ Quick Start & Verification Commands
 
 ```powershell
+# 1. Build all C++ OpenSim plugins (Release, AVX2 + LTCG)
 cmake --build proprioception_plugin/build --config Release
 cmake --build vestibular_plugin/build --config Release
+cmake --build ligament_plugin/build --config Release
 cmake --build HeadNeckNeuralController_plugin/build --config Release
+cmake --build HeadNeckNeuralControllerAdaptive_plugin/build --config Release
 cmake --build FixationController_plugin/build --config Release
-```
 
-### 2. Run the Phase 2.4 CMA-ES Optimization Campaign
+# 2. Run all 33 Functional Unit Tests (98/98 assertions PASS)
+C:\Users\User\miniforge3\envs\opensim_env\python.exe unit_tests/run_all.py --workers 8
 
-Evaluates 28 candidates per generation (`2 × 14` physical CPU core waves) across the 6 canonical *Happee et al. (2017)* perturbation frequencies using TPA + Block-Orthogonal sampling and local Gaussian Process pre-screening (see [Rationale §8](docs/neuromotor_control_architecture_c4.md#8-c-hardware-vectorization-intel-avx2--cma-es-acceleration-architecture)):
+# 3. Generate fresh 3-Axis Passive Bode plots & summary JSON (all 3 < 5,000)
+C:\Users\User\miniforge3\envs\opensim_env\python.exe scripts/generate_standard_plot.py
 
-```powershell
-C:\Users\User\miniforge3\envs\opensim_env\python.exe scripts/run_phase2_4_campaign.py
+# 4. Run Voluntary 3D, C1 Shift & 2g/3g Sled suites + assemble coordinate_free_master_report.html
+C:\Users\User\miniforge3\envs\opensim_env\python.exe scripts/generate_coord_free_master_report.py
 ```
 
 ---
 
-## 📊 Verified Benchmarks (`C11 + Unified u ∈ [-1, +1] + High-G Reweighting`)
+## 📊 Verified Coordinate-Free Master Benchmarks (`ALL 19 SUBSYSTEMS TRUE`, Zero-RPY)
 
-All 4 verification suites pass cleanly on TRUBA GCC 15.3 with **`ALL 28` controller booleans enabled** (`u = 0` passive / `u ∈ [-1, +1]` hypo-alert to ballistic, `Noise-OFF` default):
-
-| Validation Suite | Scope & Conditions | Key Verified Metrics | Artifacts & Logs |
+| Benchmark Suite | Model / Command Interface | Key Verified Metrics | Interactive Tab / Artifact |
 | :--- | :--- | :--- | :--- |
-| **3-Axis Passive Bode** | `APEO` (Pitch), `LatEC` (Roll), `YawMA` (Yaw) multi-sine seat perturbations at `u = 0` (`e = 0`, `Noise-OFF`) | **`5,514.37 pts`** combined total (`APEO 2,270.29`, `LatEC 2,400.83`, `YawMA 843.25`; velocity $r = +0.961 / +0.937 / +0.989$; `0` aborts) | [Bode Summary JSON](logs/standard_plot_summary_c11_highg_alertness.json) · [Standard Viewer](results/standard_plot_viewer_c11_highg_alertness.html) |
-| **Voluntary 3-Axis RPY Sweep** | `18.0 s`, 10-phase sweep (`+60°` Ext / `-50°` Flex Pitch, `±40°` Roll, `±50°` Yaw) with `e(u)` scheduling | **`0` overshoot flags**; peak velocities `232.5–402.1 °/s` (Pitch), `133.8–260.0 °/s` (Roll), `237.6–444.7 °/s` (Yaw); $T_{95} = 0.33\text{–}1.00\text{ s}$ | [Sweep JSON](logs/rpy_50deg_yaw_sweep.json) · [Time-Series PNG](results/rpy_50deg_yaw_sweep.png) |
-| **5-DOF C1 Shift & `SE2(3)` Counter-Shift** | 7-case protraction (`u=0.50`), retraction, lateral glide, combined pitch+shift, and sinusoidal `0.5 Hz` AP sway (`w_pos`) | `C1_dx = +1.97 cm` (`p = -0.03°`), `-1.56 cm` (`p = -0.14°`), `C1_dz = +0.48 cm` (`r = -0.01°`); combined `+0.76 cm / +10.43°`; `SE2(3)` reduces C1 sway RMS **`1.04 -> 0.93 cm` (`-10.2%`)** | [Shift JSON](logs/validation_5dof_voluntary_shift.json) · [Shift PNG](results/validation_5dof_voluntary_shift.png) |
-| **Zheng (2021) / NBDL `2g & 3g` Sled** | Unified `u ∈ [-1, +1]` sweep under `2g` & `3g` `-X` $C^2$-haversine pulses with `highg_acc_env` + `vol_move_active` + `8.5 / 13.5 N·m` saturation | Strictly monotonic peak flexion across all 8 `u`: `2g: +45.72° -> +4.79°`, `3g: +54.46° -> +8.34°`; dead-center NBDL at `u=-0.75` (**`+37.48°` / `+45.93°`**); onset whip `<= 0.78°` | [Zheng JSON](logs/zheng_2g_3g_urgency_sweep.json) · [Zheng PNG](results/zheng_2g_3g_urgency_sweep.png) |
-
-### Tier-1 Physiological Sensory & Motor Noise (`enable_sensor_noise`, `enable_motor_noise`) — 110-Sim Overnight Multi-Seed Suite
-Two independent boolean switches on `HeadNeckNeuralController` toggle biologically plausible sensory afferent noise (`enable_sensor_noise`, default `false`) and alpha-motoneuron signal-dependent execution noise (`enable_motor_noise`, default `false`) via a lazy `200 Hz` $C^2$ cubic B-spline Ornstein–Uhlenbeck bank (`noise_seed = 42`, `noise_scale = 1.0`), paired with physiological Mahony/velocity-storage observer defaults (`Kp_mahony = 0.25`, `Ki_mahony = 0.008`, `w_oto_mahony = 0.50`, `vs_leak_rate = 0.05` [`τ_vs = 20 s`]). Verified across **`110` TRUBA simulations (`0/110` aborts)**:
-
-* **3-Axis Passive Bode Scaling (`48` sims: `noise_scale ∈ {0.0, 0.5, 1.0, 1.5}` × 5 Seeds):** At Tier-1 `scale = 1.0`, **5-Seed Ensemble-Averaged Complex FRF Classic Score** shifts only **`+0.53%`** (`4,844.64` vs. `4,819.07 pts` OFF; `scale = 0.5 -> -0.26%`, `scale = 1.5 -> +3.41%`), with `r_v = 0.937–0.988`.
-* **Zheng `2g` & `3g` Sled Noise Robustness (`48` sims, `u ∈ {-0.75, 0.00, +0.50, +1.00}`, OFF vs. 5 Seeds ON):** Peak flexion shifts by `<= 0.24°` across all 8 cells (`SD = 0.04–0.16°`; `u = -0.75` holds `+37.46 ± 0.06°` at `2g` and `+46.00 ± 0.10°` at `3g`).
-* **Quiet Stance `2×2` (`10` sims, Seeds 1–3) & `18.0 s` Voluntary RPY (`4` sims, OFF vs. Seeds 1–3 ON):** `Both (1,1)` yields healthy sway (`0.363 ± 0.142°` Pitch, `0.086 ± 0.014°` Roll, `0.030 ± 0.008°` Yaw vs. `Off 0.0011°`), while all `4/4` `18.0 s` RPY sweeps finish with **`0` overshoot flags** (`MaxOvsTgt`: `0.73°` OFF vs. `0.54°–0.89°` ON). ([Suite Script](scripts/truba_overnight_noise_suite.py) · [Results JSON](logs/truba_overnight_noise_suite.json) · [Summary Plot](results/truba_overnight_noise_suite.png))
+| **Mahony `SE_2(3)` Observer (`B12`–`B13`)** | 3D coupled tilt (`+15°P, -15°R, +20°Y`) & pure `+20 m/s²` (`2g`) AP/Lat linear pulses | **`0.06°`** 3D tilt error (both `w_oto=5.0` & `0.0`); **`0.0011°`** false tilt under `+20 m/s²`; **`99.49%` / `99.48%`** gravity cancellation | [Master Report Tab 1](coordinate_free_master_report.html) · [`B12 PNG`](unit_tests/results/B12_mahony_detailed.png) |
+| **3-Axis Passive Bode (`15.8 s`)** | `u = 0` (`e = 0`), `APEO` (`spine_tx`), `LatEC` (`spine_tz`), `YawMA` (`gndyaw`) | **ALL 3 &lt; 5,000:** `APEO = 4,789.55` (`r=+0.857`), `LatEC = 4,695.36` (`r=+0.945`), `YawMA = 4,536.80` (`r=+0.938`), **Combined = `14,021.71 pts`**, Quiet `0.000°` | [Bode JSON](logs/standard_plot_summary.json) · [Standard Viewer](standard_plot_viewer.html) |
+| **Voluntary 3D Attitude Tracking (`18.0 s`)** | 10-phase sweep via `desired_rotation_vec` (`±50°P/-45°P`, `±35°R`, `±50°Y`) | `0` aborts; **Roll** `+33.90° / -34.23°` (`0.77°–1.10°` err, `T95=1.1–1.8 s`); **Pitch** `+50.09° / -40.01°` (`~5.7 Hz` hold ringing); **Yaw** `+36.96° / -32.61°` (`13°–17°` static lag) | [Master Metrics JSON](logs/coord_free_master_metrics.json) · [`Voluntary PNG`](results/coord_free_voluntary_tracking.png) |
+| **C1 Horizontal Shift Command (`4` Cases)** | `desired_translation_vec` + `w_translation = 1.0`, `urgency = 0.55` | **AP Protraction (`+2.0 cm`):** `+1.681 cm` (`p1=+12.5° / p2=-13.6°`, `max|P|=2.34°`); **Retraction (`-1.5 cm`):** `-1.135 cm` (`5.77°` trans.); **Lat Glide (`±0.6 cm`):** `±0.511 cm` (`max|R|=1.52°`) | [`C1 Shift PNG`](results/coord_free_c1_shift_command.png) |
+| **Zheng (2021) / NBDL `2g & 3g` Sled (`14` Runs)** | `u ∈ [-1.00 .. +1.00]` under `2g` & `3g` `-X` $C^2$-haversine pulses | `14/14` survived (`0` aborts); **`max |vol_torque| = 0.000 Nm`** for `u <= 0`; **`2g`**: `39.57° → 37.17° (u=0) → 27.35° (u=+1, -26.4%)`; **`3g`**: `49.64° → 47.98° (u=0) → 37.99° (u=+1, -20.8%)`; `w_oto_rw ≈ 0.012–0.020` | [`2g/3g Sled PNG`](results/coord_free_sled_2g_3g_urgency.png) |
+| **Phases 1–3 Functional TDD (`33/33`, `98/98 PASS`)** | **Kuo 20-DOF** (`B25–27`), **4-Priority OSC** (`B28–30`), **12D Adaptive RLS** (`B31–33`) | `20-DOF/98-mus` `rank=20`, `+11.41 Nm/rad` buckling margin, `-37.3%` zigzag, `6.50°` 80 N impact; $S^2$ torsion `1.11e-16 Nm`, Khatib `4.79e-11 rad/s²`; **Mode A `-63.6%`**, **Helmet+Fatigue `-35.2%`** | [Unit Test Report](unit_tests/results/unit_test_report.json) · [Scorecard](unit_tests/results/unit_test_scorecard_33of33.png) |
 
 ---
 
-## 🗺️ Project Roadmap
+## 🔍 Engineering Audit: What Could Be Better & Multi-Run Adaptive Controllability
 
-- [x] **Phase 8.1: Biomechanical Infrastructure & Sensor Plugins**
-  - [x] OpenSim 4.6 integration with implicit `SemiExplicitEuler2` integrators.
-  - [x] Mileusnic intrafusal spindle model smoothed for $C^2$ continuous solver stability.
-  - [x] Bilateral non-orthogonal semicircular canal & otolith digital filter bank.
-- [x] **Phase 8.2: Human Kinematics Benchmark Validation**
-  - [x] Happee 2017 multi-frequency seat perturbation protocol ($0.31 - 7.95\text{ Hz}$).
-  - [x] 18-core CMA-ES parallel optimization of 12 neuromotor reflex parameters.
-  - [x] Discovery of active phase-lead zeros ($z_{\text{ccr}} \approx 298\text{ rad/s}, z_{\text{sc}} \approx 491\text{ rad/s}$).
-  - [ ] Optimization: is about to be ironed out.
-- [x] **Phase 8.3: Human Voluntary Tracking Benchmark Validation**
-  - [x] Replicate the human voluntary velocity profiles in the literature.
-- [ ] **Phase 8.4: Ocular-Cervical Coordination (VOR / COR)**
-  - [ ] Connect vestibular canal outputs directly to FixationController eye muscles.
-  - [ ] Replicate retinal slip minimization under erratic head perturbation.
-- [ ] **Phase 8.5: Implement the Motion Rig**
-  - [ ] Implement the motion rig.
-  - [ ] Replicate real time motion rig experiments in simulation.
-- [ ] **Phase 9: GVS**
-  - [ ] Implement the effect of GVS on the SCC afferents.
-  - [ ] Real world experiments and musculoskeletal model personalization per subject. 
-- [ ] **Phase 10: Spiking Neural Network (NEST-GPU)**
-  - [ ] Turn every control theoretical process into a neural one.
-  - [ ] Direct coupling with 1.1M LIF-based AdEx spiking neurons on RTX 4070 Ti.
-- [ ] **Phase 11.1: Binaural Spatial Audio & Cochlea**
-  - [ ] Convolve the offline calculated Head-Related Transfer Functions (HRTFs) and Room Impulse Responses (RIRs) in iGPU.
-  - [ ] Simulate the Gammatone excitation pattern changes as the head rotates.
-- [ ] **Phase 11.2: Spiking Neural Network (NEST-GPU)**
-  - [ ] Direct coupling with 1.1M LIF-based AdEx spiking neurons on RTX 4070 Ti.
-  - [ ] Direct coupling with 1.1M conductivity-based AdEx spiking neurons on RTX 4070 Ti.
-  - [ ] Naive discovery of the structure of the 3D space studies. 
+Even though every subsystem runs together cleanly under `< 5,000` (with zero aborts and zero RPY code), inspecting the raw time-series exposes **6 honest limitations** where performance fell short of ideal targets:
+
+1. **Voluntary Pitch `~5.7 Hz` Oscillatory Ringing at `+50°` (`14.3%` overshoot, peaking to `57.2°`):**  
+   *Cause:* Current controller defaults were tuned locally for passive Bode transparency (`omega_task = 7.2`, `zeta_task = 0.95`, `c_musc_task = 0.0`, `K_recip_inhib = 0.0`). Holding extreme `+50°` extension compresses hyper-elastic passive ligaments + active SRS while cortical command saturation & delayed CCR stretch feedback create a `~5.7 Hz` limit cycle.
+2. **Voluntary Yaw Steady-State Shortfall (`+36.96°` / `-32.61°` vs `±50°` target, `-13°` to `-17°` offset):**  
+   *Cause:* Without `c_musc_task > 0` or adaptive cortical integral windup boost on weak axial muscle leverage at large yaw (`G_mu,3[1,1]` small + `C2_C1_Bushing` + ligament restoring stiffness), cortical steady-state torque stalls short of `±50°`.
+3. **C1 Shift `-16% to -24%` Static Offset (`+1.68 / +2.0 cm`, `-1.14 / -1.5 cm`, `±0.51 / ±0.6 cm`) & `5.77°` Retraction Pitch Transient:**  
+   *Cause:* `c_ff_shift = 2.70` and `ki_shift = 34.0` were not yet re-calibrated for Kuo's stiffened passive ligaments (`u = 0.55`), and the default kinematic projector (`use_dynamically_consistent_osc = false`) injects transient pitch inertia coupling during fast chin-tuck acceleration.
+4. **3-Axis Passive Bode High-Frequency & Cross-Talk Gaps (`14,021.71` vs TRUBA prior `5,514 pts`):**  
+   *Cause:* Local sub-`5,000` coordinate-free checkpoint stopped before full TRUBA global CMA-ES refinement: `APEO` loses `-2.89 dB` & lags `+52.3°` at `7.93 Hz` (`2,733 pts` out of `4,790`), `LatEC` carries `+1,460.47 pts` sagittal pitch cross-talk (`full_pitch_dev_max = 1.60°`), and `YawMA` dips at `1.99–2.87 Hz` (`-3.30 dB` / `+33.1°`, `1,743 pts`).
+5. **Zheng `2g / 3g` Impact `u = 0` Excursion (`37.2° / 48.0°` vs earlier `5.6° / 11.6°`) & `u = +1` `-13.6°` Extension Rebound:**  
+   *Cause:* On `coordinate_free`, `highg_oto_knee_mps2` is `0.0` with softened `phasic_oto_tanh_mps2 = 16.0`, letting Hill-4 `w_oto_rw` drop to `0.012` at `3g` peak while passive/reflex `u=0` reaches `48.0°`; meanwhile, `ki_task` builds up during flexed sled impact and whips back to `-13.6°` post-pulse at `u = +1.0`.
+6. **Voluntary Roll-to-Yaw Biomechanical Coupling (`max_xtalk = 10.99°–14.96°` during `±35°` Roll):**  
+   *Cause:* Cervical facet geometry naturally couples lateral bending with axial rotation, and pure cortical `SO(3)` error with modest yaw task gain allows coupled yaw drift during rapid `±35°` roll reversals.
+
+### Can `HeadNeckNeuralControllerAdaptive` Fix These Within a Few Runs?
+
+| Issue | Fixable by Current 12D LIP (`B31–33`) Within 2–5 Runs? | Minimal Extension Needed & Expected Result |
+| :--- | :--- | :--- |
+| **Mid-Band 3-Axis Bode Gain/Phase (`0.5–4 Hz` YawMA & APEO/LatEC)** | **YES (Now, `3–5` runs)** | **Mode A 12×12 Harmonic RLS** (`coord_free_harmonic_rls.py`) directly optimizes all 12 covariant reflex tensor weights on complex `so(3)` phasors (`-63.6%` error in `<= 4` iterations verified in `B32.2`). |
+| **`5.7 Hz` Pitch Hold Ringing** | **PARTIAL (`2–3` runs)** | Mode B adapts damping weights ($\theta_{3..5}, \theta_{11}$) to add velocity damping, **provided** `fx_omega_ref` is raised from `14.5 rad/s` (`2.3 Hz`) to `35–45 rad/s` (`~6–7 Hz`) so Filtered-X covers `5.7 Hz`. |
+| **Voluntary `±50°` Yaw Offset (`-13°/-17°`) & C1 Shift Offset (`-16% to -24%`)** | **NO (current 12D regressor only covers reflexes)** | Add **3 cortical LIP columns** ($\{I_3, G_{\mu,3}, K_{\text{disc},3}\}\mathbf{e}_{\text{rot}}$) + **2 nullspace shift columns** ($\mathbf{K}_{\text{disc},d}\mathbf{q}_{\text{null}}$) and persist `adapt_theta` across runs → eliminates steady-state shortfall within **`2–4` runs**. (Enabling `use_dynamically_consistent_osc = true` immediately cures the `5.77°` retraction transient in 0 runs). |
+| **Repeated `2g/3g` Sled Impact Peak & `-13.6°` Rebound** | **PARTIAL (within-pulse `0.2 s` too short; YES across `3–5` repeated sled runs)** | A `200 ms` sled pulse is faster than online convergence in 1 run, but **persisting `adapt_theta` across repeated impacts** learns higher brace/reflex weights in `3–5` runs; resetting `rot_err_int` on zero-crossing prevents the `-13.6°` post-pulse rebound. |
+| **APEO `7.93 Hz` Roll-Off (`+52°` lag) & LatEC Fine Joint Cross-Talk** | **NO (fixed filter pole bottleneck)** | Caused by fixed `tau_lead_pole = 21 ms` and muscle excitation-contraction lag rather than linear gains; requires adding multi-pole Laguerre/GOBF basis filters (adaptive poles) or global TRUBA CMA-ES (`tau_lead_pole`, `P_sc`, Schur terms). |
 
 ---
 
-## 📄 License & Attribution
+## 🗺️ Future Plan & Roadmap
 
-This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See the full [LICENSE](LICENSE) file for complete terms.
+The next development milestones follow a strict staged sequence from numerical 20-DOF convergence toward a noise-validated, QP-free, neuron-compatible baseline ready for publication analyses and spiking co-simulation:
+
+1. **Stage 1 — 20-DOF / 96-Muscle Baseline Convergence *(In Progress)*:**
+   - Achieve **`< 5,000` per axis** in local optimization and **`< 2,800` per axis** in TRUBA global CMA-ES on [`HYOID_HeadNeckNeural_Model_Kuo20DOF.osim`](osim_files/HYOID_HeadNeckNeural_Model_Kuo20DOF.osim).
+   - Run **Analysis 1** ([19-block ablation & FIM identifiability](docs/must_have_publication_analyses.md#1-parameter-identifiability-parsimony--19-block-subsystem-ablation)) to identify redundant terms ahead of QP removal.
+2. **Stage 2 — Targeted Plant Fidelity & Controllability Upgrades *(v2 Plant)*:**
+   - **Posterior Wrapping & Pulleys:** Add cervical wrapping cylinders/via-points for long posterior extensors (`semi_cap`, `splen_cap`, `longissi_cap`, `trap_cl`) and the clavicular fascial pulley for `Omo_hyoid` to eliminate extreme-ROM bowstringing and smooth $J(q)$.
+   - **Muscle Fiber-Type Heterogeneity & Fatigue:** Differentiate slow-twitch deep postural stabilizers vs. fast-twitch superficial movers in `Millard12EqMuscleWithAfferents` (per-muscle activation/deactivation time constants $\tau_a, \tau_d$, $V_{\max}$, and optional fatigue), paired with per-muscle controller lag scaling (`k_act_feedback` / `evalProperLead`) and slow/fast frequency-split recruitment.
+   - **Missing Deep Segmental Stabilizers:** Add `rectus capitis anterior/lateralis` and `rotatores` / segmental `cervicis` fascicles to strengthen intrinsic C0–C7 nullspace stability and raise $\lambda_{\min}$.
+   - *Conditional (`C1_C2_pitch`):* Only add sagittal C1–C2 nod (21st DOF) if upper-cervical chin-tuck/nod ROM limits require relieving `C0_C1_pitch`, balancing against `cerv1` serial-hinge double-pendulum dynamics.
+   - *Explicitly Out of Scope:* Translational intervertebral shear/axial compression DOFs and 3D facet-contact geometry are excluded.
+3. **Stage 3 — Enable Biological Sensor & Motor Noise *(Immediately Pre-QP Removal)*:**
+   - Activate the already-implemented `BiologicalNoiseBank` (`enable_sensor_noise = true`, `enable_motor_noise = true` in [`HeadNeckNeuralController`](HeadNeckNeuralController_plugin/HeadNeckNeuralController.h)) right before removing the 20-DOF QP solver to benchmark natural postural sway and noise robustness.
+4. **Stage 4 — Remove 20-DOF QP Solver:**
+   - As soon as Stage 1 (`< 5,000` local / `< 2,800` TRUBA CMA-ES) and Stage 3 (noise active) are cleared, replace the semismooth-Newton bounded 20-DOF QP with a neuron-compatible adaptive rate-based / synergy recruitment controller (e.g., Chklovskii-style local-plasticity / recurrent lateral-inhibition dynamics).
+5. **Stage 5 — Post-QP Sensorimotor Upgrades:**
+   - **Full Large-Angle Nonlinear Proprioception:** Upgrade `proprioceptive_decoder_d` and nullspace projectors from neutral `q = 0` linearization to full configuration-dependent decoding across extreme voluntary ROM.
+   - **Visual / Oculomotor Loop (EO vs. EC):** Couple [`FixationController`](FixationController_plugin/FixationController.h) retinal slip and binocular vergence (plus scalar target-depth belief $\hat{D}$ and stationary-scene prior) into the $\mathrm{SE}_2(3)$ Mahony observer for true Eyes-Open stabilization.
+6. **Stage 6 — Publication Validation Suite & NEST SNN Co-Simulation:**
+   - Execute all four zero-retuning studies in [`docs/must_have_publication_analyses.md`](docs/must_have_publication_analyses.md) (19-block ablation & FIM, held-out human EMG validation, OOD 3D/sled perturbations, EO/EC visual-depth tests).
+   - Transition Tier-C spiking plasticity and startle/reafference circuits ([`docs/nest_future_spiking_phenomena.md`](docs/nest_future_spiking_phenomena.md)) into closed-loop OpenSim ↔ NEST co-simulation.
 
 ---
 
-## 📄 Key Literature References
+## 📄 Literature References & License
 
-* **[Seated Perturbation Benchmark & Biproper Otolith Realization]** — **Happee, R., de Bruijn, E., Forbes, P. A., & van der Helm, F. C. T. (2017).** *Dynamic head-neck stabilization and modulation with perturbation bandwidth investigated using a multisegment neuromuscular model.* Journal of Biomechanics, 58, 203–211.
-* **[Semicircular Canal & Regular/Irregular Otolith Afferent Transfer Functions]** — **Schneider, A. D., Jamali, M., Carriot, J., Chacron, M. J., & Cullen, K. E. (2015).** *The increased sensitivity of irregular peripheral canal and otolith vestibular afferents optimizes their encoding of natural stimuli.* Journal of Neuroscience, 35(14), 5522–5536.
-* **[Static Tilt Otolith Baseline Sensitivity ($k_0 = 37.4\text{ spk/s/g}$)]** — **Fernández, C., Goldberg, J. M., & Abend, W. K. (1972).** *Response to static tilts of peripheral neurons innervating otolith organs of the squirrel monkey.* Journal of Neurophysiology, 35(6), 978–997.
-* **[3D Non-Orthogonal Vestibular Labyrinth Orientation Matrix ($\mathbf{B}$)]** — **Zheng, X., et al. (2020).** *A novel neuromuscular head-neck model and its application on impact analysis.*
-* **[Intrafusal Muscle Spindle Mechanics ($\text{Bag}_1, \text{Bag}_2, \text{Chain}$) & $\text{Ia}/\text{II}$ Transduction]** — **Mileusnic, M. P., Brown, I. E., Lan, N., & Loeb, G. E. (2006).** *Mathematical models of proprioceptors. I. Control and dynamic response of muscle spindles.* Journal of Neurophysiology, 96(4), 1772–1792.
-* **[Supraspinal-Only $\alpha\text{–}\gamma$ Coactivation & Absence of Monosynaptic $\text{Ia} \to \gamma$ Feedback]** — **Hulliger, M. (1984).** *The mammalian muscle spindle and its central control.* Reviews of Physiology, Biochemistry and Pharmacology, 101, 1–110; **Burke, R. E., Walmsley, B., & Hodgson, J. A. (1979).** *HRP anatomy of group Ia afferent projections to motoneuron pools in the cat spinal cord.* Brain Research, 160(2), 347–352.
-* **[Hill-Type Equilibrium Muscle Mechanics (`osimMillard12EqWithAff`)]** — **Millard, M., Uchida, T., Seth, A., & Delp, S. L. (2013).** *Flexing computational muscle: modeling and simulation of musculotendon dynamics.* ASME Journal of Biomechanical Engineering, 135(2), 021005.
-* **[3D Multisensory Quaternion Attitude Observer on $\text{SO}(3)$]** — **Mahony, R., Hamel, T., & Pflimlin, J.-M. (2008).** *Nonlinear complementary filters on the special orthogonal group.* IEEE Transactions on Automatic Control, 53(5), 1203–1218.
-* **[VCR & CCR Lead-Lag Reflex Topology & Brainstem/Spinal Latencies]** — **Peng, G. C. Y., Hain, T. C., & Peterson, B. W. (1996).** *A dynamical model for reflex activated head movements in the horizontal plane.* Biological Cybernetics, 75(4), 309–319.
-* **[Cerebellar Forward Internal Model & Vestibular Reafference Cancellation]** — **Cullen, K. E. (2012).** *The vestibular system: multimodal integration and encoding of self-motion for motor control.* Trends in Neurosciences, 35(3), 185–196; **Roy, J. E., & Cullen, K. E. (2004).** *Dissociating self-generated from passively applied head motion: neural mechanisms in the vestibular nuclei.* Journal of Neuroscience, 24(9), 2102–2111; **Brooks, J. X., & Cullen, K. E. (2013, 2014).** *The primate cerebellum selectively encodes unexpected self-motion / Learning to expect the unexpected.* Current Biology, 23(11), 947–955 & 24(4), 380–389.
-* **[Cervical Spine Kinematics, Moment Arms & Paradigm A ROM Limits]** — **Vasavada, A. N., Li, S., & Delp, S. L. (1998).** *Influence of muscle morphometry and moment arms on moment-generating capacity of human neck muscles.* Spine, 23(4), 412–422.
-* **[72-Muscle Detailed Hyoid & Cervical Musculoskeletal Architecture]** — **Mortensen, J. D., Vasavada, A. N., & Merryweather, A. S. (2018).** *The inclusion of hyoid muscles improves moment generating capacity and dynamic simulations in musculoskeletal models of the head and neck.* PLOS ONE, 13(6), e0199912.
-* **[Vestibular Semicircular Canal & Otolith Perceptual/Reflex Thresholds ($\omega_{\text{min,scc}}, a_{\text{min,oto}}, \theta_{\text{min,tilt}}$)]** — **Benson, A. J., Hutt, E. C., & Brown, S. F. (1989).** *Thresholds for the perception of whole body angular movement about a vertical axis.* Aviation, Space, and Environmental Medicine, 60(3), 205–213; **Benson, A. J., Kass, J. R., & Vogel, H. (1986).** *European vestibular experiments on the Spacelab-1 mission: 4. Thresholds of perception of whole-body linear oscillation.* Experimental Brain Research, 64(2), 264–271; **Gianna, C., Heimbrand, S., & Gresty, M. (1996).** *Thresholds for detection of motion direction during linear accelerations.* Experimental Brain Research, 109(3), 499–505; **Grabherr, L., Nicoucar, K., Mast, F. W., & Merfeld, D. M. (2008).** *Vestibular thresholds for yaw rotation about an earth-vertical axis as a function of frequency.* Experimental Brain Research, 186(4), 677–681; **Valko, Y., Lewis, R. F., Priesol, A. J., & Merfeld, D. M. (2012).** *Vestibular labyrinth contributions to human whole-body motion discrimination.* Journal of Neuroscience, 32(39), 13537–13542.
-* **[Muscle Spindle & Spinal Ia Synaptic Recruitment Thresholds ($\Delta \text{Ia}_{\text{min}}$) & Small-Signal Clonus Suppression]** — **Matthews, P. B. C. (1972).** *Mammalian Muscle Receptors and Their Central Actions.* London: Edward Arnold; **Burke, D., Gandevia, S. C., & McKeon, B. (1983).** *The afferent volleys responsible for spinal proprioceptive reflexes in man.* Journal of Physiology, 339(1), 535–552; **Hasan, Z. (1983).** *A model of spindle afferent response to muscle stretch.* Journal of Neurophysiology, 49(4), 989–1006.
-* **[Voluntary Neck Angular Velocity Ceilings & Main Sequence (Yaw `250–365 °/s` / `400–600+ °/s` Ballistic; Pitch `150–330 °/s`; Roll `150–250 °/s`)]** — **Röijezon, U., Djupsjöbacka, M., Björklund, M., Häger-Ross, C., Grip, H., & Liebermann, D. G. (2010).** *Kinematics of fast cervical rotations in persons with chronic neck pain: a cross-sectional and reliability study.* BMC Musculoskeletal Disorders, 11, 222 (`348 ± 92 °/s` for ~61.5° yaw turns); **Zangemeister, W. H., Jones, A., & Stark, L. (1981).** *Dynamics of head movement trajectories: main sequence relationship.* Experimental Neurology, 71(1), 76–91; **Vikne, H., Bakke, E. S., Liestøl, K., Engen, G., & Vøllestad, N. (2013).** *Muscle activity and head kinematics in unconstrained movements in subjects with chronic neck pain.* BMC Musculoskeletal Disorders, 14, 314 (`132–140 °/s` max mean sagittal pitch).
+Licensed under **GNU GPL v3.0** ([LICENSE](LICENSE)). Full bibliography (Happee 2017/2023, Schneider 2015, Kuo 2019, Mileusnic 2006, Lin & Crago 2002, Mahony 2008, Cullen 2012, Mortensen 2018, Vasavada 1998, Zheng 2021) is detailed in [`docs/neuromotor_control_architecture_c4.md`](docs/neuromotor_control_architecture_c4.md).

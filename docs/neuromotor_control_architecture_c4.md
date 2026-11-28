@@ -1,11 +1,12 @@
-# Engineering, Neurophysiological & Optimization Design Rationale
+# Engineering, Neurophysiological & Geometric Control Design Rationale
 
 > [!IMPORTANT]
-> **Interactive Block Diagram & Equation Reference**  
-> All block-by-block Simulink diagrams, annotated transfer functions, state-space realizations, analytical constant derivations (`[Derivation]`), and universal pseudocode now live in the interactive explorer:  
-> 👉 **[`docs/neuromotor_simulink_explorer.html`](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/Harpee2017/docs/neuromotor_simulink_explorer.html)**  
+> **Interactive Explorers, Master Report & Print Poster (`coordinate_free` Branch)**  
+> - 📊 **[Master Multi-Tab Report (`coordinate_free_master_report.html`)](../coordinate_free_master_report.html)** — Fresh Mahony $\mathrm{SE}_2(3)$, `< 5,000` 3-Axis Bode, Voluntary 3D, C1 Shift, `2g/3g` Sled & `33/33` TDD.  
+> - 🖥️ **[Interactive Block Explorer (`neuromotor_block_explorer.html`)](../neuromotor_block_explorer.html)** — Updated Zero-RPY block diagrams, KaTeX equations & `[Derivation]` proofs.  
+> - 🖼️ **[ORD 2026 Print Poster (`open_research_day_2026_poster.html`)](open_research_day_2026_poster.html)** — Self-contained `90 × 110 cm` poster.  
 >
-> Rather than duplicating the block equations from the HTML explorer, this document explains **why** each architectural, biophysical, numerical, and optimization design decision was made in [`HeadNeckNeuralController.cpp`](../HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp), [`Mileusnic06Spindle.cpp`](../proprioception_plugin/Mileusnic06Spindle.cpp), and [`run_phase2_4_campaign.py`](../scripts/run_phase2_4_campaign.py).
+> *Reading Guide:* **Sections 1–8** cover the foundational biophysical receptors, delays, and C++ infrastructure; **Sections 9–11** document the pre-coordinate-free `C11` RPY-suffixed evolution; **Sections 12–14** document the finalized **Coordinate-Free (`Zero-RPY`) `< 5,000` Full Model, Phases 1–3 (`Kuo 20-DOF`, `4-Priority OSC`, `12D Adaptive RLS`), and Honest Diagnostic / Adaptive Controllability Audit**.
 
 ---
 
@@ -394,3 +395,59 @@ First verified locally (`logs/biological_noise_validation.json`, `results/biolog
 - **`18.0 s` Voluntary 3-Axis RPY Sweep (`4` sims: OFF vs. Seeds 1–3 ON, `scale = 1.0`):**
   - All `4/4` complete `18.0 s` with **`0` overshoot flags** (`MaxOvsTgt`: `0.73°` OFF vs. `0.54° / 0.83° / 0.89°` ON); RMS tracking errors hold within `~0.1°` (`Pitch 3.705° -> 3.737–3.801°`, `Roll 2.311° -> 2.268–2.337°`, `Yaw 2.624° -> 2.563–2.711°`).
 - **5-DOF Voluntary C1 Shift (`seed = 42`, prior local Tier-1 check):** `Case1_AP_Protraction` tracks `+1.97 cm` (`p = +0.00°`) vs. OFF `+1.98 cm`; `Case4A_Combined_wPos1` tracks `+0.76 cm` (`p = +10.45°`) vs. OFF `+0.76 cm`.
+
+---
+
+## 12. Coordinate-Free Geometric ($\mathrm{SO}(3)/\mathrm{SE}_2(3)$) & Covariant Tensor-Network Control (`coordinate_free` Branch)
+
+To eliminate arbitrary Euler/Cardan coordinate suffixes (`roll` / `pitch` / `yaw`) across heterogeneous and asymmetric musculoskeletal topologies, all controller properties, states, outputs, and reflex laws in [`HeadNeckNeuralController.h`](../HeadNeckNeuralController_plugin/HeadNeckNeuralController.h) and [`HeadNeckNeuralController.cpp`](../HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp) were refactored onto intrinsic $\mathrm{SO}(3)/\mathrm{SE}_2(3)$ Lie groups and four pulled-back Simbody $(0,2)$ physical tensors resolved in the neutral anatomical triad $A = [\mathbf{e}_1, \mathbf{e}_2, \mathbf{e}_3]$:
+
+1. **Covariant Commuting Physical Tensor Basis (`B24.1`, $|\det([I_3, K_{\text{disc},3}, G_{\mu,3}])| = 0.0092$):**
+   $$\mathcal{B} = \bigl\{\mathbf{I}_3(q),\;\mathbf{K}_{g,3}(q),\;\mathbf{K}_{\text{disc},3}(q),\;\mathbf{G}_{\mu,3}(q)\bigr\} \subset \mathrm{Sym}_+(3), \qquad \mathbf{K}_{g,3}\mathbf{e}_y = \mathbf{0}$$
+   - **Tonic VCR Tensor Pencil (`s5_ton`):** $\mathbf{K}_{\text{ton}} = \alpha_{g,\text{ton}}\mathbf{K}_{g,3} + \omega_{\text{ton}}^2\mathbf{I}_3 + \gamma_{\mu,\text{ton}}\mathbf{G}_{\mu,3} + c_{d,\text{ton}}\mathbf{K}_{\text{disc},3}$ + horizontal Schur-complement cascade $\mathbf{S}_H = \mathbf{G}_{\mu,H\leftarrow g}\mathbf{G}_{\mu,gg}^+\mathbf{G}_{\mu,g\leftarrow H}$ (`B22`, acting purely in the horizontal subspace orthogonal to gravity pitch with $< 10^{-3}\,\text{Nm}$ sagittal leak).
+   - **Canal VCR Pencil (`s5_sc`):** $\mathbf{D}_{\text{sc}} = \omega_{\text{sc}}\mathbf{I}_3 + \beta_{\mu,\text{sc}}\mathbf{G}_{\mu,3} + c_{d,\text{sc}}\mathbf{K}_{\text{disc},3} + c_{g,\text{sc}}\mathbf{K}_{g,3}$ + dual canal pole pencil $\mathbf{P}_{\text{sc}} = p_{\text{sc}}\mathbf{I}_3 + c_{\omega,p}\mathbf{I}_3^{-1}\mathbf{K}_{g,3} + c_{\mu,p}\mathbf{I}_3^{-1}\mathbf{G}_{\mu,3}$ (`B23.2`) + horizontal calyx inertial relief `c_inert_sc = 0.43` (`B23.1`).
+   - **Phasic Otolith VCR (`s5_phas`):** Driven by the coordinate-free cross product $\boldsymbol{\eta}_a = \mathbf{u}_{\text{up},H} \times \Delta\mathbf{f}_H \in \mathfrak{so}(3)$ (`B14.4` exact sign on both sagittal & coronal axes) scaled by $\mathbf{K}_{\text{phas}} = (\alpha_{\text{in}}\mathbf{K}_{g,3} + \gamma_\mu\mathbf{G}_{\mu,3} + c_d\mathbf{K}_{\text{disc},3})/g$ and Hill-4 reweighting (`B09`).
+   - **GL(d)-Invariant Tucker/SVD Synergy & Oblique CCR (`s6_ccr`, `s6_rect`):** Per-muscle Ia stretch scales through $\kappa_{\text{Ia}}\mathbf{I}_M + \kappa_{\text{syn}}\mathbf{V}_{\text{syn}}\mathbf{V}_{\text{syn}}^\top$, while task CCR adds traceless oblique decoupling $\mathbf{G}_{\mu,\text{off}} = \mathbf{G}_{\mu,3}^{\text{raw}} - \mathbf{G}_{\mu,3}$ (`B24.2`).
+   - **Cortical Riemannian Impedance (`s1_pid`):** Intrinsic error $\mathbf{e}_{\text{rot}} = \log_{\mathrm{SO}(3)}(\mathbf{R}_d\hat{\mathbf{R}}^\top)$ drives $\mathbf{K}_{\text{task}}$ and Denman–Beavers matrix-square-root critical damping $\mathbf{D}_{\text{task}} = 2\zeta_{\text{task}}\mathbf{I}_3^{1/2}(\mathbf{I}_3^{-1/2}\mathbf{K}_{\text{task}}\mathbf{I}_3^{-1/2})^{1/2}\mathbf{I}_3^{1/2}$.
+
+2. **Verified Coordinate-Free Full Model Results (`ALL 19 SUBSYSTEMS TRUE`, `logs/coord_free_master_metrics.json` & `logs/standard_plot_summary.json`):**
+   - **Mahony $\mathrm{SE}_2(3)$ (`B12`–`B13`):** `0.06°` 3D tilt error (both `w_oto=5.0` and `w_oto=0.0`); `0.0011°` false tilt under `+20 m/s²` (`~2g`); `99.49%` / `99.48%` gravity shear cancellation.
+   - **3-Axis Passive Bode (`15.8 s`):** `APEO = 4,789.55 pts` (`Classic 4,729.02`, `r = +0.857`), `LatEC = 4,695.36 pts` (`Classic 3,191.21`, `r = +0.945`), `YawMA = 4,536.80 pts` (`Classic 4,291.79`, `r = +0.938`), **Combined = `14,021.71 pts`** (all three `< 5,000`, `Quiet = 0.000°`).
+   - **18.0 s Voluntary 3D (`desired_rotation_vec`):** `0` aborts across all 10 phases (`±50°P/-45°P, ±35°R, ±50°Y`); Roll tracks `+33.90° / -34.23°` (`0.77–1.10°` err, `T95 = 1.10–1.77 s`).
+   - **C1 Horizontal Shift (`desired_translation_vec`, `w_translation=1.0`, `u=0.55`):** AP `+1.681 cm` (`p1=+12.5°, p2=-13.6°`) & `-1.135 cm` (`p1=-8.0°, p2=+9.5°`), Lat `±0.511 cm` (`roll1=∓4.18°, roll2=±4.82°`, skull `|R| <= 1.52°`).
+   - **Zheng `2g/3g` Frontal Sled (`14` runs):** `14/14` survived (`0` aborts), `vol_torque(u<=0) = 0.000e+00 Nm`; `2g: 39.57° → 37.17° (u=0) → 27.35° (u=+1, -26.4%)`; `3g: 49.64° → 47.98° (u=0) → 37.99° (u=+1, -20.8%)`, with `w_oto_rw = 0.012–0.020` at peak `3g`.
+
+---
+
+## 13. Phases 1–3 Extensions & `33/33` Functional TDD (`98/98` Assertions PASS)
+
+1. **Phase 1 (`B25`–`B27`) — Kuo 20-DOF Uncoupled Cervical Spine (`HYOID_HeadNeckNeural_Model_Kuo20DOF.osim`):**
+   - Replaced rigid `CoordinateCouplerConstraint`s with `20` independent cervical DOFs, `98` non-eye muscles (`26` multifidus muscles carrying Plan 2 SRS), `67` ligaments, and `8` intervertebral bushings (`build_hyoid_kuo_20dof_model.py`).
+   - Full controllability `rank(G_mu,20) = 20` (`lambda_min = 0.0216`), bounded `1g` equilibrium `u0 in [0.0101, 0.2827]` (`max qddot = 0.015 deg/s²`), Euler column margin `lambda_min(K_disc + SRS - K_g,20) = +11.4094 Nm/rad`, `-37.3%` zigzag buckling suppression, and `80 N × 25 ms` flexion impact survival (`6.50°` peak, `0` aborts).
+2. **Phase 2 (`B28`–`B30`) — 4-Priority Operational Space Control & $S^2$ Donders' Gaze:**
+   - **Priority-0 (`SE(3)*` Station Wrench):** Routes `commanded_moment_vec` and `commanded_force_vec` onto any `task_station_body` / `task_station_offset` (`0.00%` lever error; `cerv4` isolates lower cervical joints).
+   - **Priority-1 ($S^2$ Sightline):** `enable_gaze_ray_priority` tracks `desired_gaze_dir` on $S^2$ (`1.360°` err) with zero torsion along the gaze ray (`1.110e-16 Nm`), enforcing Donders'/Listing's law.
+   - **Priority-2/3 (20-DOF ROM Redistribution & Khatib Nullspace):** Clamping `C0–C1` shifts work to `lower_sum = -16.46°`; toggling `use_dynamically_consistent_osc = true` (`N_1^T = I_d - J_w^T Lambda_1 J_w M_d^-1`) drops attitude acceleration leak from `144.04 rad/s²` to `4.79e-11 rad/s²`.
+   - **Priority-4 ($\ker(\mathbf{J}_l)$ Co-Contraction):** Isometric SRS co-activation boosts mean activation `+0.147` (`0.032 → 0.179`) with `3.33e-16 Nm` net torque leak (`0.179°` drift).
+3. **Phase 3 (`B31`–`B33`) — Coordinate-Free 12D LIP Adaptive RLS (`HeadNeckNeuralControllerAdaptive_plugin`):**
+   - Zero RPY / zero freeze-time / zero leakage hacks (`B31.1`), exact `12D` Linear-in-the-Parameters superposition (`2.220e-16 Nm`, `B31.2`), and full `rank(H_fx) = 12/12` PE Gramian (`lambda_min = 1.043e-4`).
+   - **Mode A (`B32`):** `3D so(3)` Quadrature Demodulator (`0.0000 dB`, `0.000°` across `18` phasors) + `12×12` Harmonic RLS cuts complex multisine error `-63.6%` (`0.0819 → 0.0298`) in `<= 4` iterations (`cone_margin = +3.6444`).
+   - **Mode B (`B33`):** `3.5 Hz` Filtered-X SPR phase restoration (`raw = -3.03e-3 → fx = +1.89e-3`), CBF stability cone invariance (`min_cone_margin = +0.1831`), and continuous adaptation past `t = 3 s` under `+1.5 kg` eccentric helmet + `35%` muscle fatigue (`-35.2%` late RMS drop `8.948° → 5.801°`, `||d_theta(3->8s)|| = 0.8058`).
+
+---
+
+## 14. Diagnostic Audit of Residual Artifacts & Adaptive Controllability
+
+Six concrete performance gaps were observed in the fresh time-domain and Bode plots on the un-retuned local `< 5,000` model:
+
+1. **`5.7 Hz` Pitch Hold Oscillation (`+50°` extension, `14.3%` overshoot to `57.2°`):** Passive-Bode cortical settings (`omega_task = 7.2`, `c_musc_task = 0.0`, `K_recip_inhib = 0.0`) under-damp stiffened end-range extension ligaments + delayed CCR.
+2. **Voluntary Yaw Static Shortfall (`+36.96° / -32.61°` vs `±50°`):** Unboosted `c_musc_task = 0` stalls against oblique elastic & bushing torsional stiffness at large axial rotation.
+3. **C1 Shift `-16% to -24%` Static Offset & `5.77°` Retraction Pitch Kick:** `c_ff_shift = 2.70` / `ki_shift = 34.0` under-compensate Kuo ligament stiffness, and `use_dynamically_consistent_osc = false` leaks pitch acceleration during fast chin-tuck reversal.
+4. **`7.93 Hz` APEO Roll-Off (`-2.89 dB / +52.3°`), `LatEC` XTalk (`1,460 pts`), `YawMA` Mid-Band Dip (`1.99–2.87 Hz`):** Result of halting local calibration right at `< 5,000` (`tau_lead_pole = 21 ms`) prior to TRUBA global CMA-ES refinement.
+5. **Zheng `2g/3g` `u = 0` Excursion (`37.2° / 48.0°`) & `u = +1` Rebound (`-13.6°`):** `highg_oto_knee_mps2 = 0.0` lets `w_oto_rw` drop to `0.012` during `3g`, and accumulated `rot_err_int` whips back past neutral post-pulse at `u = +1`.
+6. **Roll-to-Yaw Biomechanical Coupling (`10.99°–14.96°` during `±35°` Roll):** Natural cervical facet coupling combined with conservative cortical yaw hold gain.
+
+### Multi-Run Adaptive Controllability Summary
+- **Fixable immediately (`2–5` runs, zero code changes):** Mode A Harmonic RLS (`B32`) tunes all `12` brainstem/spinal reflex tensor weights to fix mid-band `0.5–4 Hz` `YawMA`/`APEO`/`LatEC` Bode gain & phase balance (`-63.6%` error); Mode B (`B33`) compensates sustained inertial loads/fatigue (`-35.2%`) and adds velocity damping ($\theta_{3..5,11}$) to quiet `5.7 Hz` ringing once `fx_omega_ref` is raised from `14.5` to `~40 rad/s`.
+- **Fixable in `2–4` runs with a small LIP regressor extension + cross-trial $\hat{\boldsymbol{\theta}}$ retention:** Adding `3` cortical task columns ($\{I_3, G_{\mu,3}, K_{\text{disc},3}\}\mathbf{e}_{\text{rot}}$) + `2` nullspace shift columns ($\mathbf{K}_{\text{disc},d}\mathbf{q}_{\text{null}}$) eliminates voluntary yaw & C1 shift static shortfalls; enabling `use_dynamically_consistent_osc = true` cures the `5.77°` retraction transient immediately; persisting `adapt_theta` across repeated sled impacts (with integral reset on zero-crossing) learns higher anti-whiplash gains across `3–5` impacts.
+- **Outside linear LIP parameter scope:** `APEO 7.93 Hz` `+52°` phase roll-off depends on fixed synaptic/filter poles (`tau_lead_pole = 21 ms`, muscle activation lag) rather than linear weights and requires shorter lead poles / global CMA-ES or an adaptive Laguerre/GOBF pole basis.

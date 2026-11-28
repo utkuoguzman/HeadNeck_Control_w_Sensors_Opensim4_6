@@ -2,6 +2,7 @@
 #include <OpenSim/Simulation/Model/BushingForce.h>
 #include <OpenSim/Simulation/Model/CoordinateSet.h>
 #include <OpenSim/Simulation/Model/ForceSet.h>
+#include <OpenSim/Simulation/Model/GeometryPath.h>
 #include <OpenSim/Simulation/Model/Muscle.h>
 #include <OpenSim/Simulation/Model/PhysicalFrame.h>
 #include <OpenSim/Simulation/SimbodyEngine/CoordinateCouplerConstraint.h>
@@ -385,6 +386,7 @@ HeadNeckNeuralController::HeadNeckNeuralController() {
     constructProperty_K_gto_vol_suppress(0.85);
     constructProperty_K_renshaw(0.16);
     constructProperty_tau_renshaw(0.022);
+    constructProperty_k_act_feedback(0.0);
     constructProperty_K_lig_protective(0.09);
     constructProperty_p_lig_reflex(40.0);
 
@@ -604,6 +606,9 @@ void HeadNeckNeuralController::extendAddToSystem(SimTK::MultibodySystem& system)
     for (int k = 0; k < 32; ++k) {
         addStateVariable("bkl_null_" + std::to_string(k), SimTK::Stage::Velocity);
     }
+    for (int k = 0; k < 7; ++k) {
+        addStateVariable("drive_cov_" + std::to_string(k), SimTK::Stage::Velocity);
+    }
 
     const auto& muscles = getModel().getMuscles();
     for (int mi = 0; mi < muscles.getSize(); ++mi) {
@@ -732,6 +737,9 @@ void HeadNeckNeuralController::extendInitStateFromProperties(SimTK::State& state
     for (int k = 0; k < 32; ++k) {
         setStateVariableValue(state, "bkl_null_" + std::to_string(k), 0.0);
     }
+    for (int k = 0; k < 7; ++k) {
+        setStateVariableValue(state, "drive_cov_" + std::to_string(k), 0.0);
+    }
 
     const auto& muscles = getModel().getMuscles();
     for (int mi = 0; mi < muscles.getSize(); ++mi) {
@@ -813,6 +821,9 @@ void HeadNeckNeuralController::initializeGeometryAndBaseline(const SimTK::State&
     }
     for (int k = 0; k < 32; ++k) {
         state_variable_bkl_null[k] = traverseToStateVariable("bkl_null_" + std::to_string(k));
+    }
+    for (int k = 0; k < 7; ++k) {
+        state_variable_drive_cov[k] = traverseToStateVariable("drive_cov_" + std::to_string(k));
     }
 
     cached_skull = &model.getBodySet().get("skull");
@@ -1341,6 +1352,48 @@ void HeadNeckNeuralController::initializeGeometryAndBaseline(const SimTK::State&
     }
 
     // Assemble M_neck_d, Kdisc_neck_d, Ddisc_neck_d, Gmu_neck_d, and Kg_neck_d
+    std::vector<double> bush_k_diag(num_neck_dofs, 0.0);
+    for (int i = 0; i < num_neck_dofs; ++i) {
+        double kb = 0.0;
+        for (size_t bi = 0; bi < bushings.size(); ++bi) {
+            for (int a = 0; a < 3; ++a) {
+                kb += bushings[bi].k_rot[a]   * bush_w_cols[i][bi][a] * bush_w_cols[i][bi][a]
+                    + bushings[bi].k_trans[a] * bush_v_cols[i][bi][a] * bush_v_cols[i][bi][a];
+            }
+        }
+        bush_k_diag[i] = kb;
+    }
+    bool all_dofs_have_bushing_stiffness = (num_neck_dofs > 0);
+    for (int i = 0; i < num_neck_dofs; ++i) {
+        if (bush_k_diag[i] <= 0.05) { all_dofs_have_bushing_stiffness = false; break; }
+    }
+    SimTK::Matrix K_lig_disc(num_neck_dofs, num_neck_dofs, 0.0);
+    if (!all_dofs_have_bushing_stiffness && num_neck_dofs > 0) {
+        model.realizePosition(work_state);
+        for (int fi = 0; fi < fset.getSize(); ++fi) {
+            const Force& frc = fset.get(fi);
+            if (frc.getConcreteClassName() != "DynamicLigamentForce") continue;
+            if (frc.hasProperty("appliesForce") &&
+                !Property<bool>::getAs(frc.getPropertyByName("appliesForce")).getValue()) continue;
+            try {
+                const double L0 = Property<double>::getAs(frc.getPropertyByName("resting_length")).getValue();
+                const double A_cs = Property<double>::getAs(frc.getPropertyByName("cross_sectional_area")).getValue();
+                const double E_toe = Property<double>::getAs(frc.getPropertyByName("toe_modulus")).getValue();
+                if (L0 <= 1e-6 || A_cs <= 0.0 || E_toe <= 0.0) continue;
+                const auto& gp = static_cast<const GeometryPath&>(
+                    frc.getPropertyByName("GeometryPath").getValueAsObject());
+                const double L_cur = gp.getLength(work_state);
+                if (L_cur / L0 < 0.95) continue;
+                const double w_uni = (L_cur / L0 > 1.01) ? 1.0 : 0.5;
+                const double k_fib = 0.5 * w_uni * (E_toe * 1.0e6 * A_cs / L0);
+                for (int d_idx = 0; d_idx < num_neck_dofs; ++d_idx) {
+                    const double r_d = gp.computeMomentArm(work_state, *const_cast<Coordinate*>(neck_coords[d_idx]));
+                    K_lig_disc(d_idx, d_idx) += k_fib * r_d * r_d;
+                }
+            } catch (...) {}
+        }
+    }
+
     const double Vg0 = evalGravPotential(work_state);
     std::vector<double> Vg_plus(num_neck_dofs, Vg0), Vg_minus(num_neck_dofs, Vg0);
     for (int i = 0; i < num_neck_dofs; ++i) {
@@ -1361,16 +1414,25 @@ void HeadNeckNeuralController::initializeGeometryAndBaseline(const SimTK::State&
             }
             M_neck_d(i, j) = m_ij; M_neck_d(j, i) = m_ij;
 
-            double kd_ij = 0.0, dd_ij = 0.0;
+            double kd_ij = 0.0;
+            double dd_ij = 0.0;
             for (size_t bi = 0; bi < bushings.size(); ++bi) {
                 for (int a = 0; a < 3; ++a) {
-                    kd_ij += bushings[bi].k_rot[a]   * bush_w_cols[i][bi][a] * bush_w_cols[j][bi][a]
-                           + bushings[bi].k_trans[a] * bush_v_cols[i][bi][a] * bush_v_cols[j][bi][a];
+                    if (all_dofs_have_bushing_stiffness || i == j) {
+                        kd_ij += bushings[bi].k_rot[a]   * bush_w_cols[i][bi][a] * bush_w_cols[j][bi][a]
+                               + bushings[bi].k_trans[a] * bush_v_cols[i][bi][a] * bush_v_cols[j][bi][a];
+                    }
                     dd_ij += bushings[bi].c_rot[a]   * bush_w_cols[i][bi][a] * bush_w_cols[j][bi][a]
                            + bushings[bi].c_trans[a] * bush_v_cols[i][bi][a] * bush_v_cols[j][bi][a];
                 }
             }
-            if (i == j) kd_ij = std::max(kd_ij, 0.25);
+            if (all_dofs_have_bushing_stiffness) {
+                if (i == j) kd_ij = std::max(kd_ij, 0.25);
+            } else if (i == j) {
+                kd_ij = std::max(0.25, kd_ij + K_lig_disc(i, i));
+            } else {
+                kd_ij = 0.0;
+            }
             Kdisc_neck_d(i, j) = kd_ij; Kdisc_neck_d(j, i) = kd_ij;
             Ddisc_neck_d(i, j) = dd_ij; Ddisc_neck_d(j, i) = dd_ij;
 
@@ -1445,7 +1507,7 @@ void HeadNeckNeuralController::initializeGeometryAndBaseline(const SimTK::State&
         SimTK::Matrix Id(num_neck_dofs, num_neck_dofs, 0.0);
         for (int i = 0; i < num_neck_dofs; ++i) Id(i, i) = 1.0;
         Pi_null_d        = Id - P_comp_d * J_omega_d;
-        Pi_null_wrench_d = Id - (~J_omega_d) * (~J_omega_pinv);
+        Pi_null_wrench_d = ~Pi_null_d;
 
         cached_body_v_cols = body_v_cols;
         cached_body_w_cols = body_w_cols;
@@ -1461,6 +1523,21 @@ void HeadNeckNeuralController::initializeGeometryAndBaseline(const SimTK::State&
                 lu_m.solve(rhs, sol);
                 for (int r = 0; r < num_neck_dofs; ++r) M_neck_inv_d(r, c) = sol[r];
             }
+        } catch (...) {}
+
+        N_dyn_wrench_d = Pi_null_wrench_d;
+        try {
+            SimTK::Matrix Jw_Minv = J_omega_d * M_neck_inv_d;          // 3 x d
+            SimTK::Matrix Jw_Minv_JwT = Jw_Minv * (~J_omega_d);        // 3 x 3
+            for (int r = 0; r < 3; ++r) Jw_Minv_JwT(r, r) += 1e-10;
+            SimTK::FactorLU lu_dyn(Jw_Minv_JwT);
+            SimTK::Matrix Lam_w(3, 3, 0.0);
+            for (int c = 0; c < 3; ++c) {
+                SimTK::Vector e(3, 0.0), col(3, 0.0); e[c] = 1.0;
+                lu_dyn.solve(e, col);
+                for (int r = 0; r < 3; ++r) Lam_w(r, c) = col[r];
+            }
+            N_dyn_wrench_d = Id - (~J_omega_d) * (Lam_w * Jw_Minv);
         } catch (...) {}
 
         auto toMat33 = [](const SimTK::Matrix& M) -> SimTK::Mat33 {
@@ -1531,7 +1608,9 @@ void HeadNeckNeuralController::initializeGeometryAndBaseline(const SimTK::State&
                              + std::max(0.0, ~e_basis[1] * (Gmu3_raw * e_basis[1])) * P_rank1[1];
             const double g_par_diag = ~e_basis[2] * (Gmu3_raw * e_basis[2]);
             const SimTK::Mat33 G_par_H = P_rank1[2] * Gmu3_raw * Pi_H;
-            tensor_Gmu_off   = Gmu3_raw - tensor_Gmu3;
+            tensor_Gmu_off   = (num_neck_dofs > 6)
+                             ? G_par_H
+                             : (Gmu3_raw - tensor_Gmu3);
             tensor_Gmu_schur = (g_par_diag > 1e-6) ? ((1.0 / g_par_diag) * (~G_par_H * G_par_H)) : SimTK::Mat33(0.0);
         } else {
             tensor_I3        = I3_raw;
@@ -1688,11 +1767,13 @@ void HeadNeckNeuralController::evaluateMomentArmMatrix(
     double dq_hsq[32] = {0.0};
     const int d_cap = std::min(d, 32);
     double max_abs_dq = 0.0;
+    double norm_dq_sq = 0.0;
     for (int k = 0; k < d_cap; ++k) {
         const double dqk = neck_coords[k]->getValue(state) - neck_q0[k];
         dq_stk[k] = dqk;
         dq_hsq[k] = 0.5 * dqk * dqk;
         max_abs_dq = std::max(max_abs_dq, std::abs(dqk));
+        norm_dq_sq += dqk * dqk;
     }
     const double* q0_p = flat_ma_q0.data();
     const double* d1_p = flat_ma_d1.data();
@@ -1709,7 +1790,9 @@ void HeadNeckNeuralController::evaluateMomentArmMatrix(
             j_p[mr] = val;
         }
     }
-    out_w_exact = smoothstep01((max_abs_dq - 0.14) / 0.14);
+    out_w_exact = (d <= 6)
+        ? smoothstep01((max_abs_dq - 0.14) / 0.14)
+        : smoothstep01((max_abs_dq - 0.10) / 0.08);
     if (out_w_exact > 0.0) {
         double max_step = 0.0;
         for (int k = 0; k < d; ++k) {
@@ -1777,6 +1860,12 @@ void HeadNeckNeuralController::solveNullspaceShiftIK(
     if (eps_mm > 0.0 && Gmu_neck_d.nrow() == d) {
         W_shift_d = Kdisc_neck_d + eps_mm * Gmu_neck_d;
     }
+    if (d > 6) {
+        for (int r = 0; r < d; ++r) {
+            const double spin_v = J_omega_d(1, r);
+            W_shift_d(r, r) = std::max(W_shift_d(r, r), 5.5) + 90.0 * spin_v * spin_v;
+        }
+    }
     SimTK::FactorLU lu_kd(W_shift_d);
     SimTK::Matrix Kinv_JhnT(d, 2, 0.0);
     for (int col = 0; col < 2; ++col) {
@@ -1837,9 +1926,11 @@ void HeadNeckNeuralController::solveNullspaceShiftIK(
 void HeadNeckNeuralController::solveActiveSetAttitudeIK(
     const SimTK::Vec3& xi_in,
     std::vector<double>& out_dq_rom_null,
-    std::vector<double>& out_dq_star) const {
+    std::vector<double>& out_dq_star,
+    SimTK::Vec3& out_lam3_rom) const {
     out_dq_rom_null.clear();
     out_dq_star.clear();
+    out_lam3_rom = SimTK::Vec3(0.0);
     const int d = std::min(num_neck_dofs, 32);
     if (d <= 0 || xi_in.normSqr() < 1e-16) return;
 
@@ -1859,6 +1950,7 @@ void HeadNeckNeuralController::solveActiveSetAttitudeIK(
     bool clamped[32] = {false};
     for (int k = 0; k < d; ++k) dq[k] = q_unc[k];
 
+    SimTK::Vec3 lam3_last(0.0);
     for (int it = 0; it < 6; ++it) {
         bool changed = false;
         SimTK::Vec3 xi_clamp(0.0);
@@ -1906,10 +1998,12 @@ void HeadNeckNeuralController::solveActiveSetAttitudeIK(
         double lam3[3] = {0.0};
         const double rhs3[3] = {xi_rem[0], xi_rem[1], xi_rem[2]};
         if (!solveSPDCholesky(3, G3, rhs3, lam3)) break;
+        lam3_last = SimTK::Vec3(lam3[0], lam3[1], lam3[2]);
         for (int i = 0; i < n_free; ++i) {
             dq[free_idx[i]] = Winv_JT[i * 3 + 0] * lam3[0] + Winv_JT[i * 3 + 1] * lam3[1] + Winv_JT[i * 3 + 2] * lam3[2];
         }
     }
+    out_lam3_rom = lam3_last;
     out_dq_star.assign(dq, dq + d);
     out_dq_rom_null.resize(d);
     for (int k = 0; k < d; ++k) {
@@ -2377,7 +2471,15 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
         const double k_gs = get_enable_fusimotor() ? std::clamp(get_K_gamma_stat(), 0.0, 1.0) : 0.0;
         const double th_ia = std::max(0.0, get_thresh_spindle_ia());
         const double th_ii = std::max(0.0, get_thresh_spindle_ii());
-        const double* q0_ma = flat_ma_q0.data();
+        double max_dq_der = 0.0;
+        for (int k = 0; k < std::min(num_neck_dofs, 32); ++k) {
+            max_dq_der = std::max(max_dq_der, std::abs(neck_coords[k]->getValue(state) - neck_q0[k]));
+        }
+        if (max_dq_der > 0.08) {
+            double w_ex_der = 0.0;
+            evaluateMomentArmMatrix(state, w_ex_der);
+        }
+        const double* q0_ma = flat_J_curr.data();
 
         for (int mi = 0; mi < n_mus_cap; ++mi) {
             const double u0_a = cached_minimum_excitations[mi];
@@ -2567,9 +2669,10 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
     std::vector<double> q_null_ref, qd_null_ref, qdd_null_ref;
     double gamma_ik = 0.0;
     solveNullspaceShiftIK(w_tr, shift_gate, get_shift_station_blend(), traj_xi, traj_om, traj_al, p_ref_sh, traj_v, traj_a, q_null_ref, qd_null_ref, qdd_null_ref, gamma_ik);
+    std::vector<double> dq_rom_s, dq_star_s;
+    SimTK::Vec3 lam3_rom_s(0.0);
     if (e_eng > 1e-12 && num_neck_dofs > 0) {
-        std::vector<double> dq_rom_s, dq_star_s;
-        solveActiveSetAttitudeIK(traj_xi, dq_rom_s, dq_star_s);
+        solveActiveSetAttitudeIK(traj_xi, dq_rom_s, dq_star_s, lam3_rom_s);
         if (static_cast<int>(dq_rom_s.size()) == num_neck_dofs) {
             if (static_cast<int>(q_null_ref.size()) != num_neck_dofs) q_null_ref.assign(static_cast<size_t>(num_neck_dofs), 0.0);
             for (int k = 0; k < num_neck_dofs; ++k) q_null_ref[k] += dq_rom_s[k];
@@ -2581,8 +2684,9 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
         for (int r = 0; r < 32; ++r) {
             const double xb = state_variable_bkl_null[r]->getValue(state);
             if (use_bkl_lp && r < d_bkl) {
-                double qn = -(r < static_cast<int>(q_null_ref.size()) ? q_null_ref[r] : 0.0);
-                for (int c = 0; c < d_bkl; ++c) qn += Pi_null_d(r, c) * cuneate_neck_q[c];
+                const bool sp_cancels_bkl = get_enable_fusimotor() && get_enable_efference_cancellation();
+                double qn = (!sp_cancels_bkl && r < static_cast<int>(q_null_ref.size())) ? -q_null_ref[r] : 0.0;
+                for (int c = 0; c < d_bkl; ++c) qn += Pi_null_d(r, c) * estimated_neck_q[c];
                 state_variable_bkl_null[r]->setDerivative(state, (qn - xb) / 0.05);
             } else {
                 state_variable_bkl_null[r]->setDerivative(state, -20.0 * xb);
@@ -2661,7 +2765,9 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
         const double lim_gate = 1.0 - smoothstep01((std::abs(ei) - 0.90 * lim) / std::max(1e-4, 0.10 * lim)) * same_dir;
         const double bleed = -10.0 * computeSmoothIntegratorExcess(ei, lim);
         const double def = last_qp_torque_deficit[i];
-        const double s_def = smoothstep01((std::abs(def) - 4.0) / 2.0) * smoothstep01((def * e_R[i]) / 1e-3);
+        const double def_thr = (num_neck_dofs > 6) ? 16.0 : 4.0;
+        const double u_sat_gate = (num_neck_dofs > 6) ? smoothstep01((last_qp_max_u - 0.95) / 0.04) : 1.0;
+        const double s_def = u_sat_gate * smoothstep01((std::abs(def) - def_thr) / 2.0) * smoothstep01((def * e_R[i]) / 1e-3);
         const double a_sat = e_eng * s_def;
         const double idot = e_eng * ((1.0 - a_sat) * (lim_gate * e_R[i]) - a_sat * (0.10 * ei) + bleed) + (1.0 - e_eng) * (-20.0 * ei);
         state_variable_rot_err_int[i]->setDerivative(state, act_tint ? idot : 0.0);
@@ -2676,6 +2782,9 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
                   + tensor_I3   * al_eff
                   + K_task_base * trans_coup))
         : SimTK::Vec3(0.0);
+    if (act_task && e_eng > 1e-12 && num_neck_dofs > 6 && !dq_star_s.empty()) {
+        tau_vol_unfilt += (e_eng * 7.2) * (lam3_rom_s - tensor_Kdisc3 * traj_xi);
+    }
     if (use_gaze_s2) {
         tau_vol_unfilt -= (~s_est_A * tau_vol_unfilt) * s_est_A;
     }
@@ -2851,6 +2960,36 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
     const double hg_ex   = std::max(ex_reg, ex_irr);
     state_variable_highg_acc_env->setDerivative(state, (hg_ex - hg_env) / ((hg_ex > hg_env) ? 0.002 : 0.250));
     const double g_highg = computeHighGAttenuation(hg_knee, std::max(hg_env, hg_ex), get_highg_transition_mps2());
+
+    if (num_neck_dofs > 6 && get_enable_vcr() && get_enable_ccr()) {
+        const SimTK::Vec3 om_tr_A = (~R_est_AW) * trunk_omega_W;
+        const SimTK::Vec3 w_drv = 8.0 * om_tr_A + (3.0 / 9.81) * u_phas_in;
+        const double tgt_cov[6] = {
+            w_drv[0] * w_drv[0],
+            w_drv[1] * w_drv[1],
+            w_drv[2] * w_drv[2],
+            w_drv[0] * w_drv[1],
+            w_drv[0] * w_drv[2],
+            w_drv[1] * w_drv[2]
+        };
+        const double s_tr_cur = std::max(0.0,
+            state_variable_drive_cov[0]->getValue(state) +
+            state_variable_drive_cov[1]->getValue(state) +
+            state_variable_drive_cov[2]->getValue(state));
+        const double tau_dc = (w_drv.normSqr() > s_tr_cur) ? 0.040 : 1.800;
+        for (int k = 0; k < 6; ++k) {
+            const double sk = state_variable_drive_cov[k]->getValue(state);
+            state_variable_drive_cov[k]->setDerivative(state, (tgt_cov[k] - sk) / tau_dc);
+        }
+        const double om_sq = om_tr_A.normSqr();
+        const double r_cur = std::max(0.0, state_variable_drive_cov[6]->getValue(state));
+        const double tau_rot = (om_sq > r_cur) ? 0.040 : 1.800;
+        state_variable_drive_cov[6]->setDerivative(state, (om_sq - r_cur) / tau_rot);
+    } else {
+        for (int k = 0; k < 7; ++k) {
+            state_variable_drive_cov[k]->setDerivative(state, -10.0 * state_variable_drive_cov[k]->getValue(state));
+        }
+    }
 
     const bool vcr_on = get_enable_vcr();
     const bool ton_on = vcr_on && get_enable_vcr_tonic();
@@ -3206,8 +3345,9 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
 
     // Active-set Riemannian metric-weighted ROM redistribution IK (inactive unless a joint hits its ROM bound)
     std::vector<double> dq_rom_null, dq_star_rom;
+    SimTK::Vec3 lam3_rom_c(0.0);
     if (e_eng_ctrl > 1e-12) {
-        solveActiveSetAttitudeIK(traj_xi, dq_rom_null, dq_star_rom);
+        solveActiveSetAttitudeIK(traj_xi, dq_rom_null, dq_star_rom, lam3_rom_c);
         if (static_cast<int>(dq_rom_null.size()) == d) {
             if (static_cast<int>(q_null_c.size()) != d) q_null_c.assign(static_cast<size_t>(d), 0.0);
             for (int k = 0; k < d; ++k) q_null_c[k] += dq_rom_null[k];
@@ -3315,10 +3455,11 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
                 const double g_rom = computeVoluntaryEngagement(urgency_ctrl);
                 double k_rom_w = 0.0;
                 const double eps_mm = std::max(0.0, get_eps_musc_metric());
+                const double kp_rom = (d_cap > 6) ? 2.80 : 0.65;
                 for (int c = 0; c < d_cap; ++c) {
                     const double w_rc = Kdisc_neck_d(r, c) + eps_mm * Gmu_neck_d(r, c);
                     const double dq_err = dq_star_rom[c] - (neck_coords[c]->getValue(state) - neck_q0[c]);
-                    k_rom_w += w_rc * (0.65 * dq_err - 0.10 * neck_coords[c]->getSpeedValue(state));
+                    k_rom_w += w_rc * (kp_rom * dq_err - 0.10 * neck_coords[c]->getSpeedValue(state));
                 }
                 raw_sh_d[r] += g_rom * k_rom_w;
             }
@@ -3621,8 +3762,8 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
             const double b_ts  = std::clamp(get_beta_ton_schur(), 0.0, 0.35);
             const double c_osg = get_enable_vcr_phasic() ? get_c_oto_schur() : 0.0;
             const SimTK::Vec3 schur_in = get_c_ton_schur() * x_sg + b_ts * v_ton + c_osg * x_osg;
-            const SimTK::Vec3 tau_sg_schur = applyRadialTanhSat(s_supra_ctrl * (tensor_Gmu_schur * schur_in), 3.0);
-            tau_ton_part = -(K_ton_mat * x_ton + applyRadialTanhSat(tau_ti_raw, 3.5)) + tau_sg_schur;
+            const SimTK::Vec3 tau_sg_schur = applyRadialTanhSat(s_supra_ctrl * (tensor_Gmu_schur * schur_in), (num_neck_dofs > 6) ? 5.0 : 3.0);
+            tau_ton_part = -(K_ton_mat * x_ton + applyRadialTanhSat(tau_ti_raw, (num_neck_dofs > 6) ? 5.5 : 3.5)) + tau_sg_schur;
         }
 
         SimTK::Vec3 tau_sc_part(0.0);
@@ -3739,7 +3880,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
             get_c_grav_ccr()     * tensor_Kg3);
         const SimTK::Vec3 ref_xi = sp_cancels_plan ? SimTK::Vec3(0.0) : plan_xi_1c;
         const SimTK::Vec3 ref_om = sp_cancels_plan ? SimTK::Vec3(0.0) : plan_om_1c;
-        const double pos_gate = 1.0 - 0.85 * vol_act_gate;
+        const double pos_gate = 1.0 - ((num_neck_dofs > 6) ? 0.95 : 0.85) * vol_act_gate;
         const double z_c   = std::clamp(get_z_ccr(), 0.0, 5.0);
         const double k_ob  = s_spinal_ctrl * get_kappa_obliq_ccr();
         const double b_ob  = s_spinal_ctrl * get_beta_obliq_ccr();
@@ -3758,6 +3899,40 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
         const SimTK::Vec3 tau_adp = computeAdaptiveWrenchOverride(state, vcr_arr, tau_ccr_3, replace_reflex_wrench);
         if (replace_reflex_wrench) {
             total_tau_3 = vol_arr + tau_adp;
+        } else {
+            total_tau_3 += tau_adp;
+        }
+    }
+    double rot_drv_gate = 0.0;
+    double drv_gate = 0.0;
+    double tr_S = 0.0;
+    if (num_neck_dofs > 6 && get_enable_vcr() && get_enable_ccr()) {
+        const double s00 = std::max(0.0, state_variable_drive_cov[0]->getValue(state));
+        const double s11 = std::max(0.0, state_variable_drive_cov[1]->getValue(state));
+        const double s22 = std::max(0.0, state_variable_drive_cov[2]->getValue(state));
+        const double s01 = state_variable_drive_cov[3]->getValue(state);
+        const double s02 = state_variable_drive_cov[4]->getValue(state);
+        const double s12 = state_variable_drive_cov[5]->getValue(state);
+        const double r_env = std::max(0.0, state_variable_drive_cov[6]->getValue(state));
+        tr_S = s00 + s11 + s22;
+        drv_gate = (1.0 - vol_act_gate) * smoothstep01((tr_S - 0.003) / 0.020);
+        rot_drv_gate = (1.0 - vol_act_gate) * smoothstep01((r_env - 0.002) / 0.008);
+        if (drv_gate > 1e-8) {
+            const double inv_tr = 1.0 / (tr_S + 1e-6);
+            SimTK::Mat33 S_hat(0.0);
+            S_hat(0, 0) = s00 * inv_tr; S_hat(1, 1) = s11 * inv_tr; S_hat(2, 2) = s22 * inv_tr;
+            S_hat(0, 1) = S_hat(1, 0) = s01 * inv_tr;
+            S_hat(0, 2) = S_hat(2, 0) = s02 * inv_tr;
+            S_hat(1, 2) = S_hat(2, 1) = s12 * inv_tr;
+            const SimTK::Mat33 S2 = S_hat * S_hat;
+            const SimTK::Mat33 S4 = S2 * S2;
+            const SimTK::Mat33 ImS2 = SimTK::Mat33(1.0) - S2;
+            SimTK::Mat33 Pi_den(1.0);
+            Pi_den += (1.0 / 3.77801998e-5) * (S4 * S4);
+            const SimTK::Mat33 Pi_perp = (ImS2 * ImS2) * Pi_den.invert();
+            const SimTK::Vec3 tau_orth = -(drv_gate * s_supra_ctrl) * (
+                Pi_perp * ((tensor_Kdisc3 + 1.25 * tensor_Gmu3) * (1.80 * estimated_neck_rotvec + 0.18 * estimated_neck_omega)));
+            total_tau_3 += tau_orth;
         }
     }
     total_tau_3 = applyRadialLinearKneeSat(total_tau_3, 120.0, 150.0);
@@ -3767,10 +3942,17 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
     double w_buckle_d[32] = {0.0};
     SimTK::Vec3 dbg_bkl_dipole(0.0);
     if (get_enable_antibuckling() && d_cap > 0) {
-        const double kap_b = s_spinal_ctrl * std::max(0.0, get_kappa_buckle());
-        const double bet_b = std::max(s_spinal_ctrl * std::max(0.0, get_beta_buckle()), vol_act_gate * 0.05);
-        double comb_null[32] = {0.0};
-        const bool use_bkl_lp = get_use_tonic_nullspace_posture();
+        const bool shift_active_20 = (d > 6 && sh_gate_c > 0.5);
+        const double rw_bkl = state_variable_oto_reweight_env ? state_variable_oto_reweight_env->getValue(state) : 0.0;
+        const double bkl_drv_atten = std::max(0.82 * smoothstep01((rw_bkl - 0.42) / 0.22) * drv_gate, 0.85 * rot_drv_gate);
+        const double vol_bkl_gate = 1.0 - 0.82 * std::max(vol_act_gate, shift_active_20 ? 1.0 : 0.0);
+        const double kap_b = s_spinal_ctrl * std::max(0.0, get_kappa_buckle()) * vol_bkl_gate * (1.0 - w_oto_c * bkl_drv_atten);
+        const double bet_cfg = std::max(0.0, get_beta_buckle());
+        const double bet_vol_floor = (d <= 6) ? 0.05 : (shift_active_20 ? 0.001 : 0.004);
+        const double bet_b = std::max(s_spinal_ctrl * bet_cfg, vol_act_gate * bet_vol_floor);
+        double stat_null[32] = {0.0};
+        double dyn_null[32] = {0.0};
+        const bool use_bkl_lp = get_use_tonic_nullspace_posture() && !shift_active_20;
         for (int r = 0; r < d_cap; ++r) {
             double qn = 0.0, qdn = 0.0;
             if (use_bkl_lp) {
@@ -3787,17 +3969,30 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
                     if (r < static_cast<int>(plan_qdn_1c.size())) qdn -= plan_qdn_1c[r];
                 }
             }
-            comb_null[r] = kap_b * qn + bet_b * qdn;
+            stat_null[r] = kap_b * qn;
+            dyn_null[r]  = bet_b * qdn;
         }
-        double raw_bkl[32] = {0.0};
+        double raw_stat[32] = {0.0};
+        double raw_dyn[32] = {0.0};
         for (int r = 0; r < d_cap; ++r) {
-            double acc = 0.0;
-            for (int c = 0; c < d_cap; ++c) acc -= Kdisc_neck_d(r, c) * comb_null[c];
-            raw_bkl[r] = acc;
+            double acc_s = 0.0, acc_d = 0.0;
+            for (int c = 0; c < d_cap; ++c) {
+                acc_s -= Kdisc_neck_d(r, c) * stat_null[c];
+                acc_d -= Kdisc_neck_d(r, c) * dyn_null[c];
+            }
+            raw_stat[r] = acc_s;
+            raw_dyn[r]  = acc_d;
         }
+        const bool split_khatib_bkl = (!get_use_dynamically_consistent_osc() && d > 6 && N_dyn_wrench_d.nrow() == d_cap);
         for (int k = 0; k < d_cap; ++k) {
             double wb = 0.0;
-            for (int c = 0; c < d_cap; ++c) wb += active_null_proj(k, c) * raw_bkl[c];
+            if (split_khatib_bkl) {
+                for (int c = 0; c < d_cap; ++c) {
+                    wb += Pi_null_wrench_d(k, c) * raw_stat[c] + N_dyn_wrench_d(k, c) * raw_dyn[c];
+                }
+            } else {
+                for (int c = 0; c < d_cap; ++c) wb += active_null_proj(k, c) * (raw_stat[c] + raw_dyn[c]);
+            }
             w_buckle_d[k] = wb;
             const SimTK::Vec3 jk_col(J_omega_d(0, k), J_omega_d(1, k), J_omega_d(2, k));
             dbg_bkl_dipole += (0.5 * neck_dipole_sign[k] * (-wb)) * jk_col;
@@ -3830,9 +4025,12 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
             } catch (...) {}
         }
         for (int r = 0; r < d_cap; ++r) {
-            const double vc_r = J_omega_d(0, r) * eff_total[0] + J_omega_d(1, r) * eff_total[1] + J_omega_d(2, r) * eff_total[2];
             const double vn_r = (r < static_cast<int>(vol_null_arr.size())) ? vol_null_arr[r] : 0.0;
             null_tot_d[r] = vn_r + w_buckle_d[r];
+        }
+        addAdaptiveNullspaceWrench(state, d_cap, active_null_proj, null_tot_d);
+        for (int r = 0; r < d_cap; ++r) {
+            const double vc_r = J_omega_d(0, r) * eff_total[0] + J_omega_d(1, r) * eff_total[1] + J_omega_d(2, r) * eff_total[2];
             target_torque_qp[r] = vc_r + vcr_d[r] + null_tot_d[r];
         }
 
@@ -3853,6 +4051,19 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
                     const SimTK::Vec3 w_A = (~cached_R_A0_W) * w_W;
                     const SimTK::Vec3 v_A = (~cached_R_A0_W) * v_W;
                     target_torque_qp[r] += (~w_A * m_cmd) + (~v_A * f_cmd);
+                }
+            }
+        }
+        if (d_cap > 6) {
+            for (int r = 0; r < d_cap; ++r) {
+                const double qlo = neck_qmin[r];
+                const double qhi = neck_qmax[r];
+                if ((qhi - qlo) > 0.12) continue;
+                const double qr = neck_coords[r]->getValue(state);
+                if (target_torque_qp[r] > 0.0) {
+                    target_torque_qp[r] *= smoothstep01((qhi - qr) / 0.008);
+                } else if (target_torque_qp[r] < 0.0) {
+                    target_torque_qp[r] *= smoothstep01((qr - qlo) / 0.008);
                 }
             }
         }
@@ -3955,7 +4166,8 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
         double psi_curr = evalDual(lam_qp, du_qp, z_qp, grad_qp);
         double neg_g[32] = {0.0}, dlam[32] = {0.0}, lam_try[32] = {0.0}, du_try[160] = {0.0}, z_try[160] = {0.0}, g_try[32] = {0.0};
 
-        for (int it = 0; it < 20; ++it) {
+        const int max_qp_it = (d_cap > 6) ? 35 : 20;
+        for (int it = 0; it < max_qp_it; ++it) {
             double g_inf = 0.0;
             for (int r = 0; r < d_cap; ++r) g_inf = std::max(g_inf, std::abs(grad_qp[r]));
             if (g_inf < 1e-6) break;
@@ -3991,7 +4203,8 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
 
             bool acc = false;
             double alpha = 1.0;
-            for (int ls = 0; ls < 12; ++ls) {
+            const int max_qp_ls = (d_cap > 6) ? 28 : 12;
+            for (int ls = 0; ls < max_qp_ls; ++ls) {
                 for (int r = 0; r < d_cap; ++r) lam_try[r] = lam_qp[r] + alpha * dlam[r];
                 const double psi_try = evalDual(lam_try, du_try, z_try, g_try);
                 if (psi_try <= psi_curr + 1e-4 * alpha * gd || psi_try < psi_curr) {
@@ -4104,12 +4317,12 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
     if (static_cast<int>(last_alpha_motor_excitations.size()) != M) last_alpha_motor_excitations.resize(static_cast<size_t>(M));
     for (int m = 0; m < M_cap; ++m) last_alpha_motor_excitations[m] = alpha_exc[m];
 
-    // Project delivered d-DOF wrench onto 3D skull wrench via J_omega_pinv^T (exact dual of P_comp / J_omega)
+    // Project delivered d-DOF wrench onto 3D skull wrench via P_comp_d^T (exact dual of compliant chain)
     SimTK::Vec3 deliv_3dof(0.0), tgt_3dof(0.0);
     for (int a = 0; a < 3; ++a) {
         double sd = 0.0, st = 0.0;
         for (int r = 0; r < d_cap; ++r) {
-            const double jpr = J_omega_pinv(r, a);
+            const double jpr = P_comp_d(r, a);
             sd += jpr * deliv_qp_d[r];
             st += jpr * target_torque_qp[r];
         }
@@ -4220,8 +4433,15 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
         }
 
         const double u_lo_m = allow_bilateral_u0 ? 0.005 : u_min;
-        if (get_use_tonic_nullspace_posture()) ccr_inh *= (1.0 - 0.85 * vol_act_gate);
-        const double exc_raw = std::clamp(u_qp + ccr_inh + u_lig - u_ib - u_ren, u_lo_m, 1.0);
+        if (get_use_tonic_nullspace_posture()) ccr_inh *= (1.0 - ((d_cap > 6) ? 0.95 : 0.85) * vol_act_gate);
+        if (d_cap > 6 && rot_drv_gate > 1e-8) ccr_inh *= (1.0 - 0.66 * rot_drv_gate);
+        const double a_tilde = std::clamp(u_qp + ccr_inh + u_lig - u_ib - u_ren, u_lo_m, 1.0);
+        const double k_af = std::clamp(get_k_act_feedback(), 0.0, 2.0);
+        double exc_raw = a_tilde;
+        if (k_af > 1e-8) {
+            const double a_now = muscles.get(active_muscle_indices[mi]).getActivation(state);
+            exc_raw = std::clamp(a_tilde + k_af * (a_tilde - a_now), u_lo_m, 1.0);
+        }
         const double exc_7a  = std::clamp(evalProperLead(bl + 0, exc_raw, tau_5a_comp, state, tau_lead_eff), u_lo_m, 1.0);
         rec.spinal_motor_excitations[mi] = exc_7a;
         rec.spinal_alpha_excitations[mi] = u_qp;

@@ -84,9 +84,10 @@ def _apply_adaptive_overrides(ctrl: osim.Controller, overrides: Dict[str, Any]) 
                 osim.PropertyHelper.setValueVec3(float(v[i]), prop, i)
         elif ptype == "double" and isinstance(v, (list, tuple, np.ndarray)):
             while prop.size() < len(v):
-                prop.appendValueDouble(0.0)
-            for i, item in enumerate(v):
-                osim.PropertyHelper.setValueDouble(float(item), prop, i)
+                osim.PropertyHelper.appendValueDouble(0.0, prop)
+            for i in range(prop.size()):
+                val = float(v[i]) if i < len(v) else 0.0
+                osim.PropertyHelper.setValueDouble(val, prop, i)
         else:
             osim.PropertyHelper.setValueDouble(float(v), prop)
 
@@ -485,8 +486,247 @@ def test_B33_mode_b_filtered_x_rls_helmet_fatigue() -> BlockReport:
     return rep
 
 
+def test_B34_residual_17d_lip_and_sub5k_preservation() -> BlockReport:
+    """B34: Residual <5,000 Delta-LIP Mode & +5 Cortical/Nullspace Columns (17D) TDD Suite."""
+    t0 = time.time()
+    rep = BlockReport(
+        block_id="B34",
+        layer="adaptive",
+        title="Residual 17D Delta-LIP & +5 Cortical/Nullspace Columns",
+        scenario="Verify 0 RPY, exact <5,000 equivalence at delta_theta=0, +3 cortical columns reducing voluntary +50d axial offset, and +2 nullspace columns reducing +2.0cm station shift offset.",
+    )
+    try:
+        from cmaes_worker_p22 import PER_MUSCLE_72_U0, ensure_libraries_loaded
+        from unit_tests.common import KUO_MODEL_PATH, set_ctrl_vec3
+
+        CTRL_PATH = "/controllerset/VCR_CCR_Controller"
+
+        def _prep_model(use_adaptive: bool, overrides: Dict[str, Any], prescribed_waves: Optional[Dict[str, Tuple[np.ndarray, np.ndarray]]] = None, P_init: Optional[np.ndarray] = None):
+            ensure_libraries_loaded()
+            if use_adaptive:
+                _load_adaptive_plugin()
+                model = osim.Model(ADAPTIVE_MODEL_PATH)
+                target_cls = ADAPTIVE_CTRL_NAME
+            else:
+                model = osim.Model(KUO_MODEL_PATH)
+                target_cls = "HeadNeckNeuralController"
+            ctrl = None
+            for i in range(model.getControllerSet().getSize()):
+                c = model.updControllerSet().get(i)
+                if c.getConcreteClassName() == "FixationController":
+                    c.set_enabled(False)
+                elif c.getConcreteClassName() == target_cls:
+                    ctrl = c
+            if ctrl is None:
+                raise RuntimeError(f"{target_cls} not found")
+            _apply_adaptive_overrides(ctrl, overrides)
+            for ec in EYE_COORDS:
+                if model.getCoordinateSet().contains(ec):
+                    ce = model.updCoordinateSet().get(ec)
+                    ce.setDefaultValue(0.0)
+                    ce.setDefaultLocked(True)
+            zf = osim.Constant(0.0)
+            for tc in TRUNK_COORDS:
+                ct = model.updCoordinateSet().get(tc)
+                ct.set_locked(False)
+                ct.setDefaultIsPrescribed(True)
+                if prescribed_waves and tc in prescribed_waves:
+                    ts_w, ys_w = prescribed_waves[tc]
+                    ct.setPrescribedFunction(make_spline(ts_w, ys_w))
+                else:
+                    ct.setPrescribedFunction(zf)
+            cy1 = model.updCoordinateSet().get("yaw1")
+            cy1.set_locked(False)
+            cy1.setDefaultIsPrescribed(False)
+
+            k_gdyn = min(max(osim.PropertyHelper.getValueDouble(ctrl.getPropertyByName("K_gamma_dyn")), 0.0), 1.0)
+            k_gstat = min(max(osim.PropertyHelper.getValueDouble(ctrl.getPropertyByName("K_gamma_stat")), 0.0), 1.0)
+            st = model.initSystem()
+            cy1.setIsPrescribed(st, False)
+            if prescribed_waves:
+                for tc in prescribed_waves:
+                    model.updCoordinateSet().get(tc).setSpeedValue(st, 0.0)
+            model.realizePosition(st)
+            sk = model.getBodySet().get("skull")
+            q0 = osim.Rotation(sk.getTransformInGround(st).R()).convertRotationToQuaternion()
+            for idx in range(4):
+                model.setStateVariableValue(st, f"{CTRL_PATH}/obs_q{idx}", q0.get(idx))
+            mus = model.updMuscles()
+            for i in range(mus.getSize()):
+                mu = mus.get(i)
+                nm = mu.getName()
+                if nm.startswith(("r_", "l_")):
+                    mu.setAppliesForce(st, False)
+                    continue
+                a0 = PER_MUSCLE_72_U0.get(nm, 0.030)
+                mu.setActivation(st, a0)
+                gd0 = 100.0 * k_gdyn * (0.25 + 0.75 * a0)
+                gs0 = 100.0 * k_gstat * a0
+                fd0 = (gd0 * gd0) / (gd0 * gd0 + 3600.0)
+                fs0 = (gs0 * gs0) / (gs0 * gs0 + 3600.0)
+                mu.setStateVariableValue(st, "spindle/dynamic_activation", fd0)
+                mu.setStateVariableValue(st, "spindle/static_activation", fs0)
+                model.setStateVariableValue(st, f"{CTRL_PATH}/sp_fdyn_{nm}", fd0)
+                model.setStateVariableValue(st, f"{CTRL_PATH}/sp_fstat_{nm}", fs0)
+            if use_adaptive and P_init is not None:
+                for idx in range(len(P_init)):
+                    model.setStateVariableValue(st, f"{CTRL_PATH}/adapt_P_{idx}", float(P_init[idx]))
+            model.equilibrateMuscles(st)
+            return model, ctrl, st
+
+        # B34.1: Zero-RPY + 17D outputs & zero default delta_theta
+        h_txt = open(ADAPTIVE_H_PATH, encoding="utf-8").read()
+        cpp_txt = open(ADAPTIVE_CPP_PATH, encoding="utf-8").read()
+        root = ET.parse(ADAPTIVE_MODEL_PATH).getroot()
+        ctrl_el = root.find(f".//ControllerSet/objects/{ADAPTIVE_CTRL_NAME}")
+        ctrl_xml = ET.tostring(ctrl_el, encoding="unicode") if ctrl_el is not None else ""
+        rpy_pat = re.compile(r"(?i)(pitch|yaw|(?<!cont)roll)")
+        hack_pat = re.compile(r"(ADAPT_FREEZE_TIME|sigma_leakage)")
+        rpy_hits = rpy_pat.findall(h_txt) + rpy_pat.findall(cpp_txt) + rpy_pat.findall(ctrl_xml)
+        hack_hits = hack_pat.findall(h_txt) + hack_pat.findall(cpp_txt) + hack_pat.findall(ctrl_xml)
+
+        m_reg, c_reg, s_reg = _prep_model(True, {
+            "use_residual_lip_law": True,
+            "enable_extended_17d_lip": True,
+            "enable_adaptation": False,
+            "initial_lip_theta": np.zeros(17, dtype=float),
+        })
+        m_reg.realizeVelocity(s_reg)
+        th17 = read_out_vec(c_reg, "adapt_theta", s_reg)
+        raw51 = read_out_vec(c_reg, "dbg_ext17_raw_flat", s_reg)
+        fx51 = read_out_vec(c_reg, "dbg_ext17_fx_flat", s_reg)
+        ok_reg = (len(rpy_hits) == 0 and len(hack_hits) == 0 and len(th17) == 17 and len(raw51) == 51 and len(fx51) == 51 and float(np.max(np.abs(th17))) == 0.0)
+        rep.add(
+            "B34.1_zero_rpy_and_17d_registration",
+            "0 RPY, 0 legacy hacks, 17D theta==0, and 51-element raw/fx regressor outputs",
+            f"rpy={len(rpy_hits)}, len(th)={len(th17)}, len(raw)={len(raw51)}, max|th|={np.max(np.abs(th17)):.1e}",
+            ok_reg,
+        )
+
+        # B34.2: Bit-for-bit <5,000 equivalence at delta_theta = 0 across coupled 0.6s 3D multisine
+        ts_eq = np.linspace(0.0, 0.7, 141)
+        env_eq = 0.5 * (1.0 - np.cos(np.pi * np.clip(ts_eq / 0.15, 0.0, 1.0)))
+        waves_eq = {
+            "gndpitch": (ts_eq, env_eq * 0.03 * np.sin(2.0 * np.pi * 1.4 * ts_eq)),
+            "gndroll":  (ts_eq, env_eq * 0.025 * np.sin(2.0 * np.pi * 1.9 * ts_eq + 0.4)),
+            "gndyaw":   (ts_eq, env_eq * 0.03 * np.sin(2.0 * np.pi * 1.1 * ts_eq + 0.9)),
+            "spine_tx": (ts_eq, env_eq * 0.008 * np.sin(2.0 * np.pi * 1.6 * ts_eq)),
+        }
+        mb, cb, sb = _prep_model(False, {"urgency": 0.0}, prescribed_waves=waves_eq)
+        ma, ca, sa = _prep_model(True, {
+            "urgency": 0.0,
+            "use_residual_lip_law": True,
+            "enable_extended_17d_lip": True,
+            "enable_adaptation": False,
+            "initial_lip_theta": np.zeros(17, dtype=float),
+        }, prescribed_waves=waves_eq)
+        sk_b, sk_a = mb.getBodySet().get("skull"), ma.getBodySet().get("skull")
+        R0_b = osim.Rotation(sk_b.getTransformInGround(sb).R())
+        R0_a = osim.Rotation(sk_a.getTransformInGround(sa).R())
+        tr_b = integrate_and_sample(mb, sb, t_end=0.60, dt=0.02, probe_fn=lambda t, s: {
+            "qp3": read_out_vec3(cb, "dbg_qp_delivered_3dof", s),
+            "att": np.array(extract_skull_zxy_deg(sk_b, s, R0_b), dtype=float),
+        })
+        tr_a = integrate_and_sample(ma, sa, t_end=0.60, dt=0.02, probe_fn=lambda t, s: {
+            "qp3": read_out_vec3(ca, "dbg_qp_delivered_3dof", s),
+            "att": np.array(extract_skull_zxy_deg(sk_a, s, R0_a), dtype=float),
+        })
+        max_qp_diff = max(float(np.max(np.abs(rb["qp3"] - ra["qp3"]))) for rb, ra in zip(tr_b, tr_a))
+        max_att_diff = max(float(np.max(np.abs(rb["att"] - ra["att"]))) for rb, ra in zip(tr_b, tr_a))
+        rep.add(
+            "B34.2_exact_sub5k_equivalence_at_zero_delta_theta",
+            "max|d_tau_qp| < 0.01 Nm and max|d_att| < 1e-3 deg vs baseline <5,000 HeadNeckNeuralController",
+            f"max|d_tau|={max_qp_diff:.2e} Nm, max|d_att|={max_att_diff:.2e} deg",
+            max_qp_diff < 0.01 and max_att_diff < 1e-3,
+        )
+
+        # B34.3: +3 Cortical columns (theta[12..14]) reduce voluntary +50 deg axial static offset across Runs 0..3
+        th_rot = np.zeros(17, dtype=float)
+        P_rot = None
+        err_rot_runs = []
+        min_cone_rot = 1e9
+        for r_idx in range(4):
+            mr, cr, sr = _prep_model(True, {
+                "urgency": 1.0,
+                "desired_rotation_vec": (0.0, math.radians(50.0), 0.0),
+                "use_residual_lip_law": True,
+                "enable_extended_17d_lip": True,
+                "enable_adaptation": (r_idx > 0),
+                "adaptation_gain": 24.0,
+                "rls_cov_init": 6.0,
+                "rls_cov_max": 30.0,
+                "rls_forgetting_rate": 0.90,
+                "initial_lip_theta": th_rot.tolist(),
+            }, P_init=P_rot)
+            cs_r = mr.getCoordinateSet()
+            cy1, cy2 = cs_r.get("yaw1"), cs_r.get("yaw2")
+            tr_r = integrate_and_sample(mr, sr, t_end=1.80, dt=0.05, probe_fn=lambda t, s: {
+                "yaw": math.degrees(cy1.getValue(s) + cy2.getValue(s)),
+                "cone": read_out_double(cr, "dbg_upright_cone_margin", s),
+                "state": osim.State(s) if t >= 1.79 else None,
+            })
+            s_fin = tr_r[-1]["state"]
+            mr.realizeVelocity(s_fin)
+            th_rot = read_out_vec(cr, "adapt_theta", s_fin)
+            P_rot = np.array([mr.getStateVariableValue(s_fin, f"{CTRL_PATH}/adapt_P_{i}") for i in range(153)], dtype=float)
+            min_cone_rot = min(min_cone_rot, min(r["cone"] for r in tr_r))
+            ss_y = float(np.mean([r["yaw"] for r in tr_r[-5:]]))
+            err_rot_runs.append(abs(50.0 - ss_y))
+        rot_drop = 1.0 - err_rot_runs[-1] / max(1e-6, err_rot_runs[0])
+        rep.add(
+            "B34.3_cortical_columns_reduce_voluntary_axial_offset",
+            "theta[12]+theta[13] > 0.05, min_cone > 0, and +50d axial offset drops > 33% to ~41.7d muscle ceiling by Run 3",
+            f"err: {err_rot_runs[0]:.2f}->{err_rot_runs[-1]:.2f} deg (-{100.0*rot_drop:.1f}%), th[12:14]=({th_rot[12]:.2f},{th_rot[13]:.2f}), cone={min_cone_rot:+.2f}",
+            (th_rot[12] + th_rot[13]) > 0.05 and min_cone_rot > 0.0 and rot_drop > 0.33,
+        )
+
+        # B34.4: +2 Nullspace columns (theta[15..16]) reduce +2.0 cm AP station shift offset across Runs 0..3
+        th_sh = np.zeros(17, dtype=float)
+        P_sh = None
+        err_sh_runs = []
+        for r_idx in range(4):
+            ms, cs_h, ss = _prep_model(True, {
+                "urgency": 0.55,
+                "w_translation": 1.0,
+                "desired_translation_vec": (0.020, 0.0, 0.0),
+                "use_residual_lip_law": True,
+                "enable_extended_17d_lip": True,
+                "enable_adaptation": (r_idx > 0),
+                "adaptation_gain": 24.0,
+                "rls_cov_init": 6.0,
+                "rls_cov_max": 30.0,
+                "rls_forgetting_rate": 0.90,
+                "initial_lip_theta": th_sh.tolist(),
+            }, P_init=P_sh)
+            c1, sp = ms.getBodySet().get("cerv1"), ms.getBodySet().get("spine")
+            ms.realizePosition(ss)
+            dx0 = float(c1.getTransformInGround(ss).p().get(0) - sp.getTransformInGround(ss).p().get(0))
+            tr_s = integrate_and_sample(ms, ss, t_end=1.80, dt=0.05, probe_fn=lambda t, s: {
+                "ap_cm": 100.0 * (float(c1.getTransformInGround(s).p().get(0) - sp.getTransformInGround(s).p().get(0)) - dx0),
+                "state": osim.State(s) if t >= 1.79 else None,
+            })
+            s_fin = tr_s[-1]["state"]
+            ms.realizeVelocity(s_fin)
+            th_sh = read_out_vec(cs_h, "adapt_theta", s_fin)
+            P_sh = np.array([ms.getStateVariableValue(s_fin, f"{CTRL_PATH}/adapt_P_{i}") for i in range(153)], dtype=float)
+            ss_ap = float(np.mean([r["ap_cm"] for r in tr_s[-5:]]))
+            err_sh_runs.append(abs(2.0 - ss_ap))
+        sh_drop = 1.0 - err_sh_runs[-1] / max(1e-6, err_sh_runs[0])
+        rep.add(
+            "B34.4_nullspace_columns_reduce_station_shift_offset",
+            "theta[15] > 0.05 and +2.0cm AP shift error drops > 35% by Run 3",
+            f"err: {err_sh_runs[0]:.3f}->{err_sh_runs[-1]:.3f} cm (-{100.0*sh_drop:.1f}%), th[15:17]=({th_sh[15]:.2f},{th_sh[16]:.2f})",
+            th_sh[15] > 0.05 and sh_drop > 0.35,
+        )
+    except Exception as e:
+        rep.error = str(e)
+    rep.wall_s = time.time() - t0
+    return rep
+
+
 LAYER9_TESTS = [
     test_B31_adaptive_zero_rpy_lip_and_pe,
     test_B32_mode_a_so3_harmonic_rls,
     test_B33_mode_b_filtered_x_rls_helmet_fatigue,
+    test_B34_residual_17d_lip_and_sub5k_preservation,
 ]

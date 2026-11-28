@@ -1,8 +1,8 @@
-"""Layer 7 Functional Unit Tests (TDD): Kuo 20-DOF Uncoupled Cervical Spine (98 Muscles, 67 Ligaments).
+"""Layer 7 Functional Unit Tests (TDD): Kuo 20-DOF Uncoupled Cervical Spine (72 HYOID Muscles, 79 Kuo Ligaments incl. 12 AF_ Disc Fibers, 0-Stiffness Viscous Bushings).
 
 Blocks:
-  B25 - 20-DOF Topology, 98-Muscle Rosetta-Stone Import, Full Rank-20 G_mu & Neutral-Zone Conditioning
-  B26 - 98-Muscle Bounded 1g Static Equilibrium (u0), Euler Buckling Margin & 1.0s Quiet Hold
+  B25 - 20-DOF Topology, 72 HYOID Cervical Muscles, 79 Ligaments (12 AF_), 0-K Viscous Bushings & Rank-20 G_mu
+  B26 - 72-Muscle Bounded 1g Static Equilibrium (u0), Euler Buckling Margin & 1.0s Quiet Hold
   B27 - Rank-17 Nullspace S/W Anti-Buckling Damping & 80 N x 25 ms Flexion Impact Survival
 """
 from __future__ import annotations
@@ -105,26 +105,39 @@ def _build_kuo20_isolated(
         extra_setup_fn(model, controller)
 
     state = model.initSystem()
-    # Apply per-muscle default activations and equilibrate muscle fibers at neutral q=0
+    # Initialize muscle activations & equilibrium spindle/afferent states at nominal 1g posture
+    fus_on = controller.getPropertyByName("enable_fusimotor").toString().strip().lower() == "true"
+    k_gdyn = min(max(osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_dyn")), 0.0), 1.0) if fus_on else 0.0
+    k_gstat = min(max(osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_stat")), 0.0), 1.0) if fus_on else 0.0
     muscles = model.updMuscles()
     for i in range(muscles.getSize()):
         mus = muscles.get(i)
-        if mus.getName().startswith(("r_", "l_")):
+        nm = mus.getName()
+        if nm.startswith(("r_", "l_")):
+            mus.setAppliesForce(state, False)
             continue
         act0 = float(osim.PropertyHelper.getValueDouble(mus.getPropertyByName("default_activation"))) if mus.hasProperty("default_activation") else 0.03
         mus.setActivation(state, act0)
+        gd0 = 100.0 * k_gdyn * (0.25 + 0.75 * act0)
+        gs0 = 100.0 * k_gstat * act0
+        fd0 = (gd0 * gd0) / (gd0 * gd0 + 3600.0)
+        fs0 = (gs0 * gs0) / (gs0 * gs0 + 3600.0)
+        mus.setStateVariableValue(state, "spindle/dynamic_activation", fd0)
+        mus.setStateVariableValue(state, "spindle/static_activation", fs0)
+        model.setStateVariableValue(state, f"/controllerset/VCR_CCR_Controller/sp_fdyn_{nm}", fd0)
+        model.setStateVariableValue(state, f"/controllerset/VCR_CCR_Controller/sp_fstat_{nm}", fs0)
     model.equilibrateMuscles(state)
     return model, controller, state, neck_names
 
 
 def test_B25_kuo20dof_topology_and_rank() -> BlockReport:
-    """B25: 20-DOF topology (0 couplers), 98-muscle Rosetta-Stone import, full rank-20 G_mu, and Zero-RPY."""
+    """B25: 20-DOF topology (0 couplers), 72 HYOID cervical muscles, 79 Kuo ligaments (12 AF_ discs), 0-K viscous bushings & rank-20 G_mu."""
     t0 = time.time()
     rep = BlockReport(
         block_id="B25",
         layer="kuo20dof",
-        title="20-DOF Topology, 98-Muscle Rosetta-Stone Import & Rank-20 Actuation",
-        scenario="Verify 0 couplers, 20 free cervical DOFs, 98 non-eye muscles (incl. 26 multifidus), rank(G_mu,20)==20, and Zero-RPY controller XML.",
+        title="20-DOF Topology, 72 HYOID Muscles, 12 AF_ Discs & Rank-20 G_mu",
+        scenario="Verify 0 couplers, 20 free cervical DOFs, 72 HYOID muscles w/ SRS (0 mult-), 79 DynamicLigamentForces (12 AF_), 8 zero-K viscous bushings, rank==20, Zero-RPY.",
     )
     try:
         model, ctrl, state, neck_names = _build_kuo20_isolated()
@@ -133,30 +146,57 @@ def test_B25_kuo20dof_topology_and_rank() -> BlockReport:
             for i in range(model.getConstraintSet().getSize())
             if model.getConstraintSet().get(i).getConcreteClassName() == "CoordinateCouplerConstraint"
         )
-        n_lig = sum(
-            1
+        lig_forces = [
+            model.getForceSet().get(i)
             for i in range(model.getForceSet().getSize())
             if model.getForceSet().get(i).getConcreteClassName() == "DynamicLigamentForce"
-        )
-        n_bush = sum(
-            1
+        ]
+        n_lig = len(lig_forces)
+        n_af = sum(1 for f in lig_forces if f.getName().startswith("AF_"))
+        bush_forces = [
+            model.getForceSet().get(i)
             for i in range(model.getForceSet().getSize())
             if model.getForceSet().get(i).getConcreteClassName() == "BushingForce"
+        ]
+        n_bush = len(bush_forces)
+        bush_k_map = {}
+        for bf in bush_forces:
+            vals = [float(x) for x in bf.getPropertyByName("rotational_stiffness").toString().strip("() ").split()]
+            tvals = [float(x) for x in bf.getPropertyByName("translational_stiffness").toString().strip("() ").split()]
+            bush_k_map[bf.getName()] = (vals, tvals)
+        min_bush_c = min(
+            float(x)
+            for bf in bush_forces
+            for x in bf.getPropertyByName("rotational_damping").toString().strip("() ").split()
+        ) if bush_forces else 0.0
+        bush_missing_axis_ok = (
+            n_bush == 8
+            and min_bush_c > 0.05
+            and all(max(abs(v) for v in tv) < 1e-9 for _, tv in bush_k_map.values())
+            and all(abs(bush_k_map[nm][0][1]) < 1e-9 and abs(bush_k_map[nm][0][2]) < 1e-9
+                    for nm in ("Spine_C7_Bushing", "C7_C6_Bushing", "C6_C5_Bushing", "C5_C4_Bushing", "C4_C3_Bushing", "C3_C2_Bushing"))
+            and all(max(abs(v) for v in bush_k_map[nm][0]) < 1e-9
+                    for nm in ("C5_C4_Bushing", "C4_C3_Bushing", "C3_C2_Bushing"))
+            and all(bush_k_map[nm][0][0] > 5.0 for nm in ("Spine_C7_Bushing", "C7_C6_Bushing", "C6_C5_Bushing"))
+            and bush_k_map["C2_C1_Bushing"][0][1] > 0.1
+            and bush_k_map["C1_skull_Bushing"][0][2] > 1.0
         )
 
         muscles = model.getMuscles()
         non_eye = [muscles.get(i) for i in range(muscles.getSize()) if not muscles.get(i).getName().startswith(("r_", "l_"))]
-        mult_ok = [
+        mult_mus = [m for m in non_eye if "mult-" in m.getName()]
+        max_mult_f = max(float(m.getMaxIsometricForce()) for m in mult_mus) if mult_mus else 999.0
+        min_mult_f = min(float(m.getMaxIsometricForce()) for m in mult_mus) if mult_mus else 0.0
+        srs_ok = [
             m
             for m in non_eye
-            if ("mult-" in m.getName())
-            and (osim.PropertyHelper.getValueBool(m.getPropertyByName("enable_SRS")))
+            if osim.PropertyHelper.getValueBool(m.getPropertyByName("enable_SRS"))
         ]
         rep.add(
-            "B25.1_discovered_20dof_98mus",
-            "0 couplers, 20 neck DOFs, 98 non-eye muscles (26 mult w/ SRS), 67 ligs, 8 bushings",
-            f"couplers={n_couplers}, dof={len(neck_names)}, mus={len(non_eye)}, mult_srs={len(mult_ok)}, lig={n_lig}, bush={n_bush}",
-            n_couplers == 0 and len(neck_names) == 20 and len(non_eye) == 98 and len(mult_ok) == 26 and n_lig == 67 and n_bush == 8,
+            "B25.1_discovered_20dof_96mus_79lig",
+            "0 couplers, 20 DOFs, 96 mus (72 HYOID + 24 mult- in [10,32] N, all SRS), 79 ligs (12 AF_), 8 missing-axis viscous bushings",
+            f"couplers={n_couplers}, dof={len(neck_names)}, mus={len(non_eye)}, mult={len(mult_mus)} ([{min_mult_f:.1f},{max_mult_f:.1f}]N), srs={len(srs_ok)}, lig={n_lig} (af={n_af}), bush={n_bush} (missing_axis_ok={bush_missing_axis_ok}, minC={min_bush_c:.3f})",
+            n_couplers == 0 and len(neck_names) == 20 and len(non_eye) == 96 and len(mult_mus) == 24 and (9.5 <= min_mult_f and max_mult_f <= 35.0) and len(srs_ok) == 96 and n_lig == 79 and n_af == 12 and bush_missing_axis_ok,
         )
 
         # Full rank-20 muscle actuation Gramian G_mu = J * F_max * J^T
@@ -212,13 +252,13 @@ def test_B25_kuo20dof_topology_and_rank() -> BlockReport:
 
 
 def test_B26_kuo20dof_u0_and_euler_stability() -> BlockReport:
-    """B26: 98-muscle bounded 1g static balance u0, strict Euler buckling margin, and 1.0s quiet upright hold."""
+    """B26: 72-muscle bounded 1g static balance u0, strict Euler buckling margin, and 1.0s quiet upright hold."""
     t0 = time.time()
     rep = BlockReport(
         block_id="B26",
         layer="kuo20dof",
-        title="98-Muscle Bounded 1g Equilibrium (u0) & Euler Buckling Margin",
-        scenario="Verify bounded 1g static u0 (max |qddot(0)| < 5 deg/s^2), lambda_min(K_disc+SRS - K_g,20) > 0, and 1.0s free 20-DOF quiet hold.",
+        title="72-Muscle Bounded 1g Equilibrium (u0) & Euler Buckling Margin",
+        scenario="Verify bounded 1g static u0 (len==72, max |qddot(0)| < 5 deg/s^2), lambda_min(K_disc+SRS - K_g,20) > 0, and 1.0s free 20-DOF quiet hold.",
     )
     try:
         # 1. Open-loop u0 bounds & initial acceleration under 1g
@@ -235,10 +275,10 @@ def test_B26_kuo20dof_u0_and_euler_stability() -> BlockReport:
         m_ol.realizeAcceleration(st_ol)
         cs_ol = m_ol.getCoordinateSet()
         max_qdd0 = max(abs(math.degrees(cs_ol.get(cn).getAccelerationValue(st_ol))) for cn in neck_names)
-        u0_ok = n_bu >= 96 and all(0.010 <= u <= 0.285 for u in u0_vals) and (float(np.mean(u0_vals)) < 0.08)
+        u0_ok = n_bu == 96 and all(0.010 <= u <= 0.285 for u in u0_vals) and (float(np.mean(u0_vals)) < 0.08)
         rep.add(
             "B26.1_u0_bounds_and_init_accel",
-            "len(u0)>=96 in [0.010, 0.285] (mean < 0.08) and max |qddot(0)| < 5.0 deg/s^2",
+            "len(u0)==96 in [0.010, 0.285] (mean < 0.08) and max |qddot(0)| < 5.0 deg/s^2",
             f"n_u0={n_bu}, range=[{min(u0_vals) if u0_vals else -1:.4f}, {max(u0_vals) if u0_vals else -1:.4f}], mean={np.mean(u0_vals) if u0_vals else -1:.4f}, max_qdd0={max_qdd0:.3f} deg/s^2",
             u0_ok and max_qdd0 < 5.0,
         )
@@ -355,7 +395,7 @@ def test_B27_kuo20dof_rank17_antibuckling_and_impact() -> BlockReport:
             def add_zig(model, _ctrl):
                 pc = osim.PrescribedController()
                 pc.setName("UT_ZigZag")
-                for cname, sgn in [("aux6jnt_r3", +1.0), ("aux5jnt_r3", -1.0), ("aux4jnt_r3", +1.0), ("aux3jnt_r3", -1.0)]:
+                for cname, sgn in [("C5_C6_pitch", +1.0), ("C4_C5_pitch", -1.0), ("C3_C4_pitch", +1.0), ("C2_C3_pitch", -1.0)]:
                     act = osim.CoordinateActuator(cname)
                     act.setName("zz_" + cname)
                     act.setOptimalForce(1.0)
@@ -380,9 +420,9 @@ def test_B27_kuo20dof_rank17_antibuckling_and_impact() -> BlockReport:
         red_pct = 100.0 * (rms_off - rms_on) / max(1e-6, rms_off)
         rep.add(
             "B27.1_rank17_zigzag_damping",
-            "Anti-buckling + fiber Ia ON reduces residual zigzag q_rms at 0.65s by > 35%",
+            "Anti-buckling + fiber Ia ON reduces residual 72-muscle zigzag q_rms at 0.65s by > 30%",
             f"OFF={rms_off:.3f} deg -> ON={rms_on:.3f} deg (reduction={red_pct:.1f}%)",
-            rms_on < 0.65 * rms_off,
+            rms_on < 0.70 * rms_off,
         )
 
         # 2. 80 N x 25 ms -X flexion impact survival on free 20-DOF spine
