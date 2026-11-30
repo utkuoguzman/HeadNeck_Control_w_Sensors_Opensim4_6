@@ -1,0 +1,308 @@
+{
+  "champion_source": "D:\\Akademik\\PhD_Thesis\\OpenSim\\HeadNeck_Control_w_Sensors_Opensim4_6\\logs\\kuo20_pass2_gen4_champ.json",
+  "wall_s": 2311.94,
+  "rows": [
+    {
+      "metric": "APEO Bode",
+      "noiseless": 4340.29,
+      "noisy": 4610.44,
+      "pct_change": 6.22
+    },
+    {
+      "metric": "LatEC Bode",
+      "noiseless": 3562.21,
+      "noisy": 11395.62,
+      "pct_change": 219.9
+    },
+    {
+      "metric": "YawMA Bode",
+      "noiseless": 4376.47,
+      "noisy": 4852.2,
+      "pct_change": 10.87
+    },
+    {
+      "metric": "B27.1 Anti-Buckling (%)",
+      "noiseless": 31.6124,
+      "noisy": 32.9781,
+      "pct_change": 4.32
+    },
+    {
+      "metric": "Voluntary Mean SS Err (\u00b0)",
+      "noiseless": 2.59,
+      "noisy": 2.923,
+      "pct_change": 12.86
+    },
+    {
+      "metric": "Voluntary Max Crosstalk (\u00b0)",
+      "noiseless": 13.78,
+      "noisy": 16.3,
+      "pct_change": 18.29
+    },
+    {
+      "metric": "C1 Shift Mean Err (cm)",
+      "noiseless": 0.1777,
+      "noisy": 0.2577,
+      "pct_change": 45.01
+    },
+    {
+      "metric": "C1 Max Head Tilt (\u00b0)",
+      "noiseless": 1.42,
+      "noisy": 9.16,
+      "pct_change": 545.07
+    },
+    {
+      "metric": "2g Sled u=+1 Peak Flex (\u00b0)",
+      "noiseless": 23.04,
+      "noisy": 22.85,
+      "pct_change": -0.82
+    },
+    {
+      "metric": "3g Sled u=0 Peak Flex (\u00b0)",
+      "noiseless": 43.53,
+      "noisy": 40.57,
+      "pct_change": -6.8
+    },
+    {
+      "metric": "3g Sled u=+1 Peak Flex (\u00b0)",
+      "noiseless": 32.41,
+      "noisy": 31.78,
+      "pct_change": -1.94
+    },
+    {
+      "metric": "3g Sled u=+1 Splenius",
+      "noiseless": 0.723,
+      "noisy": 0.643,
+      "pct_change": -11.07
+    }
+  ],
+  "raw": {
+    "noiseless": {
+      "B27_1": {
+        "cond": "noiseless",
+        "kind": "B27_1",
+        "aborted": false,
+        "q_rms": 1.488797920552032,
+        "b27_pct": 31.612406038032518,
+        "wall_s": 71.67
+      },
+      "shift_AP_Retraction_-1.5cm": {
+        "cond": "noiseless",
+        "kind": "shift_AP_Retraction_-1.5cm",
+        "aborted": false,
+        "err_cm": 0.265,
+        "max_att_deg": 1.42,
+        "wall_s": 81.04
+      },
+      "shift_Lat_Right_+0.6cm": {
+        "cond": "noiseless",
+        "kind": "shift_Lat_Right_+0.6cm",
+        "aborted": false,
+        "err_cm": 0.094,
+        "max_att_deg": 0.56,
+        "wall_s": 119.7
+      },
+      "sled_2g_u1": {
+        "cond": "noiseless",
+        "kind": "sled_2g_u1",
+        "aborted": false,
+        "peak_flex_deg": 23.04,
+        "peak_splen_act": 0.501,
+        "max_abs_vol_torque_nm": 24.698018,
+        "wall_s": 43.72
+      },
+      "shift_AP_Protraction_+2.0cm": {
+        "cond": "noiseless",
+        "kind": "shift_AP_Protraction_+2.0cm",
+        "aborted": false,
+        "err_cm": 0.258,
+        "max_att_deg": 0.69,
+        "wall_s": 149.37
+      },
+      "sled_3g_u0": {
+        "cond": "noiseless",
+        "kind": "sled_3g_u0",
+        "aborted": false,
+        "peak_flex_deg": 43.53,
+        "peak_splen_act": 0.408,
+        "max_abs_vol_torque_nm": 0.0,
+        "wall_s": 37.31
+      },
+      "sled_3g_u1": {
+        "cond": "noiseless",
+        "kind": "sled_3g_u1",
+        "aborted": false,
+        "peak_flex_deg": 32.41,
+        "peak_splen_act": 0.723,
+        "max_abs_vol_torque_nm": 34.31747,
+        "wall_s": 42.92
+      },
+      "shift_Lat_Left_-0.6cm": {
+        "cond": "noiseless",
+        "kind": "shift_Lat_Left_-0.6cm",
+        "aborted": false,
+        "err_cm": 0.094,
+        "max_att_deg": 0.56,
+        "wall_s": 105.43
+      },
+      "YawMA": {
+        "cond": "noiseless",
+        "kind": "YawMA",
+        "aborted": false,
+        "total_score": 4376.47,
+        "classic_bode_score": 4285.89,
+        "gain_loss_pts": 2239.48,
+        "phase_loss_pts": 2046.41,
+        "hf_penalty": 10.86,
+        "hf_noise_rms": 0.659,
+        "wall_s": 1302.3
+      },
+      "LatEC": {
+        "cond": "noiseless",
+        "kind": "LatEC",
+        "aborted": false,
+        "total_score": 3562.21,
+        "classic_bode_score": 2684.55,
+        "gain_loss_pts": 984.13,
+        "phase_loss_pts": 1700.42,
+        "hf_penalty": 124.21,
+        "hf_noise_rms": 2.229,
+        "wall_s": 1459.51
+      },
+      "APEO": {
+        "cond": "noiseless",
+        "kind": "APEO",
+        "aborted": false,
+        "total_score": 4340.29,
+        "classic_bode_score": 4284.3,
+        "gain_loss_pts": 1730.72,
+        "phase_loss_pts": 2553.58,
+        "hf_penalty": 54.13,
+        "hf_noise_rms": 3.29,
+        "wall_s": 1538.79
+      },
+      "voluntary": {
+        "cond": "noiseless",
+        "kind": "voluntary",
+        "aborted": false,
+        "mean_ss_err_deg": 2.59,
+        "max_ss_err_deg": 9.69,
+        "max_xtalk_deg": 13.78,
+        "wall_s": 1982.46
+      }
+    },
+    "noisy": {
+      "B27_1": {
+        "cond": "noisy",
+        "kind": "B27_1",
+        "aborted": false,
+        "q_rms": 1.4590657275328025,
+        "b27_pct": 32.97814756395028,
+        "wall_s": 86.8
+      },
+      "shift_AP_Protraction_+2.0cm": {
+        "cond": "noisy",
+        "kind": "shift_AP_Protraction_+2.0cm",
+        "aborted": false,
+        "err_cm": 0.366,
+        "max_att_deg": 3.4,
+        "wall_s": 265.94
+      },
+      "shift_AP_Retraction_-1.5cm": {
+        "cond": "noisy",
+        "kind": "shift_AP_Retraction_-1.5cm",
+        "aborted": false,
+        "err_cm": 0.443,
+        "max_att_deg": 9.16,
+        "wall_s": 251.78
+      },
+      "shift_Lat_Right_+0.6cm": {
+        "cond": "noisy",
+        "kind": "shift_Lat_Right_+0.6cm",
+        "aborted": false,
+        "err_cm": 0.139,
+        "max_att_deg": 2.97,
+        "wall_s": 245.77
+      },
+      "sled_2g_u1": {
+        "cond": "noisy",
+        "kind": "sled_2g_u1",
+        "aborted": false,
+        "peak_flex_deg": 22.85,
+        "peak_splen_act": 0.529,
+        "max_abs_vol_torque_nm": 24.142198,
+        "wall_s": 92.72
+      },
+      "shift_Lat_Left_-0.6cm": {
+        "cond": "noisy",
+        "kind": "shift_Lat_Left_-0.6cm",
+        "aborted": false,
+        "err_cm": 0.083,
+        "max_att_deg": 2.97,
+        "wall_s": 244.61
+      },
+      "YawMA": {
+        "cond": "noisy",
+        "kind": "YawMA",
+        "aborted": false,
+        "total_score": 4852.2,
+        "classic_bode_score": 4642.0,
+        "gain_loss_pts": 2452.27,
+        "phase_loss_pts": 2189.73,
+        "hf_penalty": 85.02,
+        "hf_noise_rms": 1.844,
+        "wall_s": 1683.87
+      },
+      "LatEC": {
+        "cond": "noisy",
+        "kind": "LatEC",
+        "aborted": false,
+        "total_score": 11395.62,
+        "classic_bode_score": 10574.22,
+        "gain_loss_pts": 2871.29,
+        "phase_loss_pts": 7702.93,
+        "hf_penalty": 152.67,
+        "hf_noise_rms": 2.471,
+        "wall_s": 1710.74
+      },
+      "sled_3g_u0": {
+        "cond": "noisy",
+        "kind": "sled_3g_u0",
+        "aborted": false,
+        "peak_flex_deg": 40.57,
+        "peak_splen_act": 0.234,
+        "max_abs_vol_torque_nm": 0.0,
+        "wall_s": 88.09
+      },
+      "sled_3g_u1": {
+        "cond": "noisy",
+        "kind": "sled_3g_u1",
+        "aborted": false,
+        "peak_flex_deg": 31.78,
+        "peak_splen_act": 0.643,
+        "max_abs_vol_torque_nm": 33.329122,
+        "wall_s": 85.07
+      },
+      "APEO": {
+        "cond": "noisy",
+        "kind": "APEO",
+        "aborted": false,
+        "total_score": 4610.44,
+        "classic_bode_score": 4494.16,
+        "gain_loss_pts": 1967.52,
+        "phase_loss_pts": 2526.64,
+        "hf_penalty": 66.76,
+        "hf_noise_rms": 3.654,
+        "wall_s": 1754.56
+      },
+      "voluntary": {
+        "cond": "noisy",
+        "kind": "voluntary",
+        "aborted": false,
+        "mean_ss_err_deg": 2.923,
+        "max_ss_err_deg": 10.24,
+        "max_xtalk_deg": 16.3,
+        "wall_s": 2043.75
+      }
+    }
+  }
+}

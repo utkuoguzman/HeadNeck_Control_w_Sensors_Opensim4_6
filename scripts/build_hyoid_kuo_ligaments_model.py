@@ -30,9 +30,141 @@ HYOID_IN = os.path.join(REPO_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Det
 KUO_IN = os.path.join(REPO_ROOT, "Ligaments_model", "Head_Neck_Model_OpenSim46.osim")
 HYOID_OUT = os.path.join(REPO_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_KuoLigaments.osim")
 
-AFF_DLL = os.path.join(REPO_ROOT, "osimMillard12EqWithAff.dll")
-CTRL_DLL = os.path.join(REPO_ROOT, "osimHeadNeckNeural.dll")
+AFF_DLL = os.path.join(REPO_ROOT, "proprioception_plugin", "build", "Release", "osimMillard12EqWithAff.dll")
+if not os.path.exists(AFF_DLL):
+    AFF_DLL = os.path.join(REPO_ROOT, "osimMillard12EqWithAff.dll")
+CTRL_DLL = os.path.join(REPO_ROOT, "HeadNeckNeuralController_plugin", "build", "Release", "osimHeadNeckNeural.dll")
+if not os.path.exists(CTRL_DLL):
+    CTRL_DLL = os.path.join(REPO_ROOT, "osimHeadNeckNeural.dll")
 FIX_DLL = os.path.join(REPO_ROOT, "FixationController_plugin", "build", "Release", "osimFixation.dll")
+
+COORDINATE_FREE_CTRL_DEFAULTS = [
+    ("desired_rotation_vec", "0 0 0"),
+    ("desired_translation_vec", "0 0 0"),
+    ("w_translation", "0.0"),
+    ("urgency", "0.0"),
+    ("trajectory_tau", "0.28"),
+    ("fc_voluntary", "2.15"),
+    ("omega_task", "7.2"),
+    ("zeta_task", "0.95"),
+    ("c_grav_task", "0.90"),
+    ("c_musc_task", "0.0"),
+    ("c_disc_task", "1.90"),
+    ("ki_task", "2.20"),
+    ("omega_shift", "11.5"),
+    ("zeta_shift", "0.80"),
+    ("ki_shift", "34.0"),
+    ("c_ff_shift", "2.70"),
+    ("k_trans_obs_pos", "0.0"),
+    ("k_trans_obs_vel", "0.0"),
+    ("k_shift_obs_pos", "0.0"),
+    ("k_shift_obs_vel", "0.0"),
+    ("shift_station_blend", "0.0"),
+    ("tau_obs_washout", "4.0"),
+    ("alpha_grav_ton", "-1.3163535113570473"),
+    ("omega_ton", "0.0"),
+    ("gamma_musc_ton", "-2.0864513226109067"),
+    ("c_disc_ton", "12.229320117805422"),
+    ("p_ton", "9.0"),
+    ("ki_grav_ton", "2.438071927998397"),
+    ("c_musc_ki_ton", "-2.6259524192422976"),
+    ("tau_ton_int", "4.0"),
+    ("c_ton_schur", "0.20"),
+    ("tau_ton_schur", "1.30"),
+    ("beta_ton_schur", "0.068"),
+    ("c_oto_schur", "19.50"),
+    ("tau_oto_schur", "1.55"),
+    ("omega_sc", "2.0"),
+    ("beta_musc_sc", "0.6142932123264432"),
+    ("c_disc_sc", "-0.06409539922813338"),
+    ("c_grav_sc", "-0.37112637358140743"),
+    ("z_sc", "0.0015"),
+    ("p_sc", "1.65"),
+    ("c_omega_p_sc", "0.7765445974519647"),
+    ("c_musc_p_sc", "-0.8208574719982289"),
+    ("c_inert_sc", "0.43"),
+    ("alpha_inert_phas", "-5.26547201262638"),
+    ("gamma_musc_phas", "8.730419464271256"),
+    ("c_disc_phas", "0.0"),
+    ("z_phas", "0.002"),
+    ("p_phas", "1.58"),
+    ("oto_reweight_a0_mps2", "10.0"),
+    ("oto_reweight_tau_s", "0.18"),
+    ("phasic_oto_tanh_mps2", "16.0"),
+    ("phasic_oto_sat_mps2", "0.0"),
+    ("phasic_torque_sat_nm", "0.0"),
+    ("phasic_lead_sat_nm", "0.0"),
+    ("phasic_torque_tanh_nm", "0.0"),
+    ("highg_oto_knee_mps2", "0.0"),
+    ("highg_transition_mps2", "0.65"),
+    ("highg_irr_knee_ratio", "1.90"),
+    ("highg_phas_pole_boost", "0.0"),
+    ("highg_phas_sust_floor", "0.0"),
+    ("highg_p_sc_floor", "60.0"),
+    ("highg_tau_lead_add_s", "0.0"),
+    ("highg_sc_gain_boost", "0.0"),
+    ("highg_brace_phas_suppress", "0.0"),
+    ("vcr_compliant_share", "0.0"),
+    ("kappa_ia_local", "0.010"),
+    ("kappa_ia_synergy", "0.005"),
+    ("c_disc_ccr", "0.4521714799021133"),
+    ("gamma_musc_ccr", "-0.03034698727900897"),
+    ("c_grav_ccr", "-0.08946580633592549"),
+    ("kappa_obliq_ccr", "2.46"),
+    ("beta_obliq_ccr", "0.018"),
+    ("c_schur_obliq_ccr", "1.88"),
+    ("z_ccr", "0.004"),
+    ("p_ccr", "85.0"),
+    ("K_recip_inhib", "0.0"),
+    ("K_gamma_dyn", "0.90"),
+    ("K_gamma_stat", "0.70"),
+    ("kappa_buckle", "0.64"),
+    ("beta_buckle", "0.023"),
+    ("tau_lead_pole", "0.021"),
+    ("K_gto_ib", "0.00045"),
+    ("p_gto_ib", "150.0"),
+    ("thresh_gto_ib", "0.50"),
+    ("K_gto_vol_suppress", "0.85"),
+    ("K_renshaw", "0.16"),
+    ("tau_renshaw", "0.022"),
+    ("K_lig_protective", "0.09"),
+    ("p_lig_reflex", "40.0"),
+    ("thresh_spindle_ia", "0.50"),
+    ("thresh_spindle_ii", "0.25"),
+    ("thresh_vest_tilt", "0.002"),
+    ("thresh_vest_scc", "0.005"),
+    ("thresh_vest_oto", "0.005"),
+    ("Kp_mahony", "0.25"),
+    ("Ki_mahony", "0.008"),
+    ("w_oto_mahony", "0.50"),
+    ("vs_leak_rate", "0.05"),
+    ("tau_vel_leak", "15.0"),
+    ("tau_pos_leak", "5.0"),
+    ("enable_ccr", "true"),
+    ("enable_ccr_spinal", "true"),
+    ("enable_ccr_task", "true"),
+    ("enable_vcr", "true"),
+    ("enable_vcr_tonic", "true"),
+    ("enable_vcr_canal", "true"),
+    ("enable_vcr_phasic", "true"),
+    ("enable_task_controller", "true"),
+    ("enable_task_integral", "true"),
+    ("enable_decoder", "true"),
+    ("enable_mahony", "true"),
+    ("enable_efference_cancellation", "true"),
+    ("enable_fusimotor", "true"),
+    ("enable_reciprocal_inhibition", "true"),
+    ("enable_antibuckling", "true"),
+    ("enable_lead_compensators", "true"),
+    ("enable_eye_afferents", "false"),
+    ("enable_gto_reflex", "true"),
+    ("enable_renshaw", "true"),
+    ("enable_ligament_reflex", "true"),
+    ("enable_sensor_noise", "false"),
+    ("enable_motor_noise", "false"),
+    ("noise_seed", "42"),
+    ("noise_scale", "1.0"),
+]
 
 COMMON_BODIES = ["spine", "cerv7", "cerv6", "cerv5", "cerv4", "cerv3", "cerv2", "cerv1", "skull"]
 
@@ -186,12 +318,53 @@ def build_model(osim):
                 eg_el = ET.SubElement(gto_el, "enable_GTO")
             eg_el.text = val_str
         if not is_eye:
+            for tag_k, tag_v in (
+                ("k_srs", "0.18"),
+                ("delta_srs", "0.019"),
+                ("tau_srs_reset", "0.11"),
+                ("srs_thix_min", "0.12"),
+                ("delta_srs_thix_break", "0.012"),
+            ):
+                el = mus_el.find(tag_k)
+                if el is None:
+                    el = ET.SubElement(mus_el, tag_k)
+                el.text = tag_v
             n_neck_gto_srs += 1
 
-    # Match Kuo's translucent skull mesh (opacity=0.3) so internal vestibular canal
-    # arrows/cylinders remain visible while keeping jaw.vtp opaque (opacity=1.0).
+    # Replace HYOID 1.0's copy-pasted dummy vertebral inertias (0.02 0.08 0.02 kg*m^2 on all 7 vertebrae,
+    # 30x-186x too large and equal to the entire 4.3 kg skull) with Kuo (2019) anatomical vertebral inertias
+    # scaled by each segment's HYOID/Kuo mass ratio (preserving HYOID masses & COMs so u0 gravity equilibrium
+    # stays exact, with a 0.0007 kg*m^2 floor for stiff-integrator conditioning).
+    kuo_body_props = {}
+    for kb in kuo_root.findall("./Model/BodySet/objects/Body"):
+        bn = kb.attrib.get("name", "")
+        if bn.startswith("cerv"):
+            km = float(kb.findtext("mass"))
+            ki_txt = (kb.findtext("inertia") or "").split()
+            if len(ki_txt) >= 3:
+                k_ixx, k_iyy, k_izz = float(ki_txt[0]), float(ki_txt[1]), float(ki_txt[2])
+            else:
+                k_ixx = float(kb.findtext("inertia_xx"))
+                k_iyy = float(kb.findtext("inertia_yy"))
+                k_izz = float(kb.findtext("inertia_zz"))
+            kuo_body_props[bn] = (km, k_ixx, k_iyy, k_izz)
+
+    n_vert_inertia = 0
     for body_el in hyo_model_el.findall("./BodySet/objects/Body"):
-        if body_el.attrib.get("name") == "skull":
+        bn = body_el.attrib.get("name", "")
+        if bn in kuo_body_props:
+            hm = float(body_el.findtext("mass"))
+            km, k_ixx, k_iyy, k_izz = kuo_body_props[bn]
+            scale = hm / max(km, 1e-6)
+            ixx = max(0.00070, k_ixx * scale)
+            iyy = max(0.00090, k_iyy * scale)
+            izz = max(0.00070, k_izz * scale)
+            in_el = body_el.find("inertia")
+            if in_el is not None:
+                in_el.text = f"{ixx:.6f} {iyy:.6f} {izz:.6f} 0 0 0"
+                n_vert_inertia += 1
+                print(f"  Updated {bn} inertia (m={hm:.3f}/{km:.3f}, x{scale:.2f}): [{ixx:.5f}, {iyy:.5f}, {izz:.5f}]")
+        if bn == "skull":
             for mesh_el in body_el.findall("./attached_geometry/Mesh"):
                 if (mesh_el.findtext("mesh_file") or "").strip() == "skull.vtp":
                     app_el = mesh_el.find("Appearance")
@@ -201,6 +374,17 @@ def build_model(osim):
                     if op_el is None:
                         op_el = ET.SubElement(app_el, "opacity")
                     op_el.text = "0.3"
+
+    # Rewrite HeadNeckNeuralController XML tags to clean coordinate-free invariants (zero RPY properties)
+    ctrl_el = hyo_model_el.find("./ControllerSet/objects/HeadNeckNeuralController")
+    if ctrl_el is not None:
+        keep_base = {"actuator_list", "socket_actuators", "isDisabled", "enabled"}
+        for ch in list(ctrl_el):
+            if ch.tag not in keep_base:
+                ctrl_el.remove(ch)
+        for pk, pv in COORDINATE_FREE_CTRL_DEFAULTS:
+            sub = ET.SubElement(ctrl_el, pk)
+            sub.text = pv
 
     ET.indent(hyo_tree, space="\t")
     hyo_tree.write(HYOID_OUT, encoding="utf-8", xml_declaration=True)
