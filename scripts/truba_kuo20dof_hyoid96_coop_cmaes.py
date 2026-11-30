@@ -800,10 +800,12 @@ def main() -> int:
 
     os.makedirs(LOG_DIR, exist_ok=True)
     anchor = load_osim_controller_scalars()
+    champ_params: Dict[str, Any] = {}
     if not args.no_seed_champion:
         champ_seed = safe_load_json(UNIFIED_CHAMP_JSON, None)
         if isinstance(champ_seed, dict) and isinstance(champ_seed.get("params"), dict):
-            anchor.update({k: float(v) for k, v in champ_seed["params"].items()})
+            champ_params = champ_seed["params"]
+            anchor.update({k: float(v) for k, v in champ_params.items()})
     if args.triage_pass2:
         anchor.update({
             "K_gamma_dyn": 0.35,
@@ -812,13 +814,15 @@ def main() -> int:
             "K_lig_protective": 0.04,
         })
     elif args.triage_pass3:
-        anchor.update({
-            "K_gamma_dyn": 0.408,
-            "K_gamma_stat": 0.620,
-            "k_act_feedback": 0.0114,
-            "K_lig_protective": 0.0444,
-            "kappa_buckle": 3.0,
-        })
+        for _k, _v in (
+            ("K_gamma_dyn", 0.408),
+            ("K_gamma_stat", 0.620),
+            ("k_act_feedback", 0.0114),
+            ("K_lig_protective", 0.0444),
+        ):
+            if _k not in champ_params:
+                anchor[_k] = _v
+        anchor["kappa_buckle"] = min(float(anchor.get("kappa_buckle", 3.0)), 5.0)
     refl_specs, cort_specs = build_specs_from_osim(anchor)
     refl_names = [s[0] for s in refl_specs]
     cort_names = [s[0] for s in cort_specs]
