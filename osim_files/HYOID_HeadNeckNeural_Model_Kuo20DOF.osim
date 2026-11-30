@@ -1922,13 +1922,13 @@
 					<w_translation>0.0</w_translation>
 					<urgency>0.0</urgency>
 					<trajectory_tau>0.28</trajectory_tau>
-					<fc_voluntary>2.15</fc_voluntary>
-					<omega_task>5.5</omega_task>
-					<zeta_task>0.95</zeta_task>
-					<c_grav_task>1.00</c_grav_task>
-					<c_musc_task>0.40</c_musc_task>
+					<fc_voluntary>3.5</fc_voluntary>
+					<omega_task>4.0</omega_task>
+					<zeta_task>0.85</zeta_task>
+					<c_grav_task>0.20</c_grav_task>
+					<c_musc_task>0.0</c_musc_task>
 					<c_disc_task>0.50</c_disc_task>
-					<ki_task>1.35</ki_task>
+					<ki_task>1.80</ki_task>
 					<omega_shift>0.45</omega_shift>
 					<zeta_shift>0.15</zeta_shift>
 					<ki_shift>0.15</ki_shift>
@@ -2042,6 +2042,8 @@
 					<enable_motor_noise>false</enable_motor_noise>
 					<noise_seed>42</noise_seed>
 					<noise_scale>1.0</noise_scale>
+					<k_iso_task>6.0</k_iso_task>
+					<beta_buckle_vol>0.004</beta_buckle_vol>
 					<use_tonic_nullspace_posture>true</use_tonic_nullspace_posture>
 					<use_dynamically_consistent_osc>false</use_dynamically_consistent_osc>
 					<eps_musc_metric>0.005</eps_musc_metric>
@@ -9841,9 +9843,9 @@
 					<appliesForce>true</appliesForce>
 					<coordinate>C7_T1_yaw</coordinate>
 					<upper_stiffness>2.5000</upper_stiffness>
-					<upper_limit>4.5000</upper_limit>
+					<upper_limit>5.2000</upper_limit>
 					<lower_stiffness>2.5000</lower_stiffness>
-					<lower_limit>-4.5000</lower_limit>
+					<lower_limit>-5.2000</lower_limit>
 					<damping>0.0600</damping>
 					<transition>1.2000</transition>
 					<compute_dissipation_energy>false</compute_dissipation_energy>
@@ -9852,9 +9854,9 @@
 					<appliesForce>true</appliesForce>
 					<coordinate>C6_C7_yaw</coordinate>
 					<upper_stiffness>2.5000</upper_stiffness>
-					<upper_limit>4.5000</upper_limit>
+					<upper_limit>5.2000</upper_limit>
 					<lower_stiffness>2.5000</lower_stiffness>
-					<lower_limit>-4.5000</lower_limit>
+					<lower_limit>-5.2000</lower_limit>
 					<damping>0.0600</damping>
 					<transition>1.2000</transition>
 					<compute_dissipation_energy>false</compute_dissipation_energy>
@@ -9863,9 +9865,9 @@
 					<appliesForce>true</appliesForce>
 					<coordinate>C5_C6_yaw</coordinate>
 					<upper_stiffness>2.5000</upper_stiffness>
-					<upper_limit>4.5000</upper_limit>
+					<upper_limit>5.2000</upper_limit>
 					<lower_stiffness>2.5000</lower_stiffness>
-					<lower_limit>-4.5000</lower_limit>
+					<lower_limit>-5.2000</lower_limit>
 					<damping>0.0600</damping>
 					<transition>1.2000</transition>
 					<compute_dissipation_energy>false</compute_dissipation_energy>
@@ -9874,9 +9876,9 @@
 					<appliesForce>true</appliesForce>
 					<coordinate>C4_C5_yaw</coordinate>
 					<upper_stiffness>2.5000</upper_stiffness>
-					<upper_limit>4.5000</upper_limit>
+					<upper_limit>5.2000</upper_limit>
 					<lower_stiffness>2.5000</lower_stiffness>
-					<lower_limit>-4.5000</lower_limit>
+					<lower_limit>-5.2000</lower_limit>
 					<damping>0.0600</damping>
 					<transition>1.2000</transition>
 					<compute_dissipation_energy>false</compute_dissipation_energy>
@@ -9885,9 +9887,9 @@
 					<appliesForce>true</appliesForce>
 					<coordinate>C3_C4_yaw</coordinate>
 					<upper_stiffness>2.5000</upper_stiffness>
-					<upper_limit>4.5000</upper_limit>
+					<upper_limit>5.2000</upper_limit>
 					<lower_stiffness>2.5000</lower_stiffness>
-					<lower_limit>-4.5000</lower_limit>
+					<lower_limit>-5.2000</lower_limit>
 					<damping>0.0600</damping>
 					<transition>1.2000</transition>
 					<compute_dissipation_energy>false</compute_dissipation_energy>
@@ -9896,9 +9898,9 @@
 					<appliesForce>true</appliesForce>
 					<coordinate>C2_C3_yaw</coordinate>
 					<upper_stiffness>2.5000</upper_stiffness>
-					<upper_limit>4.5000</upper_limit>
+					<upper_limit>5.2000</upper_limit>
 					<lower_stiffness>2.5000</lower_stiffness>
-					<lower_limit>-4.5000</lower_limit>
+					<lower_limit>-5.2000</lower_limit>
 					<damping>0.0600</damping>
 					<transition>1.2000</transition>
 					<compute_dissipation_energy>false</compute_dissipation_energy>

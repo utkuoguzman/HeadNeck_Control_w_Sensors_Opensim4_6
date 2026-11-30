@@ -1,5 +1,5 @@
 {
-  "wall_total_s": 1195.0,
+  "wall_total_s": 739.58,
   "model": "osim_files\\HYOID_HeadNeckNeural_Model_Kuo20DOF.osim",
   "n_simulations": 19,
   "n_aborted": 0,
@@ -8,22 +8,22 @@
     "2g_monotonic_nonincreasing": true,
     "2g_peaks_deg": [
       37.58,
-      34.53,
-      33.66,
-      33.17,
-      30.64,
-      28.86,
-      26.48
+      34.46,
+      33.47,
+      32.84,
+      27.94,
+      25.42,
+      22.76
     ],
     "3g_monotonic_nonincreasing": true,
     "3g_peaks_deg": [
       48.61,
-      44.78,
-      43.89,
-      43.24,
-      41.06,
-      39.28,
-      36.62
+      44.76,
+      43.81,
+      43.05,
+      38.32,
+      35.41,
+      31.99
     ]
   },
   "voluntary": {
@@ -40,7 +40,7 @@
         "ovs_deg": 0.0,
         "ovs_pct": 0.0,
         "t95_s": 0.0,
-        "peak_vel_dps": 314.67,
+        "peak_vel_dps": 354.7,
         "max_xtalk_deg": 0.0,
         "max_act": 0.2
       },
@@ -49,126 +49,126 @@
         "name": "1_Pitch_Ext_+50",
         "axis": "pitch",
         "target_deg": 50.0,
-        "ss_deg": 48.11,
-        "ss_err_deg": 1.89,
-        "ovs_deg": 0.0,
-        "ovs_pct": 0.0,
-        "t95_s": 1.2,
-        "peak_vel_dps": 253.9,
+        "ss_deg": 50.61,
+        "ss_err_deg": 0.61,
+        "ovs_deg": 1.79,
+        "ovs_pct": 3.58,
+        "t95_s": 0.76,
+        "peak_vel_dps": 248.7,
         "max_xtalk_deg": 0.0,
-        "max_act": 0.866
+        "max_act": 0.564
       },
       {
         "id": 2,
         "name": "2_Pitch_Flex_-45",
         "axis": "pitch",
         "target_deg": -45.0,
-        "ss_deg": -36.81,
-        "ss_err_deg": 8.19,
+        "ss_deg": -42.64,
+        "ss_err_deg": 2.36,
         "ovs_deg": 0.0,
         "ovs_pct": 0.0,
-        "t95_s": null,
-        "peak_vel_dps": 314.7,
-        "max_xtalk_deg": 2.29,
-        "max_act": 0.931
+        "t95_s": 1.17,
+        "peak_vel_dps": 354.7,
+        "max_xtalk_deg": 0.76,
+        "max_act": 0.916
       },
       {
         "id": 3,
         "name": "3_Pitch_Return_0",
         "axis": "pitch",
         "target_deg": 0.0,
-        "ss_deg": -4.27,
-        "ss_err_deg": 4.27,
-        "ovs_deg": 0.0,
-        "ovs_pct": 0.0,
-        "t95_s": null,
-        "peak_vel_dps": 89.0,
-        "max_xtalk_deg": 4.92,
-        "max_act": 0.741
+        "ss_deg": 1.24,
+        "ss_err_deg": 1.24,
+        "ovs_deg": 1.88,
+        "ovs_pct": 4.4,
+        "t95_s": 1.14,
+        "peak_vel_dps": 92.0,
+        "max_xtalk_deg": 0.2,
+        "max_act": 0.856
       },
       {
         "id": 4,
         "name": "4_Roll_Right_+35",
         "axis": "roll",
         "target_deg": 35.0,
-        "ss_deg": 36.4,
-        "ss_err_deg": 1.4,
-        "ovs_deg": 3.24,
-        "ovs_pct": 9.25,
-        "t95_s": null,
-        "peak_vel_dps": 170.1,
-        "max_xtalk_deg": 13.43,
-        "max_act": 0.936
+        "ss_deg": 35.23,
+        "ss_err_deg": 0.23,
+        "ovs_deg": 1.71,
+        "ovs_pct": 4.86,
+        "t95_s": 0.94,
+        "peak_vel_dps": 165.8,
+        "max_xtalk_deg": 7.43,
+        "max_act": 0.916
       },
       {
         "id": 5,
         "name": "5_Roll_Left_-35",
         "axis": "roll",
         "target_deg": -35.0,
-        "ss_deg": -36.56,
-        "ss_err_deg": 1.56,
-        "ovs_deg": 4.44,
-        "ovs_pct": 6.21,
-        "t95_s": 1.8,
-        "peak_vel_dps": 312.6,
-        "max_xtalk_deg": 14.39,
-        "max_act": 0.94
+        "ss_deg": -35.11,
+        "ss_err_deg": 0.11,
+        "ovs_deg": 2.82,
+        "ovs_pct": 4.01,
+        "t95_s": 0.7,
+        "peak_vel_dps": 296.0,
+        "max_xtalk_deg": 16.04,
+        "max_act": 0.913
       },
       {
         "id": 6,
         "name": "6_Roll_Return_0",
         "axis": "roll",
         "target_deg": 0.0,
-        "ss_deg": 0.97,
-        "ss_err_deg": 0.97,
-        "ovs_deg": 2.55,
-        "ovs_pct": 6.98,
-        "t95_s": 1.11,
-        "peak_vel_dps": 97.9,
-        "max_xtalk_deg": 11.57,
-        "max_act": 0.93
+        "ss_deg": 1.3,
+        "ss_err_deg": 1.3,
+        "ovs_deg": 4.61,
+        "ovs_pct": 13.14,
+        "t95_s": 1.57,
+        "peak_vel_dps": 174.7,
+        "max_xtalk_deg": 9.96,
+        "max_act": 0.914
       },
       {
         "id": 7,
         "name": "7_Yaw_Left_+50",
         "axis": "yaw",
         "target_deg": 50.0,
-        "ss_deg": 25.3,
-        "ss_err_deg": 24.7,
+        "ss_deg": 40.77,
+        "ss_err_deg": 9.23,
         "ovs_deg": 0.0,
         "ovs_pct": 0.0,
         "t95_s": null,
-        "peak_vel_dps": 124.4,
-        "max_xtalk_deg": 5.47,
-        "max_act": 0.935
+        "peak_vel_dps": 169.5,
+        "max_xtalk_deg": 4.32,
+        "max_act": 0.899
       },
       {
         "id": 8,
         "name": "8_Yaw_Right_-50",
         "axis": "yaw",
         "target_deg": -50.0,
-        "ss_deg": -23.3,
-        "ss_err_deg": 26.7,
+        "ss_deg": -41.9,
+        "ss_err_deg": 8.1,
         "ovs_deg": 0.0,
         "ovs_pct": 0.0,
         "t95_s": null,
-        "peak_vel_dps": 172.0,
-        "max_xtalk_deg": 8.69,
-        "max_act": 0.936
+        "peak_vel_dps": 273.4,
+        "max_xtalk_deg": 7.48,
+        "max_act": 0.905
       },
       {
         "id": 9,
         "name": "9_Yaw_Return_0",
         "axis": "yaw",
         "target_deg": 0.0,
-        "ss_deg": -2.45,
-        "ss_err_deg": 2.45,
-        "ovs_deg": 0.0,
-        "ovs_pct": 0.0,
-        "t95_s": null,
-        "peak_vel_dps": 133.8,
-        "max_xtalk_deg": 8.42,
-        "max_act": 0.926
+        "ss_deg": -0.04,
+        "ss_err_deg": 0.04,
+        "ovs_deg": 0.01,
+        "ovs_pct": 0.03,
+        "t95_s": 1.56,
+        "peak_vel_dps": 91.1,
+        "max_xtalk_deg": 7.32,
+        "max_act": 0.878
       }
     ]
   },
@@ -181,16 +181,16 @@
         "label": "AP Protraction (+2.0 cm)",
         "axis": "ap",
         "target_cm": 2.0,
-        "final_ap_cm": 2.339,
-        "final_lat_cm": -0.01,
-        "final_cun_ap_cm": 2.294,
-        "final_cun_lat_cm": 0.036,
-        "max_abs_pitch_deg": 3.14,
-        "max_abs_roll_deg": 0.63,
-        "max_abs_yaw_deg": 0.46,
-        "final_p_up_deg": 8.74,
-        "final_p_low_deg": -7.41,
-        "final_r_low_deg": -0.1
+        "final_ap_cm": 1.816,
+        "final_lat_cm": 0.005,
+        "final_cun_ap_cm": 1.512,
+        "final_cun_lat_cm": -0.006,
+        "max_abs_pitch_deg": 0.95,
+        "max_abs_roll_deg": 0.06,
+        "max_abs_yaw_deg": 0.1,
+        "final_p_up_deg": 7.05,
+        "final_p_low_deg": -7.27,
+        "final_r_low_deg": 0.07
       }
     },
     {
@@ -201,16 +201,16 @@
         "label": "AP Retraction (-1.5 cm)",
         "axis": "ap",
         "target_cm": -1.5,
-        "final_ap_cm": -0.94,
-        "final_lat_cm": -0.178,
-        "final_cun_ap_cm": -0.773,
-        "final_cun_lat_cm": -0.094,
-        "max_abs_pitch_deg": 8.96,
-        "max_abs_roll_deg": 1.47,
-        "max_abs_yaw_deg": 0.91,
-        "final_p_up_deg": -2.28,
-        "final_p_low_deg": 5.84,
-        "final_r_low_deg": -1.09
+        "final_ap_cm": -1.251,
+        "final_lat_cm": -0.0,
+        "final_cun_ap_cm": -0.972,
+        "final_cun_lat_cm": -0.0,
+        "max_abs_pitch_deg": 1.44,
+        "max_abs_roll_deg": 0.0,
+        "max_abs_yaw_deg": 0.0,
+        "final_p_up_deg": -3.83,
+        "final_p_low_deg": 3.91,
+        "final_r_low_deg": -0.0
       }
     },
     {
@@ -221,16 +221,16 @@
         "label": "Right Glide (+0.6 cm)",
         "axis": "lat",
         "target_cm": 0.6,
-        "final_ap_cm": 0.609,
-        "final_lat_cm": 0.753,
-        "final_cun_ap_cm": 0.754,
-        "final_cun_lat_cm": 0.785,
-        "max_abs_pitch_deg": 4.58,
-        "max_abs_roll_deg": 1.4,
-        "max_abs_yaw_deg": 0.87,
-        "final_p_up_deg": 1.05,
-        "final_p_low_deg": -0.22,
-        "final_r_low_deg": -0.89
+        "final_ap_cm": 0.017,
+        "final_lat_cm": 0.727,
+        "final_cun_ap_cm": 0.027,
+        "final_cun_lat_cm": 0.667,
+        "max_abs_pitch_deg": 0.74,
+        "max_abs_roll_deg": 0.6,
+        "max_abs_yaw_deg": 0.41,
+        "final_p_up_deg": -0.19,
+        "final_p_low_deg": 0.73,
+        "final_r_low_deg": -0.29
       }
     },
     {
@@ -241,16 +241,16 @@
         "label": "Left Glide (-0.6 cm)",
         "axis": "lat",
         "target_cm": -0.6,
-        "final_ap_cm": 0.48,
-        "final_lat_cm": -0.843,
-        "final_cun_ap_cm": 0.51,
-        "final_cun_lat_cm": -0.858,
-        "max_abs_pitch_deg": 4.5,
-        "max_abs_roll_deg": 1.42,
-        "max_abs_yaw_deg": 0.75,
-        "final_p_up_deg": 1.21,
-        "final_p_low_deg": 0.01,
-        "final_r_low_deg": 0.24
+        "final_ap_cm": 0.017,
+        "final_lat_cm": -0.727,
+        "final_cun_ap_cm": 0.027,
+        "final_cun_lat_cm": -0.667,
+        "max_abs_pitch_deg": 0.74,
+        "max_abs_roll_deg": 0.6,
+        "max_abs_yaw_deg": 0.41,
+        "final_p_up_deg": -0.19,
+        "final_p_low_deg": 0.73,
+        "final_r_low_deg": 0.29
       }
     }
   ],
@@ -266,7 +266,7 @@
         "end_flex_deg": 28.99,
         "peak_splen_act": 0.021,
         "peak_scm_act": 0.01,
-        "min_w_oto_rw": 0.1217,
+        "min_w_oto_rw": 0.1218,
         "max_abs_vol_torque_nm": 0.0
       }
     },
@@ -276,12 +276,12 @@
       "summary": {
         "g_level": 2.0,
         "urgency": -0.5,
-        "peak_flex_deg": 34.53,
+        "peak_flex_deg": 34.46,
         "t_peak_ms": 246.0,
-        "end_flex_deg": 23.52,
-        "peak_splen_act": 0.065,
-        "peak_scm_act": 0.059,
-        "min_w_oto_rw": 0.1185,
+        "end_flex_deg": 23.07,
+        "peak_splen_act": 0.067,
+        "peak_scm_act": 0.058,
+        "min_w_oto_rw": 0.1191,
         "max_abs_vol_torque_nm": 0.0
       }
     },
@@ -291,12 +291,12 @@
       "summary": {
         "g_level": 2.0,
         "urgency": -0.25,
-        "peak_flex_deg": 33.66,
+        "peak_flex_deg": 33.47,
         "t_peak_ms": 234.0,
-        "end_flex_deg": 19.82,
-        "peak_splen_act": 0.102,
+        "end_flex_deg": 18.98,
+        "peak_splen_act": 0.107,
         "peak_scm_act": 0.088,
-        "min_w_oto_rw": 0.1301,
+        "min_w_oto_rw": 0.1312,
         "max_abs_vol_torque_nm": 0.0
       }
     },
@@ -306,12 +306,12 @@
       "summary": {
         "g_level": 2.0,
         "urgency": 0.0,
-        "peak_flex_deg": 33.17,
+        "peak_flex_deg": 32.84,
         "t_peak_ms": 226.0,
-        "end_flex_deg": 16.18,
-        "peak_splen_act": 0.14,
-        "peak_scm_act": 0.128,
-        "min_w_oto_rw": 0.146,
+        "end_flex_deg": 14.96,
+        "peak_splen_act": 0.146,
+        "peak_scm_act": 0.13,
+        "min_w_oto_rw": 0.1463,
         "max_abs_vol_torque_nm": 0.0
       }
     },
@@ -321,13 +321,13 @@
       "summary": {
         "g_level": 2.0,
         "urgency": 0.2,
-        "peak_flex_deg": 30.64,
-        "t_peak_ms": 218.0,
-        "end_flex_deg": 3.18,
-        "peak_splen_act": 0.231,
-        "peak_scm_act": 0.197,
-        "min_w_oto_rw": 0.1451,
-        "max_abs_vol_torque_nm": 9.223621
+        "peak_flex_deg": 27.94,
+        "t_peak_ms": 206.0,
+        "end_flex_deg": -3.66,
+        "peak_splen_act": 0.308,
+        "peak_scm_act": 0.298,
+        "min_w_oto_rw": 0.1437,
+        "max_abs_vol_torque_nm": 14.664849
       }
     },
     {
@@ -336,13 +336,13 @@
       "summary": {
         "g_level": 2.0,
         "urgency": 0.5,
-        "peak_flex_deg": 28.86,
-        "t_peak_ms": 210.0,
-        "end_flex_deg": -2.67,
-        "peak_splen_act": 0.289,
-        "peak_scm_act": 0.283,
-        "min_w_oto_rw": 0.144,
-        "max_abs_vol_torque_nm": 13.919557
+        "peak_flex_deg": 25.42,
+        "t_peak_ms": 198.0,
+        "end_flex_deg": -6.48,
+        "peak_splen_act": 0.451,
+        "peak_scm_act": 0.421,
+        "min_w_oto_rw": 0.1412,
+        "max_abs_vol_torque_nm": 20.092842
       }
     },
     {
@@ -351,13 +351,13 @@
       "summary": {
         "g_level": 2.0,
         "urgency": 1.0,
-        "peak_flex_deg": 26.48,
-        "t_peak_ms": 202.0,
-        "end_flex_deg": -5.19,
-        "peak_splen_act": 0.448,
-        "peak_scm_act": 0.425,
-        "min_w_oto_rw": 0.142,
-        "max_abs_vol_torque_nm": 18.749896
+        "peak_flex_deg": 22.76,
+        "t_peak_ms": 194.0,
+        "end_flex_deg": -3.5,
+        "peak_splen_act": 0.511,
+        "peak_scm_act": 0.586,
+        "min_w_oto_rw": 0.0774,
+        "max_abs_vol_torque_nm": 24.44909
       }
     },
     {
@@ -381,11 +381,11 @@
       "summary": {
         "g_level": 3.0,
         "urgency": -0.5,
-        "peak_flex_deg": 44.78,
+        "peak_flex_deg": 44.76,
         "t_peak_ms": 226.0,
-        "end_flex_deg": 24.51,
-        "peak_splen_act": 0.165,
-        "peak_scm_act": 0.192,
+        "end_flex_deg": 24.1,
+        "peak_splen_act": 0.168,
+        "peak_scm_act": 0.191,
         "min_w_oto_rw": 0.0267,
         "max_abs_vol_torque_nm": 0.0
       }
@@ -396,12 +396,12 @@
       "summary": {
         "g_level": 3.0,
         "urgency": -0.25,
-        "peak_flex_deg": 43.89,
+        "peak_flex_deg": 43.81,
         "t_peak_ms": 222.0,
-        "end_flex_deg": 22.59,
-        "peak_splen_act": 0.231,
+        "end_flex_deg": 22.01,
+        "peak_splen_act": 0.236,
         "peak_scm_act": 0.285,
-        "min_w_oto_rw": 0.0301,
+        "min_w_oto_rw": 0.03,
         "max_abs_vol_torque_nm": 0.0
       }
     },
@@ -411,12 +411,12 @@
       "summary": {
         "g_level": 3.0,
         "urgency": 0.0,
-        "peak_flex_deg": 43.24,
+        "peak_flex_deg": 43.05,
         "t_peak_ms": 218.0,
-        "end_flex_deg": 22.96,
-        "peak_splen_act": 0.413,
-        "peak_scm_act": 0.422,
-        "min_w_oto_rw": 0.0296,
+        "end_flex_deg": 22.69,
+        "peak_splen_act": 0.432,
+        "peak_scm_act": 0.432,
+        "min_w_oto_rw": 0.0292,
         "max_abs_vol_torque_nm": 0.0
       }
     },
@@ -426,13 +426,13 @@
       "summary": {
         "g_level": 3.0,
         "urgency": 0.2,
-        "peak_flex_deg": 41.06,
-        "t_peak_ms": 210.0,
-        "end_flex_deg": 9.88,
-        "peak_splen_act": 0.479,
-        "peak_scm_act": 0.608,
-        "min_w_oto_rw": 0.0275,
-        "max_abs_vol_torque_nm": 12.404083
+        "peak_flex_deg": 38.32,
+        "t_peak_ms": 206.0,
+        "end_flex_deg": 5.76,
+        "peak_splen_act": 0.464,
+        "peak_scm_act": 0.798,
+        "min_w_oto_rw": 0.0257,
+        "max_abs_vol_torque_nm": 20.147944
       }
     },
     {
@@ -441,13 +441,13 @@
       "summary": {
         "g_level": 3.0,
         "urgency": 0.5,
-        "peak_flex_deg": 39.28,
-        "t_peak_ms": 206.0,
-        "end_flex_deg": 4.99,
-        "peak_splen_act": 0.478,
-        "peak_scm_act": 0.843,
-        "min_w_oto_rw": 0.0263,
-        "max_abs_vol_torque_nm": 19.001205
+        "peak_flex_deg": 35.41,
+        "t_peak_ms": 198.0,
+        "end_flex_deg": 2.78,
+        "peak_splen_act": 0.567,
+        "peak_scm_act": 0.813,
+        "min_w_oto_rw": 0.0251,
+        "max_abs_vol_torque_nm": 27.847114
       }
     },
     {
@@ -456,13 +456,13 @@
       "summary": {
         "g_level": 3.0,
         "urgency": 1.0,
-        "peak_flex_deg": 36.62,
-        "t_peak_ms": 202.0,
-        "end_flex_deg": 4.19,
-        "peak_splen_act": 0.516,
-        "peak_scm_act": 0.858,
-        "min_w_oto_rw": 0.0254,
-        "max_abs_vol_torque_nm": 25.837366
+        "peak_flex_deg": 31.99,
+        "t_peak_ms": 190.0,
+        "end_flex_deg": 2.3,
+        "peak_splen_act": 0.697,
+        "peak_scm_act": 0.809,
+        "min_w_oto_rw": 0.0226,
+        "max_abs_vol_torque_nm": 33.98833
       }
     }
   ]

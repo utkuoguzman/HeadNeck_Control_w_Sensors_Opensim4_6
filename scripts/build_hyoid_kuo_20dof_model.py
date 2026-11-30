@@ -210,7 +210,7 @@ def build_20dof_model(osim, per_muscle_72_u0: dict[str, float]):
     for cn in ("C7_T1_roll", "C6_C7_roll", "C5_C6_roll", "C4_C5_roll", "C3_C4_roll", "C2_C3_roll"):
         facet_specs.append((cn, -5.5, 5.5, 2.5, 2.5, 0.06, 1.5))
     for cn in ("C7_T1_yaw", "C6_C7_yaw", "C5_C6_yaw", "C4_C5_yaw", "C3_C4_yaw", "C2_C3_yaw"):
-        facet_specs.append((cn, -4.5, 4.5, 2.5, 2.5, 0.06, 1.2))
+        facet_specs.append((cn, -5.2, 5.2, 2.5, 2.5, 0.06, 1.2))
     facet_specs.append(("C1_C2_yaw", -38.0, 38.0, 2.0, 2.0, 0.05, 3.0))
     facet_specs.append(("C0_C1_pitch", -9.5, 24.0, 2.5, 2.5, 0.06, 2.0))
     n_lim_added = 0
@@ -703,12 +703,15 @@ def build_20dof_model(osim, per_muscle_72_u0: dict[str, float]):
 
     ctrl_el = model_el.find(".//ControllerSet/objects/HeadNeckNeuralController")
     for pname, pval in (
-        ("omega_task", "5.5"),
-        ("zeta_task", "0.95"),
-        ("c_musc_task", "0.40"),
-        ("c_grav_task", "1.00"),
+        ("k_iso_task", "6.0"),
+        ("omega_task", "4.0"),
+        ("zeta_task", "0.85"),
+        ("c_musc_task", "0.0"),
+        ("c_grav_task", "0.20"),
         ("c_disc_task", "0.50"),
-        ("ki_task", "1.35"),
+        ("ki_task", "1.80"),
+        ("fc_voluntary", "3.5"),
+        ("beta_buckle_vol", "0.004"),
         ("omega_shift", "0.45"),
         ("zeta_shift", "0.15"),
         ("ki_shift", "0.15"),

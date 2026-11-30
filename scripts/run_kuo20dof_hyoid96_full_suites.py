@@ -15,6 +15,7 @@ Outputs:
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import os
@@ -91,8 +92,9 @@ def init_kuo20_model(
     desired_rot_vec=(0.0, 0.0, 0.0),
     desired_trans_vec=(0.0, 0.0, 0.0),
     prescribed_coords: Optional[Dict[str, Any]] = None,
+    ctrl_overrides: Optional[Dict[str, float]] = None,
 ):
-    """Initialize finalized persisted 20-DOF HYOID-96 model with ZERO gain overrides."""
+    """Initialize 20-DOF HYOID-96 model with optional champion overrides."""
     ensure_libraries_loaded()
     model = osim.Model(KUO20_MODEL_PATH)
     controller = None
@@ -104,6 +106,21 @@ def init_kuo20_model(
             controller = ctrl
     if controller is None:
         raise RuntimeError("HeadNeckNeuralController not found in Kuo20DOF model")
+
+    if ctrl_overrides:
+        from scripts.generate_standard_plot import apply_cli_overrides_and_inspect
+        pairs = []
+        for k, v in ctrl_overrides.items():
+            if not controller.hasProperty(k):
+                continue
+            if isinstance(v, bool):
+                pairs.append((k, "true" if v else "false"))
+            elif isinstance(v, int):
+                pairs.append((k, str(v)))
+            else:
+                pairs.append((k, f"{float(v):.15g}"))
+        if pairs:
+            apply_cli_overrides_and_inspect(controller, pairs)
 
     osim.PropertyHelper.setValueDouble(float(urgency), controller.updPropertyByName("urgency"))
     osim.PropertyHelper.setValueDouble(float(w_translation), controller.updPropertyByName("w_translation"))
@@ -221,11 +238,12 @@ def _read_attitude_and_vel_deg(model, state, skull, spine, R_ts0):
     return p_deg, r_deg, y_deg, vp, vr, vy
 
 
-def run_voluntary_worker(_spec: dict) -> dict:
+def run_voluntary_worker(spec: dict) -> dict:
     t0 = time.time()
     model, controller, state, manager, R_ts0 = init_kuo20_model(
         urgency=0.0, w_translation=0.0,
         desired_rot_vec=(0.0, 0.0, 0.0), desired_trans_vec=(0.0, 0.0, 0.0),
+        ctrl_overrides=spec.get("ctrl_overrides"),
     )
     skull = model.getBodySet().get("skull")
     spine = model.getBodySet().get("spine")
@@ -370,6 +388,7 @@ def run_shift_worker(spec: dict) -> dict:
     model, controller, state, manager, R_ts0 = init_kuo20_model(
         urgency=0.0, w_translation=1.0,
         desired_rot_vec=(0.0, 0.0, 0.0), desired_trans_vec=(0.0, 0.0, 0.0),
+        ctrl_overrides=spec.get("ctrl_overrides"),
     )
     c1 = model.getBodySet().get("cerv1")
     sp = model.getBodySet().get("spine")
@@ -467,6 +486,7 @@ def run_sled_worker(spec: dict) -> dict:
         urgency=urgency, w_translation=0.0,
         desired_rot_vec=(0.0, 0.0, 0.0), desired_trans_vec=(0.0, 0.0, 0.0),
         prescribed_coords={"spine_tx": sp_sled},
+        ctrl_overrides=spec.get("ctrl_overrides"),
     )
     skull = model.getBodySet().get("skull")
     spine = model.getBodySet().get("spine")
@@ -569,7 +589,7 @@ def _save_fig(fig, fname: str) -> str:
     return p_res
 
 
-def plot_voluntary_suite(vol_res: dict) -> str:
+def plot_voluntary_suite(vol_res: dict, suffix: str = "") -> str:
     tr = vol_res["trace"]
     t = np.array(tr["t"])
     fig = plt.figure(figsize=(15.5, 11.8), constrained_layout=True)
@@ -642,12 +662,12 @@ def plot_voluntary_suite(vol_res: dict) -> str:
         elif ri % 2 == 1:
             cell.set_facecolor("#f8fafc")
 
-    fname = "kuo20dof_hyoid96_voluntary.png"
+    fname = f"kuo20dof_hyoid96_voluntary{suffix}.png"
     _save_fig(fig, fname)
     return fname
 
 
-def plot_shift_suite(shift_results: list) -> str:
+def plot_shift_suite(shift_results: list, suffix: str = "") -> str:
     by_id = {r["spec"]["id"]: r for r in shift_results}
     fig, axes = plt.subplots(2, 2, figsize=(14.5, 9.6), constrained_layout=True)
     fig.suptitle(
@@ -708,12 +728,12 @@ def plot_shift_suite(shift_results: list) -> str:
     ax.set_ylabel("Skull Net Attitude [deg]"); ax.set_xlabel("Time [s]"); ax.set_ylim(-2.5, 2.5)
     ax.grid(alpha=0.25); ax.legend(fontsize=7.5, loc="upper right")
 
-    fname = "kuo20dof_hyoid96_c1_shift.png"
+    fname = f"kuo20dof_hyoid96_c1_shift{suffix}.png"
     _save_fig(fig, fname)
     return fname
 
 
-def plot_sled_suite(sled_results: list) -> str:
+def plot_sled_suite(sled_results: list, suffix: str = "") -> str:
     by_gu = {(round(r["g_level"], 1), round(r["urgency"], 2)): r for r in sled_results}
     cmap_u = {
         -1.00: ("#dc2626", "-",  "u = -1.00 (Unaware / Passive)"),
@@ -731,8 +751,16 @@ def plot_sled_suite(sled_results: list) -> str:
         fontsize=12.0, fontweight="bold",
     )
 
+    corridors = {
+        2.0: (33.0, 40.0, "NBDL 2g corridor (33-40°)"),
+        3.0: (40.0, 47.0, "NBDL 3g corridor (40-47°)"),
+    }
     for col, g in enumerate(SLED_GS):
         ax = axes[0, col]
+        c_lo, c_hi, c_lbl = corridors[g]
+        ax.axhspan(c_lo, c_hi, color="#f59e0b", alpha=0.14, label=c_lbl)
+        ax.axhline(c_lo, color="#d97706", ls="--", lw=0.9, alpha=0.75)
+        ax.axhline(c_hi, color="#d97706", ls="--", lw=0.9, alpha=0.75)
         ax_g = ax.twinx()
         ref_tr = by_gu[(g, 0.00)]["trace"]
         ax_g.fill_between(ref_tr["t_ms"], 0.0, ref_tr["sled_g"], color="#cbd5e1", alpha=0.35, label="Sled Pulse [g]")
@@ -758,6 +786,7 @@ def plot_sled_suite(sled_results: list) -> str:
     ax.grid(alpha=0.25); ax.legend(fontsize=8.0)
 
     ax = axes[1, 0]
+    ax.axhline(0.60, color="#dc2626", ls="--", lw=1.5, alpha=0.9, label="Zheng Fig. 6 3g Target (~0.60)")
     for u in (-1.00, 0.00, 0.20, 0.50, 1.00):
         tr = by_gu[(3.0, round(u, 2))]["trace"]
         clr, ls, lbl = cmap_u[round(u, 2)]
@@ -765,7 +794,7 @@ def plot_sled_suite(sled_results: list) -> str:
     ax.set_xlim(-20.0, 350.0); ax.set_ylim(0, 1.05)
     ax.set_title("3g Extensor Recruitment (Splenius Capitis)", fontsize=10.5, fontweight="bold")
     ax.set_xlabel("Time wrt Impact Onset [ms]"); ax.set_ylabel("Mean Splenius Activation [0..1]")
-    ax.grid(alpha=0.25); ax.legend(fontsize=7.2, loc="upper left")
+    ax.grid(alpha=0.25); ax.legend(fontsize=7.0, loc="upper left")
 
     ax = axes[1, 1]
     tr0 = by_gu[(3.0, 0.00)]["trace"]
@@ -781,7 +810,7 @@ def plot_sled_suite(sled_results: list) -> str:
 
     ax_tbl = axes[1, 2]
     ax_tbl.axis("off")
-    cols = ["Urgency u", "2g Peak", "2g Splen", "3g Peak", "3g Splen", "3g w_oto"]
+    cols = ["Urgency u", "2g Peak\n(33-40°)", "2g Splen\n(tgt ~0.50)", "3g Peak\n(40-47°)", "3g Splen\n(tgt ~0.60)", "3g w_oto"]
     rows = []
     for u in SLED_URGENCIES:
         s2 = by_gu[(2.0, round(u, 2))]["summary"]
@@ -802,21 +831,34 @@ def plot_sled_suite(sled_results: list) -> str:
         elif ri % 2 == 1:
             cell.set_facecolor("#f8fafc")
 
-    fname = "kuo20dof_hyoid96_sled_2g_3g.png"
+    fname = f"kuo20dof_hyoid96_sled_2g_3g{suffix}.png"
     _save_fig(fig, fname)
     return fname
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--champion-json", default=None, help="Optional champion JSON to overlay onto .osim")
+    ap.add_argument("--suffix", default="", help="Optional output filename suffix (e.g. _ph2)")
+    args = ap.parse_args()
+
+    ctrl_overrides = None
+    if args.champion_json:
+        with open(args.champion_json, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        ctrl_overrides = {k: float(v) for k, v in raw.get("params", raw).items()}
+
     t_wall0 = time.time()
-    jobs: List[Dict[str, Any]] = [{"kind": "voluntary"}]
+    jobs: List[Dict[str, Any]] = [{"kind": "voluntary", "ctrl_overrides": ctrl_overrides}]
     for sp in SHIFT_CASES:
-        jobs.append({"kind": "shift", "spec": sp})
+        sp_job = dict(sp)
+        sp_job["ctrl_overrides"] = ctrl_overrides
+        jobs.append({"kind": "shift", "spec": sp_job})
     for g in SLED_GS:
         for u in SLED_URGENCIES:
-            jobs.append({"kind": "sled", "g_level": float(g), "urgency": float(u)})
+            jobs.append({"kind": "sled", "g_level": float(g), "urgency": float(u), "ctrl_overrides": ctrl_overrides})
 
-    print(f"[INFO] Running all {len(jobs)} 20-DOF HYOID-96 behavioral simulations on 8 workers...", flush=True)
+    print(f"[INFO] Running all {len(jobs)} 20-DOF HYOID-96 behavioral simulations on 8 workers (champion={args.champion_json or 'PERSISTED_OSIM'})...", flush=True)
     vol_res = None
     shift_results: List[Dict[str, Any]] = []
     sled_results: List[Dict[str, Any]] = []
@@ -845,9 +887,9 @@ def main() -> int:
                     flush=True,
                 )
 
-    plot_voluntary_suite(vol_res)
-    plot_shift_suite(shift_results)
-    plot_sled_suite(sled_results)
+    plot_voluntary_suite(vol_res, suffix=args.suffix)
+    plot_shift_suite(shift_results, suffix=args.suffix)
+    plot_sled_suite(sled_results, suffix=args.suffix)
 
     n_aborted = (
         (1 if vol_res["aborted"] else 0)

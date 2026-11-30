@@ -1,0 +1,24 @@
+{
+  "rank": 20577.0,
+  "aborted": false,
+  "max_vol_err_deg": 8.47,
+  "roll_yaw_xt_deg": 11.55,
+  "max_ripple_deg": 5.64,
+  "sled_3g_splen": 0.683,
+  "params": {
+    "k_iso_task": 5.911874333581762,
+    "omega_task": 6.3449004956460255,
+    "zeta_task": 0.7807965775873549,
+    "c_grav_task": 0.6702891570390221,
+    "c_musc_task": 0.15935888118203465,
+    "c_disc_task": 0.44627131409827314,
+    "ki_task": 3.80334655945208,
+    "fc_voluntary": 4.156579352584326,
+    "beta_buckle_vol": 0.0026186168221857343,
+    "trajectory_tau": 0.266327888235386,
+    "omega_shift": 1.0079487107137193,
+    "zeta_shift": 0.0714327818155265,
+    "ki_shift": 0.11007368643183212,
+    "c_ff_shift": 3.228215285963673
+  }
+}

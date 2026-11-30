@@ -97,6 +97,7 @@
             <div class="flex flex-wrap gap-1.5">
               <button onclick="selectTab('top')" id="tab-top" class="px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-[#0076a8] text-white">Top-Level View</button>
               <button onclick="selectTab('atlas')" id="tab-atlas" class="px-2.5 py-1 text-[13px] font-bold rounded border border-sky-600 bg-sky-50 text-sky-800 hover:bg-sky-100 shadow-sm">Anatomical View</button>
+              <button onclick="selectTab('scorecard')" id="tab-scorecard" class="px-2.5 py-1 text-[13px] font-bold rounded border border-emerald-600 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 shadow-sm">20-DOF Calibration &amp; Noise Scorecard</button>
             </div>
             <div class="flex flex-wrap gap-1.5">
               <button onclick="selectTab('sub3')" id="tab-sub3" class="px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200">Sub1: Proprioception Sensors &amp; Reflexes (C1-C8 Spinal Cord)</button>
@@ -712,41 +713,44 @@ if (use_gaze_s2) tau_vol_unfilt -= (~s_est_A * tau_vol_unfilt) * s_est_A; // 1.1
         purpose: "Purpose: To generate strictly gated cortical attitude and nullspace shift wrenches using physical tensors {I_3, K_g,3, K_disc,3, G_mu,3} with QP-saturation anti-windup (identically 0.000 Nm at u <= 0).",
         steps: [
           {
-            text: "Construct cortical stiffness K_task over {I_3, K_g,3, G_mu,3, K_disc,3}, compute Riemannian critical damping D_task via Denman-Beavers matrix square root, add ROM redistribution excess moment `e_eng * 7.2 * (lam3_rom - K_disc,3 * traj_xi)` on d > 6, and freeze `rot_err_int` using QP-saturation anti-windup (`last_qp_torque_deficit`, `u_sat_gate`).",
-            latex: String.raw`\mathbf{K}_{\text{task}} = \omega_t^2\mathbf{I}_3 + c_g\mathbf{K}_{g,3} + c_\mu\mathbf{G}_{\mu,3} + c_d\mathbf{K}_{\text{disc},3}, \quad \mathbf{D}_{\text{task}} = 2\zeta_t\mathbf{I}_3^{1/2}\!\left(\mathbf{I}_3^{-1/2}\mathbf{K}_{\text{task}}\mathbf{I}_3^{-1/2}\right)^{1/2}\!\mathbf{I}_3^{1/2}`,
+            text: "Construct covariant cortical stiffness K_task including isotropic floor `k_iso_task * E_3` (solving the 9x Yaw stiffness deficit where Kg3[Yaw]=0) over {E_3, I_3, K_g,3, G_mu,3, K_disc,3}, compute Riemannian critical damping D_task via Denman-Beavers matrix square root, add radial-tanh-saturated ROM redistribution moment `applyRadialTanhSat((e_eng * 3.0) * (lam3_rom_s - K_disc,3 * traj_xi), 3.0)` on d > 6, and freeze `rot_err_int` using QP-saturation anti-windup (`last_qp_torque_deficit`, `u_sat_gate`).",
+            latex: String.raw`\mathbf{K}_{\text{task}} = k_{\text{iso}}\mathbf{E}_3 + \omega_t^2\mathbf{I}_3 + c_g\mathbf{K}_{g,3} + c_\mu\mathbf{G}_{\mu,3} + c_d\mathbf{K}_{\text{disc},3}, \quad \mathbf{D}_{\text{task}} = 2\zeta_t\mathbf{I}_3^{1/2}\!\left(\mathbf{I}_3^{-1/2}\mathbf{K}_{\text{task}}\mathbf{I}_3^{-1/2}\right)^{1/2}\!\mathbf{I}_3^{1/2}`,
             pseudo:
 `// Anti-windup gate checks last_qp_max_u > 0.95 (d > 6) and deficit > def_thr (16.0 Nm vs 4.0 Nm):
 s_def = u_sat_gate * smoothstep01((abs(def) - def_thr) / 2.0) * smoothstep01((def * e_R[i]) / 1e-3);
-K_task = (omega_task^2)*I3 + c_grav_task*Kg3 + c_musc_task*Gmu3 + c_disc_task*Kdisc3;
-tau_vol = vol_gate * (K_task*e_R + D_task*e_om + ki_task*K_task*int_R + I3*al_eff) + rom_ff_3;`
+K_task = k_iso_task*I_eye3 + (omega_task^2)*I3 + c_grav_task*Kg3 + c_musc_task*Gmu3 + c_disc_task*Kdisc3;
+tau_vol = vol_gate * (K_task*e_R + D_task*e_om + ki_task*K_task*int_R + I3*al_eff)
+        + applyRadialTanhSat((e_eng * 3.0) * (lam3_rom_s - tensor_Kdisc3 * traj_xi), 3.0);`
           },
           {
-            text: "Project nullspace C1-shift PID+FF (`omega_shift`, `zeta_shift`, `ki_shift`, `c_ff_shift`) plus active-set ROM restoring wrench (`kp_rom = 2.80` for d > 6 vs `0.65` for d <= 6) through metric W_d = K_disc,d + eps_musc_metric*G_mu,d onto the skull-invariant nullspace.",
-            latex: String.raw`\mathbf{w}_{\text{null}} = \mathbf{\Pi}_{\text{null}}^\top\mathbf{W}_d\!\left[g_{\text{sh}}\bigl(\omega_{\text{sh}}\mathbf{e}_{\text{sh}} + \zeta_{\text{sh}}\dot{\mathbf{e}}_{\text{sh}} + k_{i,\text{sh}}\mathbf{I}_{\text{sh}} + c_{\text{ff}}\mathbf{q}_{\text{sh}}^*\bigr) + g_{\text{rom}}\bigl(k_{p,\text{rom}}\mathbf{e}_{\text{rom}} - 0.10\dot{\mathbf{q}}\bigr)\right]`,
+            text: "Project nullspace C1-shift PID+FF (`omega_shift`, `zeta_shift`, `ki_shift`, `c_ff_shift`) plus active-set ROM restoring wrench (`kp_rom = 0.85` for d > 6 vs `0.65` for d <= 6) through metric W_d = K_disc,d + eps_musc_metric*G_mu,d onto the skull-invariant nullspace, smoothly capped on pure ROM motions (`w_rom_cap = 2.5 * rom_headroom` where `rom_headroom = 1 - 0.85 * smoothstep01((last_qp_max_u - 0.65)/0.25)`).",
+            latex: String.raw`\mathbf{w}_{\text{null}} = \operatorname{tanhcap}_{w_{\text{rom}}}\!\left(\mathbf{\Pi}_{\text{null}}^\top\mathbf{W}_d\!\left[g_{\text{sh}}\bigl(\omega_{\text{sh}}\mathbf{e}_{\text{sh}} + \zeta_{\text{sh}}\dot{\mathbf{e}}_{\text{sh}} + k_{i,\text{sh}}\mathbf{I}_{\text{sh}} + c_{\text{ff}}\mathbf{q}_{\text{sh}}^*\bigr) + g_{\text{rom}}\bigl(k_{p,\text{rom}}\mathbf{e}_{\text{rom}} - 0.10\dot{\mathbf{q}}\bigr)\right]\right)`,
             pseudo:
-`// Nullspace shift & active-set ROM restoring wrench (kp_rom = 2.80 on 20-DOF, 0.65 on 6-DOF):
-k_rom_w += w_rc * (kp_rom * (dq_star_rom[c] - (q[c] - q0[c])) - 0.10 * qd[c]);`
+`// Nullspace shift & active-set ROM restoring wrench (kp_rom = 0.85 on 20-DOF, 0.65 on 6-DOF):
+k_rom_w += w_rc * (kp_rom * (dq_star_rom[c] - (q[c] - q0[c])) - 0.10 * qd[c]);
+rom_headroom = 1.0 - 0.85 * smoothstep01((last_qp_max_u - 0.65) / 0.25);
+if (pure_rom_20) w_null = (2.5 * rom_headroom) * tanh(w_null / (2.5 * rom_headroom));`
           }
         ],
         desc: "",
         latex: "",
         math: "",
         params: [
-          "Covariant Cortical Tensor : omega_task, zeta_task, c_grav_task, c_musc_task, c_disc_task, ki_task + Denman-Beavers D_task",
+          "Covariant Cortical Tensor : k_iso_task, omega_task, zeta_task, c_grav_task, c_musc_task, c_disc_task, ki_task + Denman-Beavers D_task",
           "QP Anti-Windup : last_qp_torque_deficit (def_thr=16 Nm on d>6) + u_sat_gate (last_qp_max_u > 0.95)",
-          "Nullspace Shift & ROM : omega_shift, zeta_shift, ki_shift, c_ff_shift + kp_rom (2.80 on d>6) + 7.2*(lam3_rom - K_disc3*xi)"
+          "Nullspace Shift & ROM : omega_shift, zeta_shift, ki_shift, c_ff_shift + kp_rom (0.85 on d>6, tanh headroom cap 2.5) + tanh((e_eng*3.0)*(lam3_rom-K_disc3*xi), 3.0)"
         ]
       },
       s1_lpf: {
-        type: "2nd-Order Critically Damped Coordinate-Free Cortical LPF (fc_voluntary = 2.15 Hz)",
+        type: "2nd-Order Critically Damped Coordinate-Free Cortical LPF (fc_voluntary = 3.5 Hz on 20-DOF / 2.15 Hz on 6-DOF)",
         title: "2nd-Order Critically Damped Cortical LPF (tau_vol[3] & tau_null_shift)",
-        purpose: "Purpose: To low-pass filter cortical attitude and nullspace shift commands at physiological human voluntary bandwidth (2.15 Hz base).",
+        purpose: "Purpose: To low-pass filter cortical attitude and nullspace shift commands at physiological human voluntary bandwidth (3.5 Hz default on 20-DOF HYOID-96, ROI [1.80, 4.20] Hz; 2.15 Hz on 6-DOF).",
         steps: [
           {
             text: "Pass both the 3D cortical attitude torque tau_vol in so(3)* and the d-DOF nullspace shift generalized wrench through 2nd-order critically damped low-pass filters.",
-            latex: String.raw`H_{\text{LPF,ctx}}(s) = \frac{\omega_{\text{vol}}^2}{(s + \omega_{\text{vol}})^2}, \qquad \omega_{\text{vol}} = 2\pi f_{c,\text{vol}}\;\;(f_{c,\text{vol}} = 2.15\text{ Hz})`,
+            latex: String.raw`H_{\text{LPF,ctx}}(s) = \frac{\omega_{\text{vol}}^2}{(s + \omega_{\text{vol}})^2}, \qquad \omega_{\text{vol}} = 2\pi f_{c,\text{vol}}\;\;(f_{c,\text{vol}} = 3.5\text{ Hz on 20-DOF},\;2.15\text{ Hz on 6-DOF})`,
             pseudo:
-`fc = max(0.1, get_fc_voluntary());   // 2.15 Hz in KuoLigaments.osim
+`fc = max(0.1, get_fc_voluntary());   // 3.5 Hz persisted in Kuo20DOF.osim (2.15 Hz in KuoLigaments.osim)
 wc = 2.0 * pi * fc;   wc_sq = wc * wc;`
           }
         ],
@@ -754,7 +758,7 @@ wc = 2.0 * pi * fc;   wc_sq = wc * wc;`
         latex: "",
         math: "",
         params: [
-          "fc_voluntary = 2.15 Hz : Cutoff frequency scaled smoothly by urgency u",
+          "fc_voluntary = 3.5 Hz (20-DOF ROI [1.80, 4.20] Hz) / 2.15 Hz (6-DOF) : Cutoff frequency scaled smoothly by urgency u",
           "Outputs : Filtered cortical torque (3D) & nullspace shift wrench (d-DOF)"
         ]
       },
@@ -1934,11 +1938,12 @@ tau_ton_part = -(K_ton_mat * x_ton + applyRadialTanhSat(tau_ti_raw, d > 6 ? 5.5 
 // High-g pole floor & irregular knee adaptation keep 2g/3g bracing well-damped.`
           },
           {
-            text: "Multiply by high-g boosted covariant damping tensor `(sc_boost * s_supra) * D_sc` (`sc_boost = 1 + highg_sc_gain_boost * (1 - g_highg)`) and add horizontal calyx inertial relief `tau_in_sc = applyRadialTanhSat(s_supra * c_inert_sc * tensor_I3_horiz * deadband(arr_al - eff_al, 0.05), 6.0)` (B23.1).",
-            latex: String.raw`\boldsymbol{\tau}_{\text{sc}} = -s_{\text{sup}}\Bigl[(1 + k_{\text{hg}}(1 - g_{\text{hg}}))\mathbf{D}_{\text{sc}}(\mathbf{x}_{\text{sc}} + z_{\text{sc}}\mathbf{v}_{\text{sc}})\Bigr] + \operatorname{sat}_6\!\bigl(s_{\text{sup}}\,c_{\text{in}}\,\mathbf{I}_{3,H}\,\mathcal{D}_{0.05}(\boldsymbol{\alpha}_{2A} - \boldsymbol{\alpha}_{\text{eff}})\bigr)`,
+            text: "Multiply by high-g boosted covariant damping tensor `(sc_boost * s_supra) * D_sc` (`sc_boost = 1 + highg_sc_gain_boost * (1 - g_highg)`) and add gated horizontal calyx inertial relief `tau_in_sc = applyRadialTanhSat(s_supra * c_inert_sc * in_gate * tensor_I3_horiz * deadband(arr_al - eff_al, 0.05), 6.0)` where `in_gate = (1 - e_eng_ctrl)(1 - sh_gate_c)` (B23.1). Gating by `in_gate` disables delayed positive angular-acceleration feedback during Voluntary and C1-Shift (eliminating noisy C1 AP-Retraction Yaw oscillation from 9.16 deg down to 0.40 deg) while keeping `in_gate === 1.0` at u = 0 Bode.",
+            latex: String.raw`\boldsymbol{\tau}_{\text{sc}} = -s_{\text{sup}}\Bigl[(1 + k_{\text{hg}}(1 - g_{\text{hg}}))\mathbf{D}_{\text{sc}}(\mathbf{x}_{\text{sc}} + z_{\text{sc}}\mathbf{v}_{\text{sc}})\Bigr] + \operatorname{sat}_6\!\bigl(s_{\text{sup}}\,c_{\text{in}}\,(1 - e_{\text{eng}})(1 - g_{\text{sh}})\,\mathbf{I}_{3,H}\,\mathcal{D}_{0.05}(\boldsymbol{\alpha}_{2A} - \boldsymbol{\alpha}_{\text{eff}})\bigr)`,
             pseudo:
 `D_sc_mat = (s_supra_ctrl * sc_boost) * PSD(omega_sc*I3 + beta_musc_sc*Gmu3 + c_disc_sc*Kdisc3 + c_grav_sc*Kg3);
-tau_in_sc = applyRadialTanhSat((s_supra_ctrl * c_inert_sc) * (tensor_I3_horiz * applyDeadbandVec3(arr_al - eff_al, 0.05)), 6.0);`
+in_gate = (1.0 - e_eng_ctrl) * (1.0 - sh_gate_c);  // 1.0 at u=0 Bode; 0.0 during Voluntary & C1-Shift
+tau_in_sc = (c_in > 1e-8 && in_gate > 1e-6) ? applyRadialTanhSat((s_supra_ctrl * c_in * in_gate) * (tensor_I3_horiz * applyDeadbandVec3(arr_al - eff_al, 0.05)), 6.0) : Vec3(0);`
           }
         ],
         desc: "",
@@ -1947,7 +1952,7 @@ tau_in_sc = applyRadialTanhSat((s_supra_ctrl * c_inert_sc) * (tensor_I3_horiz * 
         params: [
           "Damping Pencil D_sc : omega_sc, beta_musc_sc, c_disc_sc, c_grav_sc + highg_sc_gain_boost",
           "Dual Pole Pencil P_sc (B23.2) : p_sc, c_omega_p_sc, c_musc_p_sc, z_sc + highg_p_sc_floor, highg_irr_knee_ratio",
-          "Calyx Inertial Relief (B23.1) : c_inert_sc on tensor_I3_horiz with efference cancellation & 0.05 rad/s^2 deadband"
+          "Voluntary/Shift-Gated Calyx Relief (B23.1) : c_inert_sc * (1 - e_eng_ctrl)*(1 - sh_gate_c) on I3_horiz (stops C1 noise blowup)"
         ]
       },
       s5_phas: {
@@ -2197,11 +2202,13 @@ tau_vcr_arr[a] = act_vcr[a] ? delayed_5.brainstem_vcr_torque[a] : 0.0;`
         purpose: "Purpose: To distribute 3D head wrenches, chain nullspace anti-buckling/C1-shift torques, and Priority-4 isometric co-activation across all M = 72 or 96 neck muscles.",
         steps: [
           {
-            text: "Compute chain nullspace anti-buckling `w_buckle_d` (via `use_tonic_nullspace_posture` `bkl_null_0..31` and Khatib M_d^-1 projector `N_1^T` -> `4.79e-11 rad/s^2` leak in B30.1). On 20-DOF, modulate `kap_b` via `bkl_drv_atten = max(0.50*drv_gate, 0.85*rot_drv_gate)` (`kap_b *= (shift_active_20 ? 0.18 : 1.0 - w_oto_c * bkl_drv_atten)`) and taper tight-ROM DOFs (`qhi - qlo <= 0.12 rad`) via `smoothstep01` over `0.008 rad`.",
-            latex: String.raw`\mathbf{N}_1^\top = \mathbf{I}_d - \mathbf{J}_\omega^\top\boldsymbol{\Lambda}_1\mathbf{J}_\omega\mathbf{M}_d^{-1}, \qquad \kappa_b^{\text{eff}} = s_{\text{sp}}\kappa_b\cdot\!\bigl(\text{shift}_{20} ? 0.18 : 1 - w_{\text{oto}}\max(0.50 g_{\text{drv}},\,0.85 g_{\text{rot}})\bigr)`,
+            text: "Compute chain nullspace anti-buckling `w_buckle_d` (via `use_tonic_nullspace_posture` `bkl_null_0..31`, voluntary gate `vol_bkl_gate = 1 - 0.96*max(vol_act_gate, shift_active_20)`, and `beta_buckle_vol` voluntary damping floor) and project BOTH `raw_stat` and `raw_dyn` through the dynamically consistent Khatib `M_d^-1` nullspace wrench projector `N_dyn_wrench_d` (eliminating the old `66-76 rad/s^2` `Pi_null_wrench_d` task-acceleration leak and noisy quiet-stance limit cycles, with `kappa_buckle ∈ [1.5, 5.0]`). On 20-DOF, modulate `kap_b` via `bkl_drv_atten = max(0.82*smoothstep01((rw_bkl-0.42)/0.22)*drv_gate, 0.85*rot_drv_gate)` and taper tight-ROM DOFs (`qhi - qlo <= 0.12 rad`) via `smoothstep01` over `0.008 rad`.",
+            latex: String.raw`\mathbf{N}_{\text{dyn}}^\top = \mathbf{I}_d - \mathbf{J}_\omega^\top\boldsymbol{\Lambda}_1\mathbf{J}_\omega\mathbf{M}_d^{-1}, \qquad \mathbf{w}_{\text{buckle},d} = \mathbf{N}_{\text{dyn}}^\top\bigl(\mathbf{r}_{\text{stat}} + \mathbf{r}_{\text{dyn}}\bigr), \qquad g_{\text{vol,bkl}} = 1 - 0.96\max(g_{\text{vol}},\,\text{shift}_{20})`,
             pseudo:
-`// Full anti-buckling at quiet rest (drv_gate = 0, verifying B27.1) & 2g/3g sled (w_oto_c -> 0),
-// while attenuating DC rectification during continuous 1g base oscillations and tapering at tight ROM bounds.`
+`// Dynamically consistent Khatib M_d^-1 projection N_dyn_wrench_d on BOTH static & dynamic terms:
+vol_bkl_gate = 1.0 - 0.96 * max(vol_act_gate, shift_active_20 ? 1.0 : 0.0);
+bet_b = max(s_spinal_ctrl * bet_cfg, vol_act_gate * get_beta_buckle_vol());
+if (split_khatib_bkl) wb += N_dyn_wrench_d(k, c) * (raw_stat[c] + raw_dyn[c]);`
           },
           {
             text: "Solve the exact d-DOF Semismooth-Newton dual QP (`max_qp_it = 35`, `max_qp_ls = 28` on d > 6) with bilateral `u_min_qp` down to `0.005` around `baseline_muscle_excitations` (`allow_bilateral_u0`, B26), plus Dykstra Priority-4 `ker(A_iso)` isometric SRS co-contraction preload (`coactivation_null_preload`, `dbg_last_null_coact_torque_err = 3.33e-16 Nm`).",
@@ -2215,7 +2222,7 @@ tau_vcr_arr[a] = act_vcr[a] ? delayed_5.brainstem_vcr_torque[a] : 0.0;`
         latex: "",
         math: "",
         params: [
-          "Anti-Buckling & Khatib OSC : bkl_null_0..31, bkl_drv_atten (0.50*drv_gate / 0.85*rot_drv_gate), use_dynamically_consistent_osc (N_1^T)",
+          "Anti-Buckling & Khatib OSC : bkl_null_0..31, kappa_buckle ∈ [1.5,5.0], beta_buckle_vol (0.004), vol_bkl_gate (1-0.96), N_dyn_wrench_d on raw_stat+raw_dyn",
           "Bounded QP & ROM Taper : max_qp_it=35 (d>6), allow_bilateral_u0 (0.005), 0.008 rad smoothstep01 taper (qhi-qlo <= 0.12)",
           "Priority-4 Isometric Preload : coactivation_null_preload in ker(A_iso) (3.33e-16 Nm torque leak)"
         ]
@@ -2297,14 +2304,15 @@ gamma_d_cmd = clamp(60.0 * sqrt(u_d / max(1e-6, 1.0 - u_d)), 0.0, 100.0);`
         purpose: "Purpose: To sum descending QP alpha commands, voluntary/rotational-gated spinal CCR reflexes, Renshaw inhibition, GTO Ib inhibition, and coordinate-free capsule reflexes at each motoneuron.",
         steps: [
           {
-            text: "Sum descending QP drive u_α,i, voluntary & rotational-base-drive gated CCR stretch drive u_ccr,inh,i, and protective ligament/capsule reflex (+s_spinal·K_lig·u_lig,i; 15 ms latency via M×4 lig_to_muscle_weights), minus Layer-2 GTO Ib and Renshaw recurrent inhibition, then clamp to [u_lo_m, 1.0] (`u_lo_m = allow_bilateral_u0 ? 0.005 : u_min`).",
-            latex: String.raw`u_{\text{pool},i}(t) = \operatorname{clamp}\!\bigl(u_{\alpha,i} + u_{\text{ccr,inh},i} + u_{\text{lig},i} - u_{\text{Ib},i} - u_{\text{ren},i},\; u_{\text{lo},i},\; 1\bigr)`,
+            text: "Sum descending QP drive u_α,i, voluntary & rotational-base-drive gated CCR stretch drive u_ccr,inh,i, and protective ligament/capsule reflex (+s_spinal·K_lig·u_lig,i; 15 ms latency via M×4 lig_to_muscle_weights), minus Layer-2 GTO Ib and Renshaw recurrent inhibition, apply activation-lag phase-lead boost `exc += k_act_feedback * (a_tilde - a_now)` (calibrated near `0.011`), then clamp to [u_lo_m, 1.0] (`u_lo_m = allow_bilateral_u0 ? 0.005 : u_min`). Optional Tier-1 `BiologicalNoiseBank` adds 9 physiological Ornstein-Uhlenbeck B-spline noise channels including signal-dependent Motor SDN (`tau = 60 ms`, `base = 0.0015`, `CV = 3.5% * mot_sz`, Harris & Wolpert 1998).",
+            latex: String.raw`u_{\text{pool},i}(t) = \operatorname{clamp}\!\bigl(u_{\alpha,i} + u_{\text{ccr,inh},i} + u_{\text{lig},i} - u_{\text{Ib},i} - u_{\text{ren},i} + k_{\text{af}}(\tilde{a}_i - a_i),\; u_{\text{lo},i},\; 1\bigr) + \sigma_{\text{SDN},i}\eta_i(t)`,
             pseudo:
 `// Works across both 72 muscles (6-DOF) and 96 muscles (20-DOF HYOID-96):
 if (get_use_tonic_nullspace_posture()) ccr_inh *= (1.0 - ((d_cap > 6) ? 0.95 : 0.85) * vol_act_gate);
 if (d_cap > 6 && rot_drv_gate > 1e-8) ccr_inh *= (1.0 - 0.66 * rot_drv_gate);
 u_lo_m = allow_bilateral_u0 ? 0.005 : cached_minimum_excitations[mi];
-excitation[mi] = clamp(u_qp + ccr_inh + u_lig - u_ib - u_ren, u_lo_m, 1.0);`
+exc = clamp(u_qp + ccr_inh + u_lig - u_ib - u_ren + k_act_feedback*(a_tilde - a_now), u_lo_m, 1.0);
+if (enable_motor_noise) applyMotorNoise(exc, mi, M, t_sim, noise_scale);`
           }
         ],
         desc: "",
@@ -2313,8 +2321,10 @@ excitation[mi] = clamp(u_qp + ccr_inh + u_lig - u_ib - u_ren, u_lo_m, 1.0);`
         params: [
           "u_α[72/96] : Direct d-DOF Semismooth-Newton QP synergy drive (allow_bilateral_u0 -> 0.005 floor)",
           "u_ccr,inh[72/96] : Segmental Ia stretch drive gated by vol_act_gate (0.95 on d>6) and rot_drv_gate (0.66 on d>6)",
+          "k_act_feedback : Activation-lag phase-lead booster (0.0114 calibrated; 0.08 caused HF lead excess)",
           "GTO Ib : Lin & Crago (2002) equilibrated F_T + Layer-2 PAD suppression (K_gto_vol_suppress=0.85)",
           "Renshaw : Recurrent axon-collateral inhibition (K_renshaw, tau_renshaw, τ=2.0 ms)",
+          "BiologicalNoiseBank (9 ch) : enable_sensor_noise, enable_motor_noise (Motor SDN τ=60ms, 3.5% CV), noise_scale, noise_seed",
           "Ligaments & Capsule Reflex : 67 (6-DOF) or 79 (20-DOF) DynamicLigamentForce + coordinate-free lig_to_muscle_weights[M×4]",
           "Output: spinal_motor_excitations u_pool[M] ∈ [u_lo_m, 1.0] → Branch 5A 12.5 ms Biproper Lead"
         ]
@@ -2411,11 +2421,14 @@ u_ren_inh[m] = s_spinal * K_renshaw * max(0.0, renshaw[m]);`
 for r in 0..2: g3[r] += P_comp_d(k, r) * lig.strain_grad_d[k];`
           },
           {
-            text: "Transport pooled capsule signals across 15.0 ms human spinal latency, gate Golgi-like tone by `(1 - 0.85 * vol_act_gate)`, filter at p_lig_reflex = 40 rad/s, and distribute excitatory protective drive across M = 72 or 96 muscles via coordinate-free matrix `lig_to_muscle_weights(M, 4)`.",
-            latex: String.raw`\dot{l}_r = p_{\text{lig}}\Bigl(\operatorname{clamp}\bigl(0.45\,s_{\text{pac},r} + (1 - 0.85\,g_{\text{vol}})s_{\text{gol},r},\,0,\,1\bigr) - l_r\Bigr), \qquad u_{\text{lig},i} = s_{\text{sp}}\,K_{\text{lig}}\sum_{r=0}^{3} \mathbf{W}_{\text{lig}}(i, r)\,l_r`,
+            text: "Transport pooled capsule signals across 15.0 ms human spinal latency, gate Golgi-like tone by `(1 - 0.85 * vol_act_gate)`, filter at p_lig_reflex = 40 rad/s, apply optional 4-channel physiological ligament mechanoreceptor noise (`applyLigamentNoise`, `tau = 25 ms`, `4.0% CV`, Solomonow 2004 / Grigg 1994), and distribute excitatory protective drive across M = 72 or 96 muscles via coordinate-free matrix `lig_to_muscle_weights(M, 4)`.",
+            latex: String.raw`\dot{l}_r = p_{\text{lig}}\Bigl(\operatorname{clamp}\bigl(0.45\,s_{\text{pac},r} + (1 - 0.85\,g_{\text{vol}})s_{\text{gol},r},\,0,\,1\bigr) - l_r\Bigr), \qquad u_{\text{lig},i} = s_{\text{sp}}\,K_{\text{lig}}\sum_{r=0}^{3} \mathbf{W}_{\text{lig}}(i, r)\,(l_r + \sigma_{\text{lig},r}\eta_r)`,
             pseudo:
-`// lig_to_muscle_weights (M x 4) maps 4 spatial strain directions into protective M-muscle recruitment:
-for r in 0..3: u_lig += lig_to_muscle_weights(mi, r) * lig_st[r]; u_lig *= k_lig;`
+`// lig_to_muscle_weights (M x 4) + 4-ch ligament mechanoreceptor noise (tau=25ms, 4% CV):
+for r in 0..3:
+  if (use_snoise) applyLigamentNoise(lig_st[r], r, M, gto_on, t, s_scale);
+  u_lig += lig_to_muscle_weights(mi, r) * lig_st[r];
+u_lig *= k_lig;`
           }
         ],
         desc: "",
@@ -2424,7 +2437,7 @@ for r in 0..3: u_lig += lig_to_muscle_weights(mi, r) * lig_st[r]; u_lig *= k_lig
         params: [
           "6-DOF / 20-DOF Passive Elements : 67 DynamicLigamentForce + B_k50_c30 (6-DOF) | 79 DynamicLigamentForce + 8 bushings + 20 limits (20-DOF)",
           "Coordinate-Free Strain Gradient : g_3 = P_comp_d^T * strain_grad_d -> M x 4 lig_to_muscle_weights",
-          "Polysynaptic Reflex Dynamics : τ_lig = 15.0 ms, p_lig_reflex = 40.0 rad/s, K_lig_protective (Zero-RPY pooling)"
+          "Polysynaptic Reflex & Noise : τ_lig = 15.0 ms, p_lig_reflex = 40.0 rad/s, K_lig_protective (0.044), 4-ch applyLigamentNoise (25 ms, 4% CV)"
         ]
       },
       s7_srs: {
@@ -5669,6 +5682,163 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
 
           </svg>
         `
+      },
+      scorecard: {
+        breadcrumb: "Top_Level_System / 20-DOF HYOID-96 Calibration, Bugfix & Biological Noise Scorecard",
+        svg: `
+          <div class="p-4 bg-white text-slate-900 font-sans space-y-5 max-w-6xl mx-auto">
+            <!-- Header Banner -->
+            <div class="bg-gradient-to-r from-emerald-950 via-slate-900 to-sky-950 text-white rounded-xl p-5 shadow-md border border-emerald-700/40">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono text-[10px] font-black uppercase tracking-wider">20-DOF HYOID-96</span>
+                    <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-400/40 font-mono text-[10px] font-bold">Zero-RPY SO(3) / SE(3)*</span>
+                    <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40 font-mono text-[10px] font-bold">9-Channel Biological Noise Verified</span>
+                  </div>
+                  <h1 class="text-xl md:text-2xl font-black tracking-tight text-white">
+                    20-DOF HYOID-96 Architecture Fixes, Triage CMA-ES &amp; Sensorimotor Noise Scorecard
+                  </h1>
+                  <p class="text-xs text-slate-300 mt-1 max-w-3xl leading-relaxed">
+                    Summary of Nov 28–30 controller fixes (<code class="text-emerald-300">k_iso_task</code>, <code class="text-emerald-300">beta_buckle_vol</code>, gated <code class="text-emerald-300">in_gate</code> calyx relief, dynamically consistent <code class="text-emerald-300">N_dyn_wrench_d</code> anti-buckling), complete 9-channel <code class="text-emerald-300">BiologicalNoiseBank</code>, and TRUBA Staged Block-Coordinate Triage benchmarks.
+                  </p>
+                </div>
+                <div class="bg-slate-800/80 border border-slate-700 rounded-lg p-3 text-right shrink-0">
+                  <div class="text-[10px] text-slate-400 font-mono uppercase tracking-wider font-bold">Pass-3 Live Best (Noise-Gated)</div>
+                  <div class="text-lg font-black text-emerald-400 font-mono">LatEC 2,230 | YawMA 4,185</div>
+                  <div class="text-[10px] text-slate-300 font-mono mt-0.5">Cortical Gen 3: 11,782 (-42%) &bull; Ripple 2.34&deg;</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section A: Architecture & Bugfix Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="rounded-lg border border-sky-200 bg-sky-50/70 p-3">
+                <div class="text-[11px] font-mono font-bold uppercase text-sky-800">1. Yaw Stiffness &amp; ROM Cap</div>
+                <div class="text-xs text-slate-700 mt-1 leading-relaxed">
+                  Added isotropic floor <code class="font-mono text-sky-900">k_iso_task*E3</code> solving the 9x Yaw stiffness deficit (<code class="font-mono">Kg3[Yaw]=0</code>), plus voluntary nullspace <code class="font-mono">beta_buckle_vol=0.004</code>, <code class="font-mono">kp_rom=0.85</code>, and <code class="font-mono">tanh</code> headroom cap (<code class="font-mono">2.5</code>).
+                </div>
+              </div>
+              <div class="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3">
+                <div class="text-[11px] font-mono font-bold uppercase text-emerald-800">2. Gated Calyx Relief (in_gate)</div>
+                <div class="text-xs text-slate-700 mt-1 leading-relaxed">
+                  Gated <code class="font-mono text-emerald-900">tau_in_sc</code> by <code class="font-mono">in_gate = (1-e_eng)*(1-sh_gate)</code>. Stops delayed positive acceleration feedback during Voluntary/C1-Shift, dropping noisy C1 AP-Retraction Yaw tilt <strong>9.16&deg; &rarr; 0.40&deg;</strong> (23x).
+                </div>
+              </div>
+              <div class="rounded-lg border border-purple-200 bg-purple-50/70 p-3">
+                <div class="text-[11px] font-mono font-bold uppercase text-purple-800">3. Khatib N_dyn Nullspace Fix</div>
+                <div class="text-xs text-slate-700 mt-1 leading-relaxed">
+                  Replaced <code class="font-mono text-purple-900">Pi_null_wrench_d</code> static projection with <code class="font-mono">N_dyn_wrench_d*(raw_stat+raw_dyn)</code> and <code class="font-mono">kappa_buckle ∈ [1.5,5.0]</code>. Eliminated 66–76 rad/s&sup2; task leak and noisy quiet-stance sway (<strong>5.16&deg; &rarr; 0.69&deg; Pitch</strong>).
+                </div>
+              </div>
+              <div class="rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+                <div class="text-[11px] font-mono font-bold uppercase text-amber-800">4. Cortical &amp; Neural Damper ROI</div>
+                <div class="text-xs text-slate-700 mt-1 leading-relaxed">
+                  Calibrated <code class="font-mono text-amber-900">K_gamma_dyn ≈ 0.35–0.41</code>, <code class="font-mono">k_act_feedback ≈ 0.011</code> (activation-lag lead booster), and <code class="font-mono">fc_voluntary=3.5 Hz</code>. Cut Cortical rank <strong>20,577 &rarr; 11,782</strong>, Ripple <strong>5.64&deg; &rarr; 2.34&deg;</strong>, 3g Splenius = <strong>0.578</strong>.
+                </div>
+              </div>
+            </div>
+
+            <!-- Section B: Triage Benchmark Table -->
+            <div class="rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+              <div class="bg-slate-800 text-white px-4 py-2 text-xs font-bold uppercase tracking-wider">
+                Section B — Staged Block-Coordinate Triage CMA-ES Progression (Exact 15.8 s Coordinate-Free Bode &amp; Voluntary)
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead class="bg-slate-100 text-slate-700 font-mono">
+                    <tr>
+                      <th class="px-3 py-2 border-b">Configuration / Milestone</th>
+                      <th class="px-3 py-2 border-b text-right">APEO (Pitch)</th>
+                      <th class="px-3 py-2 border-b text-right">LatEC (Roll)</th>
+                      <th class="px-3 py-2 border-b text-right">YawMA (Yaw)</th>
+                      <th class="px-3 py-2 border-b text-right">B27.1</th>
+                      <th class="px-3 py-2 border-b text-right">Noisy Quiet Sway</th>
+                      <th class="px-3 py-2 border-b">Notes / Key Finding</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-200 font-mono">
+                    <tr>
+                      <td class="px-3 py-2 font-sans font-semibold">6-DOF KuoLigaments (tau_lead=45ms)</td>
+                      <td class="px-3 py-2 text-right">4,685.4</td>
+                      <td class="px-3 py-2 text-right">4,693.4</td>
+                      <td class="px-3 py-2 text-right">4,366.9</td>
+                      <td class="px-3 py-2 text-right">&mdash;</td>
+                      <td class="px-3 py-2 text-right">&mdash;</td>
+                      <td class="px-3 py-2 font-sans text-slate-600">Reference 6-DOF Zero-RPY baseline with Kuo disc bushings</td>
+                    </tr>
+                    <tr>
+                      <td class="px-3 py-2 font-sans font-semibold">20-DOF Overnight Gen-24 (22D ROI)</td>
+                      <td class="px-3 py-2 text-right">4,635.4</td>
+                      <td class="px-3 py-2 text-right">4,450.7</td>
+                      <td class="px-3 py-2 text-right">4,308.9</td>
+                      <td class="px-3 py-2 text-right">32.01%</td>
+                      <td class="px-3 py-2 text-right">~4–5&deg; (un-gated)</td>
+                      <td class="px-3 py-2 font-sans text-slate-600">Already beat 6-DOF on all 3 axes before neural damper/bugfix pass</td>
+                    </tr>
+                    <tr class="bg-sky-50/50">
+                      <td class="px-3 py-2 font-sans font-semibold">20-DOF Pass-1 Triage (12D S1–S3, Gen 5/13)</td>
+                      <td class="px-3 py-2 text-right font-bold text-sky-900">4,001.8–4,211.6</td>
+                      <td class="px-3 py-2 text-right font-bold text-sky-900">3,360.2–3,532.4</td>
+                      <td class="px-3 py-2 text-right font-bold text-sky-900">4,167.2–4,196.6</td>
+                      <td class="px-3 py-2 text-right">31.55–31.85%</td>
+                      <td class="px-3 py-2 text-right">4.6–5.2&deg; (pre-fix)</td>
+                      <td class="px-3 py-2 font-sans text-slate-600">Phase 1+2 full suite: 0/19 aborts, C1 &lt; 1.44&deg;, 2g/3g monotonic</td>
+                    </tr>
+                    <tr class="bg-emerald-50/70">
+                      <td class="px-3 py-2 font-sans font-semibold text-emerald-950">20-DOF Pass-3 Noise-Gated (Fixed C++, Gen 12)</td>
+                      <td class="px-3 py-2 text-right">7,001.2 (trending down)</td>
+                      <td class="px-3 py-2 text-right font-bold text-emerald-700">2,230.5</td>
+                      <td class="px-3 py-2 text-right font-bold text-emerald-700">4,184.8</td>
+                      <td class="px-3 py-2 text-right">29.32%</td>
+                      <td class="px-3 py-2 text-right font-bold text-emerald-700">3.08–3.23&deg; (Gen 13)</td>
+                      <td class="px-3 py-2 font-sans text-emerald-900">Fixed C++ + noisy stance gate; Phase 3 Cortical Gen 3 = 11,782 (-42%)</td>
+                    </tr>
+                    <tr>
+                      <td class="px-3 py-2 font-sans font-semibold">Local Bugfix Check (Fixed C++, kappa_buckle=2.5)</td>
+                      <td class="px-3 py-2 text-right font-sans">Noise &Delta;: +4.7%</td>
+                      <td class="px-3 py-2 text-right font-sans">Roll blowup gone</td>
+                      <td class="px-3 py-2 text-right font-bold">4,385 &rarr; 4,491 (+2.4%)</td>
+                      <td class="px-3 py-2 text-right">29.2–34.1%</td>
+                      <td class="px-3 py-2 text-right font-bold text-emerald-700">Roll 1.06&deg;, Pitch 0.98&deg;</td>
+                      <td class="px-3 py-2 font-sans text-slate-600">C1 AP-Retraction noisy tilt 0.45&deg; Roll / 0.44&deg; Yaw / 1.54&deg; Pitch</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Section C: Complete 9-Channel BiologicalNoiseBank -->
+            <div class="rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+              <div class="bg-slate-800 text-white px-4 py-2 text-xs font-bold uppercase tracking-wider">
+                Section C — Complete 9-Channel BiologicalNoiseBank (Ornstein-Uhlenbeck + 5 ms Cubic B-Spline)
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead class="bg-slate-100 text-slate-700 font-mono">
+                    <tr>
+                      <th class="px-3 py-2 border-b">Sensor / Motor Channel (Bank Index)</th>
+                      <th class="px-3 py-2 border-b text-right">&tau; [ms]</th>
+                      <th class="px-3 py-2 border-b">Base Floor &amp; Signal-Dependent CV</th>
+                      <th class="px-3 py-2 border-b">Literature Calibration</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-200 font-mono">
+                    <tr><td class="px-3 py-1.5 font-sans font-semibold">Regular Semicircular Canal (0–5)</td><td class="px-3 py-1.5 text-right">15</td><td class="px-3 py-1.5">base 0.010 rad/s, 2.5% CV</td><td class="px-3 py-1.5 font-sans">Karmali 2016; Sadeghi 2007</td></tr>
+                    <tr><td class="px-3 py-1.5 font-sans font-semibold">Irregular Semicircular Canal (6–11)</td><td class="px-3 py-1.5 text-right">12</td><td class="px-3 py-1.5">base 0.020 rad/s, 5.0% CV</td><td class="px-3 py-1.5 font-sans">Sadeghi 2007 (high-CV calyx)</td></tr>
+                    <tr><td class="px-3 py-1.5 font-sans font-semibold">Regular Otolith (12–17, averaged)</td><td class="px-3 py-1.5 text-right">20</td><td class="px-3 py-1.5">base 0.030 m/s&sup2;, 0.4% CV</td><td class="px-3 py-1.5 font-sans">Fernandez &amp; Goldberg 1976</td></tr>
+                    <tr><td class="px-3 py-1.5 font-sans font-semibold">Irregular Otolith (18–23, averaged)</td><td class="px-3 py-1.5 text-right">15</td><td class="px-3 py-1.5">base 0.055 m/s&sup2;, 1.5% CV</td><td class="px-3 py-1.5 font-sans">Yu et al. 2012</td></tr>
+                    <tr><td class="px-3 py-1.5 font-sans font-semibold">Spindle Group Ia (24 .. 24+M-1)</td><td class="px-3 py-1.5 text-right">20</td><td class="px-3 py-1.5">0.35 pps&middot;env, 2.5% CV</td><td class="px-3 py-1.5 font-sans">Ribot-Ciscar 2000; Edin 1990</td></tr>
+                    <tr><td class="px-3 py-1.5 font-sans font-semibold">Spindle Group II / Cuneate (24+M .. +2M-1)</td><td class="px-3 py-1.5 text-right">30</td><td class="px-3 py-1.5">0.20 pps&middot;env, 1.5% CV</td><td class="px-3 py-1.5 font-sans">Burke 1978; Prochazka 1999</td></tr>
+                    <tr><td class="px-3 py-1.5 font-sans font-semibold">GTO Group Ib (+3M .. +4M-1, if enabled)</td><td class="px-3 py-1.5 text-right">20</td><td class="px-3 py-1.5">0.25 pps&middot;env, 1.5% CV</td><td class="px-3 py-1.5 font-sans">Mileusnic &amp; Loeb 2009</td></tr>
+                    <tr class="bg-emerald-50/50"><td class="px-3 py-1.5 font-sans font-semibold">Ligament Mechanoreceptors (4 ch at tail)</td><td class="px-3 py-1.5 text-right">25</td><td class="px-3 py-1.5">0.005&middot;env, 4.0% CV</td><td class="px-3 py-1.5 font-sans">Solomonow 2004; Grigg 1994</td></tr>
+                    <tr><td class="px-3 py-1.5 font-sans font-semibold">Motor Signal-Dependent Noise (+2M .. +3M-1)</td><td class="px-3 py-1.5 text-right">60</td><td class="px-3 py-1.5">(0.0015 &oplus; 3.5% CV)&middot;mot_sz</td><td class="px-3 py-1.5 font-sans">Harris &amp; Wolpert 1998; Faisal 2008</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `
       }
     };
 
@@ -5834,17 +6004,21 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
       });
       clearBrainHighlight();
 
-      ['top', 'sub1', 'sub2', 'sub3', 'sub4', 'sub5', 'sub6', 'sub7', 'sub6_plant', 'atlas'].forEach(k => {
+      ['top', 'sub1', 'sub2', 'sub3', 'sub4', 'sub5', 'sub6', 'sub7', 'sub6_plant', 'atlas', 'scorecard'].forEach(k => {
         const btn = document.getElementById('tab-' + k);
         if (!btn) return;
         if (k === tabKey) {
-          btn.className = k === 'atlas'
+          btn.className = (k === 'atlas' || k === 'scorecard')
             ? "px-2.5 py-1 text-[13px] font-bold rounded border border-sky-700 bg-[#0076a8] text-white shadow-sm"
             : "px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-[#0076a8] text-white";
         } else {
-          btn.className = k === 'atlas'
-            ? "px-2.5 py-1 text-[13px] font-bold rounded border border-sky-400 bg-sky-50 text-sky-900 hover:bg-sky-100 shadow-sm"
-            : "px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200";
+          if (k === 'atlas') {
+            btn.className = "px-2.5 py-1 text-[13px] font-bold rounded border border-sky-400 bg-sky-50 text-sky-900 hover:bg-sky-100 shadow-sm";
+          } else if (k === 'scorecard') {
+            btn.className = "px-2.5 py-1 text-[13px] font-bold rounded border border-emerald-600 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 shadow-sm";
+          } else {
+            btn.className = "px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200";
+          }
         }
       });
 

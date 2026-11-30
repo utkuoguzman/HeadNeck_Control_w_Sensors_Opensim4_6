@@ -90,8 +90,12 @@ def _unwrap_deg(series_deg: np.ndarray) -> np.ndarray:
     return np.degrees(np.unwrap(np.radians(series_deg)))
 
 
-def run_kuo20_axis_worker(task: Tuple[str, str, List[Tuple[str, str]]]) -> Dict[str, Any]:
-    tag, mode, overrides = task
+def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
+    if len(task) == 4:
+        tag, mode, overrides, pert_duration_override = task
+    else:
+        tag, mode, overrides = task
+        pert_duration_override = 15.0
     t0 = time.time()
     ensure_libraries_loaded()
 
@@ -140,8 +144,8 @@ def run_kuo20_axis_worker(task: Tuple[str, str, List[Tuple[str, str]]]) -> Dict[
 
     delay = 0.8
     ramp_duration = 1.5
-    pert_duration = 15.0
-    target_time = delay + pert_duration  # 15.8 s
+    pert_duration = float(pert_duration_override)
+    target_time = delay + pert_duration  # default 15.8 s
 
     if mode == "APEO":
         ordered_targets = sorted(CANONICAL_TARGETS, key=lambda x: x[0])

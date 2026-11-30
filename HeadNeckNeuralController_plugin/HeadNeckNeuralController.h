@@ -55,6 +55,8 @@ public:
 
     OpenSim_DECLARE_PROPERTY(omega_task, double,
         "Cortical SO(3) attitude impedance natural frequency [rad/s] multiplying I_3 (default: 12.0)");
+    OpenSim_DECLARE_PROPERTY(k_iso_task, double,
+        "SO(3)-invariant isotropic cortical rotational stiffness floor [Nm/rad] multiplying E_3 = diag(1,1,1) (default: 0.0)");
     OpenSim_DECLARE_PROPERTY(zeta_task, double,
         "Cortical SO(3) attitude impedance damping ratio [-] (default: 1.05)");
     OpenSim_DECLARE_PROPERTY(c_grav_task, double,
@@ -218,6 +220,8 @@ public:
         "Dimensionless chain nullspace curvature stiffness multiple on K_disc,d (default: 0.15)");
     OpenSim_DECLARE_PROPERTY(beta_buckle, double,
         "Chain nullspace curvature damping time scale [s] multiplying K_disc,d (default: 0.006)");
+    OpenSim_DECLARE_PROPERTY(beta_buckle_vol, double,
+        "Voluntary-mode chain nullspace curvature damping time scale [s] multiplying K_disc,d (default: 0.004)");
 
     OpenSim_DECLARE_PROPERTY(tau_lead_pole, double,
         "Universal causal biproper 1st-order synaptic lead compensator pole [s] (default: 0.012)");
@@ -716,7 +720,7 @@ protected:
         std::vector<double> state_vals;
         std::vector<double> knots;
 
-        static double tauForChannel(int ch, int n_mus) {
+        static double tauForChannel(int ch, int n_mus, bool with_gto = false) {
             if (ch < 6) return 0.015;
             if (ch < 12) return 0.012;
             if (ch < 18) return 0.020;
@@ -724,14 +728,15 @@ protected:
             if (ch < 24 + n_mus) return 0.020;
             if (ch < 24 + 2 * n_mus) return 0.030;
             if (ch < 24 + 3 * n_mus) return 0.060;
-            return 0.020;
+            if (ch < 24 + (with_gto ? 4 : 3) * n_mus) return 0.020;
+            return 0.025;
         }
 
         void reset(int seed, int n_mus, bool with_gto) {
             cached_seed = seed;
             n_muscles = std::max(0, n_mus);
             include_gto = with_gto;
-            n_channels = 24 + (include_gto ? 4 : 3) * n_muscles;
+            n_channels = 24 + (include_gto ? 4 : 3) * n_muscles + 4;
             num_knots = 0;
             rng.seed(static_cast<std::uint64_t>(static_cast<std::uint32_t>(seed)) + 0x9e3779b97f4a7c15ULL);
             alphas.resize(n_channels);
@@ -741,7 +746,7 @@ protected:
             knots.clear();
             std::normal_distribution<double> std_norm(0.0, 1.0);
             for (int ch = 0; ch < n_channels; ++ch) {
-                const double tau = tauForChannel(ch, n_muscles);
+                const double tau = tauForChannel(ch, n_muscles, include_gto);
                 const double a = std::exp(-kDt / std::max(1e-4, tau));
                 alphas[ch] = a;
                 sigmas[ch] = std::sqrt(std::max(0.0, 1.0 - a * a));
@@ -824,6 +829,13 @@ protected:
         const double mot_sz = std::clamp(std::sqrt(60.0 / std::max(5.0, fmax_m)), 0.80, 2.00);
         const double mot_sig = m_scale * mot_sz * std::hypot(0.0015, 0.035 * exc);
         exc = std::clamp(exc + mot_sig * noise_bank.eval(t_sec, 24 + 2 * n_mus + mus_idx), 0.0, 1.0);
+    }
+    void applyLigamentNoise(double& lig_val, int reg_idx, int n_mus, bool with_gto, double t_sec, double s_scale) const {
+        if (s_scale <= 0.0 || lig_val <= 1e-9 || reg_idx < 0 || reg_idx >= 4) return;
+        const int ch_lig_offset = 24 + (with_gto ? 4 : 3) * n_mus;
+        const double env = lig_val / (lig_val + 0.05);
+        const double sig = s_scale * std::hypot(0.005 * env, 0.040 * lig_val);
+        lig_val = std::max(0.0, lig_val + sig * noise_bank.eval(t_sec, ch_lig_offset + reg_idx));
     }
 };
 
