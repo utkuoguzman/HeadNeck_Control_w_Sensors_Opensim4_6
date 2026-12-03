@@ -7372,21 +7372,21 @@
 					<coordinate>r_eye_add_abd</coordinate>
 					<stiffness>0.002225</stiffness>
 					<rest_length>0</rest_length>
-					<viscosity>0</viscosity>
+					<viscosity>0.000334</viscosity>
 				</SpringGeneralizedForce>
 				<SpringGeneralizedForce name="r_sup_inf_tissue">
 					<appliesForce>true</appliesForce>
 					<coordinate>r_eye_sup_inf</coordinate>
 					<stiffness>0.002225</stiffness>
 					<rest_length>0</rest_length>
-					<viscosity>0</viscosity>
+					<viscosity>0.000334</viscosity>
 				</SpringGeneralizedForce>
 				<SpringGeneralizedForce name="r_inc_exc_tissue">
 					<appliesForce>true</appliesForce>
 					<coordinate>r_eye_inc_exc</coordinate>
 					<stiffness>0.002225</stiffness>
 					<rest_length>0</rest_length>
-					<viscosity>0</viscosity>
+					<viscosity>0.000334</viscosity>
 				</SpringGeneralizedForce>
 				<Millard12EqMuscleWithAfferents name="l_Lateral_Rectus">
 					<appliesForce>true</appliesForce>
@@ -7909,21 +7909,21 @@
 					<coordinate>l_eye_add_abd</coordinate>
 					<stiffness>0.002225</stiffness>
 					<rest_length>0</rest_length>
-					<viscosity>0</viscosity>
+					<viscosity>0.000334</viscosity>
 				</SpringGeneralizedForce>
 				<SpringGeneralizedForce name="l_sup_inf_tissue">
 					<appliesForce>true</appliesForce>
 					<coordinate>l_eye_sup_inf</coordinate>
 					<stiffness>0.002225</stiffness>
 					<rest_length>0</rest_length>
-					<viscosity>0</viscosity>
+					<viscosity>0.000334</viscosity>
 				</SpringGeneralizedForce>
 				<SpringGeneralizedForce name="l_inc_exc_tissue">
 					<appliesForce>true</appliesForce>
 					<coordinate>l_eye_inc_exc</coordinate>
 					<stiffness>0.002225</stiffness>
 					<rest_length>0</rest_length>
-					<viscosity>0</viscosity>
+					<viscosity>0.000334</viscosity>
 				</SpringGeneralizedForce>
 				<CoordinateLimitForce name="pitch1_physical_limit">
 					<coordinate>pitch1</coordinate>

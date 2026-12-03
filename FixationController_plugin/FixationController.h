@@ -1,48 +1,373 @@
-#ifndef FIXATION_CONTROLLER_H
-#define FIXATION_CONTROLLER_H
+#ifndef OPENSIM_FIXATION_CONTROLLER_H_
+#define OPENSIM_FIXATION_CONTROLLER_H_
 
-#include "osimFixationDLL.h"
 #include <OpenSim/Simulation/Control/Controller.h>
-#include <SimTKmath.h>
+#include <OpenSim/Simulation/Model/Muscle.h>
+#include <OpenSim/Common/ComponentOutput.h>
+#include <SimTKcommon.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <deque>
+#include <random>
+#include <string>
+#include <utility>
+#include <vector>
+#include "osimFixationDLL.h"
 
 namespace OpenSim {
 
+class Coordinate;
+class Body;
+
+/**
+ * Coordinate-Free Binocular Oculomotor, Visual-Transduction & Reflex Controller on SO(3) x SO(3).
+ *
+ * Implements primate binocular oculomotor neurophysiology strictly without coordinate-axis branches
+ * (zero Euler/Cardan decomposition) and without reading simulator ground-truth kinematics inside
+ * any neural estimation or control law:
+ *   1. Physical Retinal Optical Projection & Motion Detection (S^2 foveal ray error + 2D angular
+ *      retinal image slip + optional extended-scene horizon cue, gated by eyes_open, filtered by
+ *      phototransduction lag tau_ret, and delayed across retino-pretectal/cortical latency tau_vis).
+ *   2. Zero-Ground-Truth Eye-in-Orbit State Observer fusing Brainstem Corollary Discharge (NPH/INC
+ *      efference copy + internal viscoelastic plant forward model) with Trigeminal V1 Extraocular
+ *      Muscle (EOM) spindle Ia/II proprioception.
+ *   3. Listing's Law + Binocular L2 Vergence Plane Tilt on SO(3) x SO(3) with non-commutative
+ *      half-angle velocity kinematics.
+ *   4. Five-Pathway Brainstem/Cerebellar Velocity & Burst-Tonic Generator:
+ *        - 3-neuron Angular VOR (aVOR, ~7 ms delay + EOM activation lead + PVP active-gaze gating),
+ *        - Otolith/Observer Translational VOR (tVOR, ~12 ms delay + orbital lever-arm velocity +
+ *          online scalar inverse-depth belief 1/D_hat),
+ *        - Cervico-Ocular Reflex (COR, ~15 ms delay from decoded neck spindle velocity),
+ *        - Floccular/MSTd Internal-Feedback Smooth Pursuit & Optokinetic Reflex (SP/OKR),
+ *        - Superior Colliculus -> PPRF/riMLF Local-Feedback Saccadic Burst (Bahill main sequence)
+ *          + Supraoculomotor Area (SOA) Hering Conjugate-Disconjugate Binocular Vergence.
+ *   5. Online Scalar Inverse Fixation-Depth Estimator mu_D = 1/D_hat fusing binocular vergence
+ *      triangulation, context prior, and otolith-optic-flow motion parallax cross-calibration.
+ *   6. Leaky Brainstem Neural Integrator (NPH/INC) + Robinson Pulse-Slide-Step Covariant Plant
+ *      Inverse + QP-Free Continuous Sherrington Reciprocal Extraocular Motor Pool Allocator
+ *      (Oculomotor Nuclei III, IV, VI) with two-stage EOM fusimotor drive.
+ */
 class OSIMFIXATION_API FixationController : public Controller {
     OpenSim_DECLARE_CONCRETE_OBJECT(FixationController, Controller);
 
 public:
-    OpenSim_DECLARE_PROPERTY(target_location, SimTK::Vec3, "3D location of the fixation target in Skull frame (obsolete if hardcoded).");
-    
-    OpenSim_DECLARE_PROPERTY(kp_horizontal, double, "Proportional tracking gain (Horizontal)");
-    OpenSim_DECLARE_PROPERTY(kd_horizontal, double, "Derivative tracking gain (Horizontal)");
-    OpenSim_DECLARE_PROPERTY(kp_vertical, double, "Proportional tracking gain (Vertical)");
-    OpenSim_DECLARE_PROPERTY(kd_vertical, double, "Derivative tracking gain (Vertical)");
-    OpenSim_DECLARE_PROPERTY(kp_torsion, double, "Proportional tracking gain (Torsion)");
-    OpenSim_DECLARE_PROPERTY(kd_torsion, double, "Derivative tracking gain (Torsion)");
-    
-    OpenSim_DECLARE_PROPERTY(K_vor, double, "Vestibulo-Ocular Reflex Gain");
-    OpenSim_DECLARE_PROPERTY(K_cor, double, "Cervico-Ocular Reflex Gain");
+    // --- 1. World-Space Visual Target, Scene Motion & Eyes-Open Gating ---
+    OpenSim_DECLARE_PROPERTY(target_location, SimTK::Vec3,
+        "3D fixation target coordinates [m] in Ground/World frame (default: (2.0, 1.55, 0.0))");
+    OpenSim_DECLARE_PROPERTY(target_velocity_world, SimTK::Vec3,
+        "3D fixation target linear velocity [m/s] in Ground/World frame for smooth pursuit (default: (0,0,0))");
+    OpenSim_DECLARE_PROPERTY(target_is_head_relative_offset, bool,
+        "If true, target_location is interpreted as a world-aligned offset from initial cyclopean eye station at t=0 (default: true)");
+    OpenSim_DECLARE_PROPERTY(eyes_open, bool,
+        "Master visual transduction gate: true=Eyes Open (EO), false=Eyes Closed / Darkness (EC) (default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_visual_horizon, bool,
+        "Enable peripheral/full-field visual horizon orientation cue in addition to point foveation (default: true)");
+    OpenSim_DECLARE_PROPERTY(visual_scene_omega_world, SimTK::Vec3,
+        "Virtual surround rotational velocity [rad/s] in Ground frame for moving-room conflict protocols (default: (0,0,0))");
+    OpenSim_DECLARE_PROPERTY(visual_scene_vel_world, SimTK::Vec3,
+        "Virtual surround linear velocity [m/s] in Ground frame for optic-flow conflict protocols (default: (0,0,0))");
+
+    // --- 2. Brainstem Reflex & Pursuit/Saccade/Vergence Gains (Coordinate-Free Scalars) ---
+    OpenSim_DECLARE_PROPERTY(K_avor, double,
+        "3-neuron Angular Vestibulo-Ocular Reflex (aVOR) dimensionless gain (default: 0.98)");
+    OpenSim_DECLARE_PROPERTY(avor_torsion_gain, double,
+        "Torsional ocular counter-rotation fraction along line of sight in [0, 1] (human ~0.60; default: 0.65)");
+    OpenSim_DECLARE_PROPERTY(K_tvor, double,
+        "Otolith/observer Translational VOR (tVOR) dimensionless gain scaled by 1/D_hat (default: 0.95)");
+    OpenSim_DECLARE_PROPERTY(K_cor, double,
+        "Cervico-Ocular Reflex (COR) dimensionless gain from decoded cervical spindle velocity (default: 0.08)");
+    OpenSim_DECLARE_PROPERTY(K_pursuit, double,
+        "Floccular/MSTd smooth pursuit & optokinetic retinal-slip velocity gain (default: 0.92)");
+    OpenSim_DECLARE_PROPERTY(K_foveal_pos, double,
+        "Continuous foveal fixation vernier drift-correction gain [1/s] (default: 8.5)");
+    OpenSim_DECLARE_PROPERTY(saccade_vmax, double,
+        "PPRF/riMLF burst-neuron asymptotic peak angular speed [rad/s] (~550 deg/s = 9.6 rad/s; default: 9.6)");
+    OpenSim_DECLARE_PROPERTY(saccade_theta0, double,
+        "Bahill main-sequence burst saturation scale [rad] (~8 deg = 0.14 rad; default: 0.14)");
+    OpenSim_DECLARE_PROPERTY(saccade_deadzone_rad, double,
+        "Foveal deadzone radius [rad] below which omnipause neurons suppress saccadic bursts (~0.6 deg; default: 0.010)");
+    OpenSim_DECLARE_PROPERTY(K_vergence, double,
+        "Supraoculomotor Area (SOA) binocular disparity vergence velocity gain [1/s] (default: 6.5)");
+    OpenSim_DECLARE_PROPERTY(listing_L2_vergence_tilt, double,
+        "Binocular L2 extension coefficient tilting Listing's plane temporally with vergence (default: 0.25)");
+    OpenSim_DECLARE_PROPERTY(K_listing_plane, double,
+        "Donders/Listing plane torsional restoring rate [1/s] orthogonal to S^2 sightline (default: 14.0)");
+
+    // --- 3. Axonal Latencies, Neural Integrator & Depth Estimation Time Constants ---
+    OpenSim_DECLARE_PROPERTY(tau_retinal_filter, double,
+        "Retinal photoreceptor/ganglion transduction low-pass time constant [s] (default: 0.008)");
+    OpenSim_DECLARE_PROPERTY(tau_visual_delay, double,
+        "Retino-pretectal/cortical visual processing delay [s] (default: 0.038)");
+    OpenSim_DECLARE_PROPERTY(tau_avor_delay, double,
+        "3-neuron vestibulo-ocular arc axonal/synaptic delay [s] (default: 0.007)");
+    OpenSim_DECLARE_PROPERTY(tau_tvor_delay, double,
+        "Otolith-ocular translational reflex delay [s] (default: 0.012)");
+    OpenSim_DECLARE_PROPERTY(tau_cor_delay, double,
+        "Propriospinal cervico-ocular reflex delay [s] (default: 0.015)");
+    OpenSim_DECLARE_PROPERTY(tau_eom_prop_delay, double,
+        "Trigeminal V1 extraocular spindle afferent delay [s] (default: 0.004)");
+    OpenSim_DECLARE_PROPERTY(tau_neural_integrator, double,
+        "Brainstem NPH/INC oculomotor neural integrator dark-drift leak time constant [s] (default: 22.0)");
+    OpenSim_DECLARE_PROPERTY(tau_slide, double,
+        "Robinson post-saccadic glissade/slide viscoelastic relaxation time constant [s] (default: 0.045)");
+    OpenSim_DECLARE_PROPERTY(prior_fixation_distance, double,
+        "Context/prior viewing distance D_prior [m] used as weak tether in darkness (default: 1.5)");
+    OpenSim_DECLARE_PROPERTY(tau_depth_est, double,
+        "Binocular vergence + motion-parallax inverse-depth estimator time constant [s] (default: 0.080)");
+    OpenSim_DECLARE_PROPERTY(w_parallax_depth, double,
+        "Online otolith-retinal-slip motion parallax cross-calibration gain for 1/D_hat (default: 1.5)");
+
+    // --- 4. QP-Free Motoneuron Pool, EOM Proprioception & Noise Properties ---
+    OpenSim_DECLARE_PROPERTY(eom_tonus_excitation, double,
+        "Primary-position resting tonic excitation target for extraocular muscles in [0.02, 0.20] (default: 0.06)");
+    OpenSim_DECLARE_PROPERTY(tau_motoneuron_ode, double,
+        "Oculomotor nuclei (III, IV, VI) motoneuron synaptic time constant [s] (default: 0.002)");
+    OpenSim_DECLARE_PROPERTY(k_eom_act_lead, double,
+        "Motoneuron pulse-lead compensation factor [s] matching EOM activation dynamics (default: 0.010)");
+    OpenSim_DECLARE_PROPERTY(w_eom_spindle_obs, double,
+        "Trigeminal EOM spindle proprioceptive calibration rate [1/s] into corollary-discharge eye observer (default: 1.5)");
+    OpenSim_DECLARE_PROPERTY(enable_eom_fusimotor, bool,
+        "Enable alpha-gamma coactivation of extraocular muscle spindles (default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_saccades, bool,
+        "Enable PPRF/riMLF fast saccadic burst pathway (default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_avor_pvp_gating, bool,
+        "Enable Roy & Cullen PVP vestibular suppression during active gaze shifts (default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_sensor_noise, bool,
+        "Enable retinal & extraocular sensory/motor noise (default: false)");
+    OpenSim_DECLARE_PROPERTY(noise_seed, int,
+        "Deterministic PRNG seed for ocular noise bank (default: 108)");
+    OpenSim_DECLARE_PROPERTY(noise_scale, double,
+        "Global amplitude scale for ocular sensory/motor noise (default: 1.0)");
 
     FixationController();
-    ~FixationController() override = default;
 
-    void computeControls(const SimTK::State& s, SimTK::Vector& controls) const override;
+    // --- Stage::Velocity Inter-Controller & Diagnostic Outputs (Zero Algebraic Loops) ---
+    OpenSim_DECLARE_OUTPUT(right_eye_rotvec_head, SimTK::Vec3, getRightEyeRotvecHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(left_eye_rotvec_head, SimTK::Vec3, getLeftEyeRotvecHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(conjugate_gaze_rotvec_head, SimTK::Vec3, getConjugateGazeRotvecHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(conjugate_eye_omega_head, SimTK::Vec3, getConjugateEyeOmegaHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(delayed_eye_omega_head, SimTK::Vec3, getDelayedEyeOmegaHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(delayed_retinal_slip_head, SimTK::Vec3, getDelayedRetinalSlipHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(delayed_foveal_error_head, SimTK::Vec3, getDelayedFovealErrorHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(visual_up_head, SimTK::Vec3, getVisualUpHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(estimated_inv_depth, double, getEstimatedInvDepth, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(vergence_angle_rad, double, getVergenceAngleRad, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(saccade_burst_gate, double, getSaccadeBurstGate, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(eyes_open_gate, double, getEyesOpenGate, SimTK::Stage::Velocity);
+
+    OpenSim_DECLARE_OUTPUT(dbg_right_gaze_err_deg, double, getDbgRightGazeErrDeg, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(dbg_left_gaze_err_deg, double, getDbgLeftGazeErrDeg, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(dbg_listing_torsion_deg, double, getDbgListingTorsionDeg, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(dbg_avor_omega_head, SimTK::Vec3, getDbgAvorOmegaHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(dbg_tvor_omega_head, SimTK::Vec3, getDbgTvorOmegaHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(dbg_cor_omega_head, SimTK::Vec3, getDbgCorOmegaHead, SimTK::Stage::Velocity);
+
+    SimTK::Vec3 getRightEyeRotvecHead(const SimTK::State& state) const;
+    SimTK::Vec3 getLeftEyeRotvecHead(const SimTK::State& state) const;
+    SimTK::Vec3 getConjugateGazeRotvecHead(const SimTK::State& state) const;
+    SimTK::Vec3 getConjugateEyeOmegaHead(const SimTK::State& state) const;
+    SimTK::Vec3 getDelayedEyeOmegaHead(const SimTK::State& state) const;
+    SimTK::Vec3 getDelayedRetinalSlipHead(const SimTK::State& state) const;
+    SimTK::Vec3 getDelayedFovealErrorHead(const SimTK::State& state) const;
+    SimTK::Vec3 getVisualUpHead(const SimTK::State& state) const;
+    double getEstimatedInvDepth(const SimTK::State& state) const;
+    double getVergenceAngleRad(const SimTK::State& state) const;
+    double getSaccadeBurstGate(const SimTK::State& state) const;
+    double getEyesOpenGate(const SimTK::State& state) const;
+
+    double getDbgRightGazeErrDeg(const SimTK::State& state) const;
+    double getDbgLeftGazeErrDeg(const SimTK::State& state) const;
+    double getDbgListingTorsionDeg(const SimTK::State& state) const;
+    SimTK::Vec3 getDbgAvorOmegaHead(const SimTK::State&) const { return dbg_last_avor_omega_H; }
+    SimTK::Vec3 getDbgTvorOmegaHead(const SimTK::State&) const { return dbg_last_tvor_omega_H; }
+    SimTK::Vec3 getDbgCorOmegaHead(const SimTK::State&) const { return dbg_last_cor_omega_H; }
+
+    void computeControls(const SimTK::State& state, SimTK::Vector& controls) const override;
+    void computeStateVariableDerivatives(const SimTK::State& state) const override;
+
+protected:
+    void extendAddToSystem(SimTK::MultibodySystem& system) const override;
     void extendConnectToModel(Model& model) override;
-    void extendInitStateFromProperties(SimTK::State& s) const override;
+    void extendInitStateFromProperties(SimTK::State& state) const override;
 
 private:
     void constructProperties();
-    void initializeGeometryAndBaseline(const SimTK::State& s) const;
-    
-    mutable bool is_initialized{false};
-    mutable double last_jacobian_update_time{-1.0};
-    
-    mutable std::vector<int> r_eye_muscle_indices;
-    mutable std::vector<int> l_eye_muscle_indices;
-    mutable SimTK::Matrix J_r;
-    mutable SimTK::Matrix J_l;
+    void initializeEyeGeometry(const SimTK::State& state) const;
+
+    struct EyePlantCache {
+        const Body* body = nullptr;
+        std::vector<const Coordinate*> coords;            // 3 discovered intrinsic ocular coordinates
+        SimTK::Vec3 orbit_pos_H{0.0};                     // Orbit center station in skull frame H [m]
+        SimTK::Mat33 R_E0_H{1.0};                         // Resting eye-to-skull rotation matrix
+        SimTK::Vec3 fovea_dir_E{1.0, 0.0, 0.0};           // Anatomical optical axis in local eye frame E
+        SimTK::Mat33 J_omega_0{1.0};                      // 3x3 angular Jacobian qdot -> omega_{E/H}^H at q=0
+        SimTK::Mat33 J_omega_inv_0{1.0};                  // 3x3 inverse of J_omega_0
+        SimTK::Mat33 inertia_H{4.32e-7};                  // 3x3 globe rotational inertia in skull frame [kg*m^2]
+        SimTK::Mat33 K_plant_H{0.005};                    // 3x3 total passive+tonic orbital stiffness [N*m/rad]
+        SimTK::Mat33 K_cubic_H{0.0};                      // 3x3 nonlinear radial stiffening tensor [N*m/rad^3]
+        SimTK::Mat33 B_plant_H{3.5e-4};                   // 3x3 passive+tonic orbital viscosity [N*m*s/rad]
+
+        int num_muscles = 0;
+        std::vector<int> actuator_slot;                   // Index in FixationController's actuator socket
+        std::vector<const Muscle*> muscles;
+        std::vector<double> f_max;                        // Active isometric force at rest [N]
+        std::vector<double> f_pass_0;                     // Passive fiber force at q=0 [N]
+        std::vector<double> u_min;                        // Muscle minimum activation
+        std::vector<double> u0_tonus;                     // Balanced tonic resting excitation in [u_min, 0.25]
+        std::vector<double> l_opt;
+        std::vector<double> base_ia_rate;
+        std::vector<double> base_ii_rate;
+        std::vector<const OpenSim::Output<double>*> ia_outputs;
+        std::vector<const OpenSim::Output<double>*> ii_outputs;
+        std::vector<const StateVariable*> sv_gamma_dyn;
+        std::vector<const StateVariable*> sv_gamma_stat;
+
+        double ma_0[3][6] = {{0.0}};                      // Generalized moment arms d x 6 at q=0 [m]
+        double ma_d1[3][6][3] = {{{0.0}}};                // 1st-order pulley/moment-arm slopes d(ma)/dq_k
+        double decoder_prop[3][6] = {{0.0}};              // 3x6 spindle-to-q_eye kinematic pseudoinverse
+    };
+
+    struct OcularHistoryRecord {
+        bool valid = false;
+        SimTK::Vec3 ret_err_E[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
+        SimTK::Vec3 ret_slip_E[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
+        SimTK::Vec3 vis_up_E[2] = {SimTK::Vec3(0.0, 1.0, 0.0), SimTK::Vec3(0.0, 1.0, 0.0)};
+        SimTK::Mat33 est_R_EH[2] = {SimTK::Mat33(1.0), SimTK::Mat33(1.0)};
+        SimTK::Vec3 est_omega_EH_H[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
+        SimTK::Vec3 vest_omega_H{0.0};
+        SimTK::Vec3 neck_omega_H{0.0};
+        SimTK::Vec3 head_vel_H{0.0};
+        SimTK::Vec3 eom_prop_xi_H[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
+        SimTK::Vec3 eom_prop_om_H[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
+        double eyes_open_env = 1.0;
+    };
+
+    OcularHistoryRecord sampleHistory(double t_now, double delay_s) const;
+
+    void evaluateOcularCore(
+        const SimTK::State& state,
+        SimTK::Vec3 out_tau_des_H[2],
+        SimTK::Vec3 out_ni_dot_H[2],
+        SimTK::Vec3 out_slide_dot_H[2],
+        SimTK::Vec3 out_obs_xi_dot_H[2],
+        SimTK::Vec3 out_obs_om_dot_H[2],
+        SimTK::Vec3 out_ret_err_filt_dot_E[2],
+        SimTK::Vec3 out_ret_slip_filt_dot_E[2],
+        SimTK::Vec3 out_pursuit_vel_dot_H[2],
+        double& out_inv_depth_dot,
+        double& out_eyes_gate_dot,
+        double& out_burst_gate_dot,
+        double out_u_target[2][6]) const;
+
+    void allocateEyeMuscles(
+        int eye_idx,
+        const SimTK::Vec3& est_xi_H,
+        const SimTK::Vec3& est_om_H,
+        const SimTK::Vec3& tau_des_H,
+        double burst_gate,
+        double out_u[6]) const;
+
+    mutable bool is_initialized = false;
+    mutable const Body* cached_skull = nullptr;
+    mutable SimTK::Vec3 baseline_cyclopean_world{0.0};
+    mutable SimTK::Mat33 baseline_R_HW{1.0};
+    mutable SimTK::Mat33 baseline_R_TH{1.0};
+    mutable SimTK::Vec3 primary_gaze_H{1.0, 0.0, 0.0};
+    mutable SimTK::Vec3 interocular_axis_H{0.0, 0.0, 1.0};
+    mutable double interpupillary_distance_m = 0.068;
+    mutable EyePlantCache eye_cache[2];                   // 0 = Right Eye, 1 = Left Eye
+
+    // Inter-controller sensory outputs from HeadNeckNeuralController (discovered dynamically, zero link dependency)
+    mutable const OpenSim::Output<SimTK::Vec3>* hn_vest_omega_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* hn_mahony_rot_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* hn_obs_vel_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* hn_neck_omega_out = nullptr;
+
+    // Cached state variable pointers for O(1) runtime access
+    mutable const StateVariable* sv_ni_xi[2][3] = {{nullptr}};
+    mutable const StateVariable* sv_slide[2][3] = {{nullptr}};
+    mutable const StateVariable* sv_obs_xi[2][3] = {{nullptr}};
+    mutable const StateVariable* sv_obs_om[2][3] = {{nullptr}};
+    mutable const StateVariable* sv_ret_err_E[2][3] = {{nullptr}};
+    mutable const StateVariable* sv_ret_slip_E[2][3] = {{nullptr}};
+    mutable const StateVariable* sv_pursuit_vel_H[2][3] = {{nullptr}};
+    mutable const StateVariable* sv_mn_u[2][6] = {{nullptr}};
+    mutable const StateVariable* sv_inv_depth = nullptr;
+    mutable const StateVariable* sv_eyes_gate = nullptr;
+    mutable const StateVariable* sv_burst_gate = nullptr;
+    mutable const StateVariable* sv_avor_lead[3] = {nullptr};
+
+    mutable std::deque<std::pair<double, OcularHistoryRecord>> history;
+    mutable SimTK::Vector scratch_m_ctrl{1, 0.0};
+
+    mutable SimTK::Vec3 dbg_last_avor_omega_H{0.0};
+    mutable SimTK::Vec3 dbg_last_tvor_omega_H{0.0};
+    mutable SimTK::Vec3 dbg_last_cor_omega_H{0.0};
+
+    struct OcularNoiseBank {
+        static constexpr double kDt = 0.005;
+        static constexpr int kChannels = 28;              // 12 retinal + 12 EOM motor + 4 EOM spindle
+        int cached_seed = -1;
+        int num_knots = 0;
+        std::mt19937_64 rng;
+        double alpha = 0.78;
+        double sigma = 0.625;
+        double bspline_norm = 1.0;
+        double state_vals[kChannels] = {0.0};
+        std::vector<double> knots;
+
+        void ensureCapacity(double t_sec, int seed) {
+            if (cached_seed != seed || num_knots == 0) {
+                cached_seed = seed;
+                num_knots = 0;
+                knots.clear();
+                rng.seed(static_cast<std::uint64_t>(static_cast<std::uint32_t>(seed)) + 0x517cc1b727220a95ULL);
+                alpha = std::exp(-kDt / 0.015);
+                sigma = std::sqrt(std::max(0.0, 1.0 - alpha * alpha));
+                bspline_norm = 1.0 / std::sqrt(std::max(0.1, (18.0 + 16.0 * alpha + 2.0 * alpha * alpha) / 36.0));
+                std::normal_distribution<double> n01(0.0, 1.0);
+                for (int c = 0; c < kChannels; ++c) state_vals[c] = n01(rng);
+                knots.insert(knots.end(), state_vals, state_vals + kChannels);
+                num_knots = 1;
+            }
+            const int needed = static_cast<int>(std::floor(std::max(0.0, t_sec) / kDt)) + 4;
+            if (num_knots >= needed) return;
+            std::normal_distribution<double> n01(0.0, 1.0);
+            const int add = std::max(128, needed - num_knots);
+            const size_t old_sz = knots.size();
+            knots.resize(old_sz + static_cast<size_t>(add * kChannels));
+            for (int k = 0; k < add; ++k) {
+                double* dst = knots.data() + old_sz + static_cast<size_t>(k * kChannels);
+                for (int c = 0; c < kChannels; ++c) {
+                    state_vals[c] = alpha * state_vals[c] + sigma * n01(rng);
+                    dst[c] = state_vals[c];
+                }
+            }
+            num_knots += add;
+        }
+
+        double eval(double t_sec, int ch) const {
+            if (ch < 0 || ch >= kChannels || num_knots < 4) return 0.0;
+            const double u = std::max(0.0, t_sec) / kDt;
+            const int k = std::clamp(static_cast<int>(std::floor(u)), 0, num_knots - 3);
+            const double f = u - static_cast<double>(k);
+            const int k0 = std::max(0, k - 1);
+            const double p0 = knots[static_cast<size_t>(k0 * kChannels + ch)];
+            const double p1 = knots[static_cast<size_t>(k * kChannels + ch)];
+            const double p2 = knots[static_cast<size_t>((k + 1) * kChannels + ch)];
+            const double p3 = knots[static_cast<size_t>((k + 2) * kChannels + ch)];
+            const double f2 = f * f, f3 = f2 * f, omf = 1.0 - f;
+            return bspline_norm * (
+                (omf * omf * omf) * p0
+                + (3.0 * f3 - 6.0 * f2 + 4.0) * p1
+                + (-3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0) * p2
+                + f3 * p3) / 6.0;
+        }
+    };
+    mutable OcularNoiseBank noise_bank;
 };
 
-}
+} // namespace OpenSim
 
-#endif
+#endif // OPENSIM_FIXATION_CONTROLLER_H_

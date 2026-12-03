@@ -1,0 +1,326 @@
+{
+  "champion_json": "D:\\Akademik\\PhD_Thesis\\OpenSim\\HeadNeck_Control_w_Sensors_Opensim4_6\\logs\\kuo20_coop_unified_champion.json",
+  "r0_c1_m": [
+    -0.07604,
+    0.46992,
+    0.0
+  ],
+  "wall_s": 338.78,
+  "trunk_cases": [
+    {
+      "name": "trunk_pitch_+25_u0",
+      "urgency": 0.0,
+      "aborted": false,
+      "c1_max_drift_mm": 25.777,
+      "trunk_hold_rx_ry_rz_deg": [
+        -0.0,
+        -0.0,
+        25.0
+      ],
+      "head_world_hold_rx_ry_rz_deg": [
+        -0.0,
+        0.0,
+        20.06
+      ],
+      "head_world_hold_norm_deg": 20.06,
+      "head_world_peak_norm_deg": 38.21,
+      "neck_rel_hold_rx_ry_rz_deg": [
+        -0.0,
+        0.0,
+        -4.94
+      ],
+      "max_a_frob_err": 0.0,
+      "end_a_frob_err": 0.0,
+      "hold_mean_act": 0.0726,
+      "mot_file": "state_files\\trunk_c1_mot\\trunk_pitch_+25_u0_with_muscles.mot",
+      "n_rows": 251,
+      "n_cols": 129,
+      "wall_s": 54.54
+    },
+    {
+      "name": "trunk_pitch_+25_u1",
+      "urgency": 1.0,
+      "aborted": false,
+      "c1_max_drift_mm": 28.744,
+      "trunk_hold_rx_ry_rz_deg": [
+        -0.0,
+        -0.0,
+        25.0
+      ],
+      "head_world_hold_rx_ry_rz_deg": [
+        0.11,
+        0.0,
+        0.5
+      ],
+      "head_world_hold_norm_deg": 0.51,
+      "head_world_peak_norm_deg": 5.06,
+      "neck_rel_hold_rx_ry_rz_deg": [
+        0.11,
+        -0.02,
+        -24.5
+      ],
+      "max_a_frob_err": 0.0,
+      "end_a_frob_err": 0.0,
+      "hold_mean_act": 0.0843,
+      "mot_file": "state_files\\trunk_c1_mot\\trunk_pitch_+25_u1_with_muscles.mot",
+      "n_rows": 251,
+      "n_cols": 129,
+      "wall_s": 94.4
+    },
+    {
+      "name": "trunk_roll_+25_u0",
+      "urgency": 0.0,
+      "aborted": false,
+      "c1_max_drift_mm": 26.847,
+      "trunk_hold_rx_ry_rz_deg": [
+        25.0,
+        0.0,
+        -0.0
+      ],
+      "head_world_hold_rx_ry_rz_deg": [
+        53.8,
+        -7.91,
+        0.11
+      ],
+      "head_world_hold_norm_deg": 54.38,
+      "head_world_peak_norm_deg": 54.59,
+      "neck_rel_hold_rx_ry_rz_deg": [
+        28.84,
+        -7.49,
+        1.78
+      ],
+      "max_a_frob_err": 0.0,
+      "end_a_frob_err": 0.0,
+      "hold_mean_act": 0.0615,
+      "mot_file": "state_files\\trunk_c1_mot\\trunk_roll_+25_u0_with_muscles.mot",
+      "n_rows": 251,
+      "n_cols": 129,
+      "wall_s": 86.11
+    },
+    {
+      "name": "trunk_roll_+25_u1",
+      "urgency": 1.0,
+      "aborted": false,
+      "c1_max_drift_mm": 25.286,
+      "trunk_hold_rx_ry_rz_deg": [
+        25.0,
+        0.0,
+        -0.0
+      ],
+      "head_world_hold_rx_ry_rz_deg": [
+        0.6,
+        1.57,
+        -0.67
+      ],
+      "head_world_hold_norm_deg": 1.81,
+      "head_world_peak_norm_deg": 6.46,
+      "neck_rel_hold_rx_ry_rz_deg": [
+        -24.4,
+        1.4,
+        -1.0
+      ],
+      "max_a_frob_err": 0.0,
+      "end_a_frob_err": 0.0,
+      "hold_mean_act": 0.1281,
+      "mot_file": "state_files\\trunk_c1_mot\\trunk_roll_+25_u1_with_muscles.mot",
+      "n_rows": 251,
+      "n_cols": 129,
+      "wall_s": 136.02
+    },
+    {
+      "name": "trunk_yaw_+40_u0",
+      "urgency": 0.0,
+      "aborted": false,
+      "c1_max_drift_mm": 5.55,
+      "trunk_hold_rx_ry_rz_deg": [
+        -0.0,
+        40.0,
+        -0.0
+      ],
+      "head_world_hold_rx_ry_rz_deg": [
+        2.66,
+        28.47,
+        -1.96
+      ],
+      "head_world_hold_norm_deg": 28.67,
+      "head_world_peak_norm_deg": 30.82,
+      "neck_rel_hold_rx_ry_rz_deg": [
+        3.14,
+        -11.51,
+        -0.93
+      ],
+      "max_a_frob_err": 0.0,
+      "end_a_frob_err": 0.0,
+      "hold_mean_act": 0.0529,
+      "mot_file": "state_files\\trunk_c1_mot\\trunk_yaw_+40_u0_with_muscles.mot",
+      "n_rows": 251,
+      "n_cols": 129,
+      "wall_s": 66.7
+    },
+    {
+      "name": "trunk_yaw_+40_u1",
+      "urgency": 1.0,
+      "aborted": false,
+      "c1_max_drift_mm": 25.659,
+      "trunk_hold_rx_ry_rz_deg": [
+        -0.0,
+        40.0,
+        -0.0
+      ],
+      "head_world_hold_rx_ry_rz_deg": [
+        1.26,
+        1.62,
+        -1.94
+      ],
+      "head_world_hold_norm_deg": 2.83,
+      "head_world_peak_norm_deg": 14.56,
+      "neck_rel_hold_rx_ry_rz_deg": [
+        1.89,
+        -38.37,
+        -1.42
+      ],
+      "max_a_frob_err": 0.0,
+      "end_a_frob_err": 0.0,
+      "hold_mean_act": 0.1667,
+      "mot_file": "state_files\\trunk_c1_mot\\trunk_yaw_+40_u1_with_muscles.mot",
+      "n_rows": 251,
+      "n_cols": 129,
+      "wall_s": 136.24
+    },
+    {
+      "name": "trunk_3d_Y35_P18_R15_u1",
+      "urgency": 1.0,
+      "aborted": false,
+      "c1_max_drift_mm": 40.504,
+      "trunk_hold_rx_ry_rz_deg": [
+        8.96,
+        36.87,
+        21.92
+      ],
+      "head_world_hold_rx_ry_rz_deg": [
+        -0.99,
+        3.14,
+        1.63
+      ],
+      "head_world_hold_norm_deg": 3.67,
+      "head_world_peak_norm_deg": 14.17,
+      "neck_rel_hold_rx_ry_rz_deg": [
+        -9.79,
+        -33.43,
+        -20.85
+      ],
+      "max_a_frob_err": 0.0,
+      "end_a_frob_err": 0.0,
+      "hold_mean_act": 0.1839,
+      "mot_file": "state_files\\trunk_c1_mot\\trunk_3d_Y35_P18_R15_u1_with_muscles.mot",
+      "n_rows": 251,
+      "n_cols": 129,
+      "wall_s": 134.06
+    },
+    {
+      "name": "trunk_c1_pitch_roll_yaw_showcase_u1",
+      "urgency": 1.0,
+      "aborted": false,
+      "c1_max_drift_mm": 26.321,
+      "head_world_peak_norm_deg": 14.46,
+      "head_world_rms_norm_deg": 5.98,
+      "hold_mean_act": 0.1127,
+      "segment_holds": {
+        "pitch_+25": {
+          "trunk_deg": [
+            -0.0,
+            -0.0,
+            25.0
+          ],
+          "head_world_deg": [
+            0.0,
+            -0.0,
+            1.61
+          ],
+          "head_world_norm_deg": 1.61,
+          "neck_rel_deg": [
+            -0.0,
+            -0.0,
+            -23.39
+          ]
+        },
+        "pitch_-20": {
+          "trunk_deg": [
+            -0.0,
+            -0.0,
+            -20.0
+          ],
+          "head_world_deg": [
+            -0.06,
+            0.29,
+            0.6
+          ],
+          "head_world_norm_deg": 0.67,
+          "neck_rel_deg": [
+            -0.11,
+            0.27,
+            20.58
+          ]
+        },
+        "roll_+25": {
+          "trunk_deg": [
+            25.0,
+            0.0,
+            0.0
+          ],
+          "head_world_deg": [
+            0.49,
+            1.84,
+            -0.51
+          ],
+          "head_world_norm_deg": 1.97,
+          "neck_rel_deg": [
+            -24.51,
+            1.7,
+            -0.91
+          ]
+        },
+        "roll_-25": {
+          "trunk_deg": [
+            -25.0,
+            -0.0,
+            -0.0
+          ],
+          "head_world_deg": [
+            -1.6,
+            -1.38,
+            -0.27
+          ],
+          "head_world_norm_deg": 2.13,
+          "neck_rel_deg": [
+            23.39,
+            -1.3,
+            -0.56
+          ]
+        },
+        "yaw_+35": {
+          "trunk_deg": [
+            -0.0,
+            35.0,
+            -0.0
+          ],
+          "head_world_deg": [
+            -1.02,
+            4.66,
+            -1.63
+          ],
+          "head_world_norm_deg": 5.04,
+          "neck_rel_deg": [
+            -0.48,
+            -30.33,
+            -1.88
+          ]
+        }
+      },
+      "mot_file": "state_files\\trunk_c1_mot\\trunk_c1_pitch_roll_yaw_showcase_u1_with_muscles.mot",
+      "n_rows": 1001,
+      "n_cols": 129,
+      "wall_s": 331.04
+    }
+  ]
+}
