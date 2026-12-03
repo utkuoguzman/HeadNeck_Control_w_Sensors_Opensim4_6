@@ -165,4 +165,20 @@ The next development milestones follow a strict staged sequence from numerical 2
 
 ## 📄 Literature References & License
 
+### Biological Sensorimotor Noise Calibration (`BiologicalNoiseBank`)
+
+Complete 9-channel Ornstein-Uhlenbeck + 5 ms Cubic B-Spline noise calibration:
+
+| Sensor / Motor Channel (Bank Index) | $\tau$ [ms] | Base Floor & Signal-Dependent CV | Literature Calibration |
+| :--- | :---: | :--- | :--- |
+| Regular Semicircular Canal (`0–5`) | `15` | `base 0.010 rad/s, 2.5% CV` | Karmali 2016; Sadeghi 2007 |
+| Irregular Semicircular Canal (`6–11`) | `12` | `base 0.020 rad/s, 5.0% CV` | Sadeghi 2007 (high-CV calyx) |
+| Regular Otolith (`12–17`, averaged) | `20` | `base 0.030 m/s², 0.4% CV` | Fernandez & Goldberg 1976 |
+| Irregular Otolith (`18–23`, averaged) | `15` | `base 0.055 m/s², 1.5% CV` | Yu et al. 2012 |
+| Spindle Group Ia (`24 .. 24+M-1`) | `20` | `0.35 pps·env, 2.5% CV` | Ribot-Ciscar 2000; Edin 1990 |
+| Spindle Group II / Cuneate (`24+M .. +2M-1`) | `30` | `0.20 pps·env, 1.5% CV` | Burke 1978; Prochazka 1999 |
+| GTO Group Ib (`+3M .. +4M-1`, if enabled) | `20` | `0.25 pps·env, 1.5% CV` | Mileusnic & Loeb 2009 |
+| Ligament Mechanoreceptors (`4 ch at tail`) | `25` | `0.005·env, 4.0% CV` | Solomonow 2004; Grigg 1994 |
+| Motor Signal-Dependent Noise (`+2M .. +3M-1`) | `60` | `(0.0015 ⊕ 3.5% CV)·mot_sz` | Harris & Wolpert 1998; Faisal 2008 |
+
 Licensed under **GNU GPL v3.0** ([LICENSE](LICENSE)). Full bibliography (Happee 2017/2023, Schneider 2015, Kuo 2019, Mileusnic 2006, Lin & Crago 2002, Mahony 2008, Cullen 2012, Mortensen 2018, Vasavada 1998, Zheng 2021) is detailed in [`docs/neuromotor_control_architecture_c4.md`](docs/neuromotor_control_architecture_c4.md).
