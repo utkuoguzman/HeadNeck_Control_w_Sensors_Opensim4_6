@@ -106,6 +106,7 @@
               <button onclick="selectTab('sub1')" id="tab-sub1" class="px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200">Sub4: Cortex / VL-VA Thalamus</button>
               <button onclick="selectTab('sub7')" id="tab-sub7" class="px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200">Sub5: Alpha Motoneurons (C1-C8 Spinal Cord)</button>
               <button onclick="selectTab('sub6_plant')" id="tab-sub6_plant" class="px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200">Sub6: Musculoskeletal System</button>
+              <button onclick="selectTab('sub8_eye')" id="tab-sub8_eye" class="px-2.5 py-1 text-[13px] font-medium rounded border border-cyan-600 bg-cyan-50 text-cyan-900 hover:bg-cyan-100">👁️ Sub7: Binocular Vision &amp; Oculomotor</button>
             </div>
           </div>
         </div>
@@ -2624,8 +2625,6 @@ diff_4c    = evalProperLead(73..78, vol_diff_y/pos/vel, 0.0145);`
         purpose: "Purpose: To illustrate the branched CN VIII vestibular nerve carrying fast irregular (2.0 ms) and regular (3.0 ms) afferents.",
         steps: [
           {
-            text: "Send fast Irregular canal and otolith estimates across Branch 2A→2B (2.0 ms) to Brainstem Vestibular Nuclei using slots 0..5.",
-            latex: String.raw`C_{2A\to 2B}(s) = \frac{1 + \tau_{z,2a}s}{1 + \tau_{p,2a}s}, \qquad \tau_{2a} = 2.0\text{ ms}`,
             pseudo:
 `omega_irr_comp = evalProperLead(0..2, omega_irr, 0.0020);
 oto_irr_comp   = evalProperLead(3..5, f_oto_irr, 0.0020);`
@@ -3584,6 +3583,368 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
         params: [
           "τ_5B = 0.0025 s (2.5 ms) : Matched delay for physical & reference spindles"
         ]
+      },
+      s4_vis_fusion: {
+        type: "🔭 Sub3(B) Closed-Loop Visual-Vestibular Fusion & Online Scalar Depth Belief (1/D̂)",
+        title: "🔭 Visual-Vestibular Retinal-Slip, Horizon & 1/D̂ Parallax Fusion (Peterka Conflict Gate)",
+        purpose: "Purpose: To fuse 38 ms-delayed binocular retinal slip, scene verticality, and 1/D̂ translational motion parallax into the cerebellar SE₂(3) Mahony observer—eliminating low-frequency canal/azimuth drift when Eyes Open (EO) while rejecting moving-room visual conflict.",
+        steps: [
+          {
+            text: "Reconstruct visually implied head angular velocity orthogonal to the cyclopean sightline ĝ_H by subtracting phase-matched delayed corollary-discharge eye velocity ω̂_E/H and adding 1/D̂ translational parallax.",
+            latex: String.raw`\boldsymbol{\omega}_{H,\text{vis},\perp}^{H} = -\boldsymbol{\omega}_{\text{slip,del}}^{H} - \hat{\boldsymbol{\omega}}_{E/H,\perp}^{H}(t-\tau_{\text{vis}}) + \hat{\mu}_D\,(\hat{\mathbf{v}}_E^{H} \times \hat{\mathbf{g}}^{H}), \qquad \mathbf{e}_{\omega,\text{vis}}^{H} = \boldsymbol{\omega}_{H,\text{vis},\perp}^{H} - \boldsymbol{\omega}_{H,\text{cb},\perp}^{H}`,
+            pseudo:
+`om_vis_impl_H = -slip_H - eye_om_perp + mu_d * cross(v_eye_H, g_H);
+vis_omega_innov_H = om_vis_impl_H - om_H_perp;
+vis_att_err_H = cross(normalize(vis_up_H), exp_up_H);`
+          },
+          {
+            text: "Apply Peterka (2002) Bayesian visual-vestibular conflict down-weighting and saccadic suppression so small slow scene motion entrains posture while large moving-room conflict or active saccades automatically trust vestibular + proprioceptive streams.",
+            latex: String.raw`w_{\text{vis,eff}} = g_{\text{eyes}}\,\frac{1 - 0.90\,g_{\text{sacc}}}{1 + \bigl(\|\mathbf{e}_{\omega,\text{vis}}^{H}\|^2 + 0.5\|\mathbf{e}_{\text{up,vis}}^{H}\|^2\bigr)/\sigma_{\text{conf}}^2}`,
+            pseudo:
+`conf_sq = (normSqr(vis_omega_innov_H) + 0.5*normSqr(vis_att_err_H)) / (sig_conf^2);
+w_vis_eff = eyes_gate * max(0.0, 1.0 - 0.90*sacc_gate) / (1.0 + conf_sq);`
+          },
+          {
+            text: "Inject rotational slip into Mahony ω_fused and velocity storage (vs_omega), horizon into SO(3) tilt innovation, and 1/D̂-weighted translational parallax ĝ_H × (-e_ω,vis) into SE₂(3) linear velocity obs_v.",
+            latex: String.raw`\Delta\dot{\mathbf{v}}_W = K_{v,\text{par}}\,w_{\text{vis,eff}}\,\frac{\hat{\mu}_D}{\hat{\mu}_D^2 + 0.25}\,\hat{\mathbf{R}}_H^W\!\bigl(\hat{\mathbf{g}}^{H} \times (-\mathbf{e}_{\omega,\text{vis}}^{H})\bigr)`,
+            pseudo:
+`w_fused_H += Kp_visual_slip * w_vis_eff * vis_omega_innov_H;
+vs_dot    += 0.25 * Kp_visual_slip * w_vis_eff * vis_omega_innov_H;
+v_lin_dot += Kv_visual_parallax * w_vis_eff * (mu_d/(mu_d^2+0.25)) * (R_est_HW * cross(g_H, -vis_omega_innov_H));`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "enable_visual_fusion = true (strictly 0 when FixationController disabled or eyes_open = false)",
+          "w_visual_mahony = 0.85, Kp_visual_slip = 1.60, Kv_visual_parallax = 2.40",
+          "visual_conflict_sigma = 0.18 rad/s (Peterka moving-room down-weighting scale)",
+          "Outputs: dbg_visual_conflict_weight, dbg_visual_omega_innov_head"
+        ]
+      },
+      s4_eye_cor: {
+        type: "🤝 Sub3(C) Oculomotor Corollary Discharge & EOM Spindle Calibration Observer",
+        title: "🤝 Brainstem/Floccular Eye-in-Orbit Corollary Discharge & Trigeminal V₁ Spindle Fusion",
+        purpose: "Purpose: To estimate 3D eye-in-head orientation R̂_E^H and phase-matched angular velocity ω̂_E/H^H without simulator ground truth—enabling local-feedback saccade braking, smooth pursuit self-motion cancellation, and Roy & Cullen PVP vestibular gating.",
+        steps: [
+          {
+            text: "Evolve internal eye rotation vector ξ̂_E^H from NPH/INC neural-integrator efference copy at 12 ms EOM plant lag, calibrated slowly by 4 ms-delayed Trigeminal V₁ extraocular spindle Ia/II proprioception via kinematic pseudoinverse D_EOM.",
+            latex: String.raw`\dot{\hat{\boldsymbol{\xi}}}_{E}^{H} = \frac{\boldsymbol{\xi}_{\text{NI},E}^{H} - \hat{\boldsymbol{\xi}}_{E}^{H}}{0.012} + w_{\text{sp}}\bigl(\hat{\boldsymbol{\xi}}_{\text{prop},E}^{H}(t-4\text{ ms}) - \hat{\boldsymbol{\xi}}_{E}^{H}\bigr), \qquad \hat{\boldsymbol{\xi}}_{\text{prop},E}^{H} = \mathbf{J}_{\omega,0}\,\mathbf{D}_{\text{EOM}}\,\Delta\tilde{\mathbf{l}}_{\text{II}}`,
+            pseudo:
+`xi_rate = (ni_xi_H[e] - obs_xi_H[e]) / 0.012 + w_eom_spindle_obs * (prop_xi_del - obs_xi_H[e]);
+d(obs_xi_H[e])/dt = xi_rate;`
+          },
+          {
+            text: "Map Lie-algebra rate through exact dexp_SO3 to guarantee kinematic consistency and low-pass at τ_ret = 8 ms so delayed corollary eye velocity is millisecond-phase-matched to delayed retinal slip.",
+            latex: String.raw`\boldsymbol{\omega}_{\text{inst},E}^{H} = \mathrm{d}\exp_{\hat{\boldsymbol{\xi}}_{E}^{H}}\!\bigl(\dot{\hat{\boldsymbol{\xi}}}_{E}^{H}\bigr), \qquad \tau_{\text{ret}}\,\dot{\hat{\boldsymbol{\omega}}}_{E}^{H} = \boldsymbol{\omega}_{\text{inst},E}^{H} - \hat{\boldsymbol{\omega}}_{E}^{H}`,
+            pseudo:
+`om_inst = dexpSO3(obs_xi_H[e], xi_rate);
+d(obs_om_H[e])/dt = (om_inst - obs_om_H[e]) / tau_ret;`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "w_eom_spindle_obs = 1.5 s^-1 (Wang et al. 2007 slow EOM proprioceptive calibration)",
+          "tau_eom_prop_delay = 4.0 ms (Trigeminal V₁ ophthalmic afferent latency)",
+          "Exports: right/left_eye_rotvec_head, conjugate_gaze_rotvec_head, delayed_eye_omega_head"
+        ]
+      },
+      s1_eye_head: {
+        type: "🧭 Sub4 Superior Colliculus Coordinated Eye-Head Gaze Synergy",
+        title: "🧭 Superior Colliculus Eye-Head Gaze Recruitment & Ocular Comfort-Zone Recentering",
+        purpose: "Purpose: To transfer large binocular gaze shifts (> 10° comfort deadzone) smoothly from eccentric eye-in-orbit posture onto the cortical SE(3) head trajectory while aVOR counter-rotates the eyes back to center.",
+        steps: [
+          {
+            text: "Sum corollary conjugate eye eccentricity and delayed foveal error in skull frame H; smoothly extract excess eccentricity above eye_head_deadzone_rad and map to World frame via Mahony R̂_H^W.",
+            latex: String.raw`\boldsymbol{\xi}_{\text{ecc}}^{H} = \hat{\boldsymbol{\xi}}_{\text{conj}}^{H} + \mathbf{e}_{\text{fov}}^{H}, \qquad \Delta\boldsymbol{\xi}_{\text{gaze}}^{W} = g_{\text{eyes}}\,K_{\text{eh}}\,\hat{\mathbf{R}}_H^W\,\frac{\text{smooth}(\|\boldsymbol{\xi}_{\text{ecc}}^{H}\| - \theta_{\text{dz}})}{\|\boldsymbol{\xi}_{\text{ecc}}^{H}\|}\,\boldsymbol{\xi}_{\text{ecc}}^{H}`,
+            pseudo:
+`tot_ecc_H = eye_xi_H + fov_err_H;
+if (norm(tot_ecc_H) > dz) {
+  excess = (norm(tot_ecc_H) - dz) * smoothstep01((norm(tot_ecc_H)-dz)/(0.5*dz));
+  delta_xi_W = eyes_g * K_eh * (R_est_HW * (excess * normalize(tot_ecc_H)));
+  d(synergy_xi)/dt = (logSO3(expSO3(delta_xi_W) * expSO3(cur_xi_head_W)) - synergy_xi) / 0.065;
+}`
+          },
+          {
+            text: "Compose synergy_xi on SO(3) with desired_rotation_vec and elevate voluntary urgency smoothly so the head follows large gaze shifts even from passive rest.",
+            latex: String.raw`\boldsymbol{\xi}_{\text{des,eff}} = \log_{\mathrm{SO}(3)}\!\bigl(\exp(\boldsymbol{\xi}_{\text{syn}})\,\exp(\boldsymbol{\xi}_{\text{des}})\bigr), \qquad u_{\text{eff}} = \max\!\bigl(u,\;0.35\,g_{\text{eyes}}\,g_{\text{syn}}\bigr)`,
+            pseudo:
+`xi_des = logSO3(expSO3(synergy_xi) * expSO3(xi_des));
+urgency_eff = max(urgency, 0.35 * eyes_g * syn_act);`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "enable_eye_head_synergy = false (set true for coupled eye-head gaze shifts)",
+          "eye_head_deadzone_rad = 0.18 rad (~10.3 deg eye-only comfort zone)",
+          "K_eye_head_synergy = 0.85, tau_syn = 65 ms (Freedman & Sparks 1997)"
+        ]
+      },
+      s6_eye_plant: {
+        type: "💪 Sub6 Extraocular Musculoskeletal & Orbital Tissue Plant (2 Globes, 6 DOFs, 12 EOMs)",
+        title: "💪 Binocular Eyeball Mechanics, 12 Millard-Spindle EOMs & Tenon's Capsule Damping",
+        purpose: "Purpose: To simulate the 3D rotational biomechanics of both eyeballs (r_eye, l_eye) driven by 12 extraocular muscles with wrap pulleys, passive orbital fat/Tenon's capsule viscoelasticity, and Mileusnic06 EOM spindles.",
+        steps: [
+          {
+            text: "Each globe (I = 4.32×10⁻⁷ kg·m², IPD = 68 mm) rotates via 3 intrinsic ocular DOFs driven by 6 Millard12EqMuscleWithAfferents extraocular muscles (LR, MR, SR, IR, SO, IO) wrapping around orbital ellipsoids.",
+            latex: String.raw`\mathbf{I}_{\text{eye}}\,\dot{\boldsymbol{\omega}}_{E} + \boldsymbol{\omega}_E \times \mathbf{I}_{\text{eye}}\boldsymbol{\omega}_E = \sum_{m=1}^{6}\mathbf{r}_m(\mathbf{q}_E)\,F_{T,m}(a_m,\tilde{l}_m,\tilde{v}_m) - \mathbf{K}_{\text{orb}}\mathbf{q}_E - \mathbf{B}_{\text{orb}}\dot{\mathbf{q}}_E`,
+            pseudo:
+`// Per eye (r_eye, l_eye): 6 Millard EOMs + 3 orbital SpringGeneralizedForce tissues
+k_orb = 0.002225 N*m/rad;     // Robinson (1981) passive orbital spring (~0.4 gf/deg)
+b_orb = 0.000334 N*m*s/rad;   // Tenon's capsule viscous drag (tau_orb = 150 ms)`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "2 globes (r_eye, l_eye): m = 7.5 g, I = 4.32×10⁻⁷ kg·m², IPD = 68 mm",
+          "12 EOMs: Millard12EqMuscleWithAfferents + Mileusnic06Spindle (primary_Ia, secondary_II)",
+          "Passive orbital tissue: k = 0.002225 N·m/rad, b = 0.000334 N·m·s/rad (τ_orb = 150 ms)"
+        ]
+      },
+      io_vis_scene: {
+        type: "👁️ External 3D Visual Target, Velocity & Virtual Moving-Room Scene Inputs",
+        title: "👁️ World-Frame Fixation Target, Moving-Target Velocity & Eyes-Open Shutter",
+        purpose: "Purpose: To specify the external optical environment (target position/velocity, virtual surround motion, and EO/EC shutter) without ever exposing world coordinates or target distance directly to neural laws.",
+        steps: [
+          {
+            text: "Define the 3D world fixation target p_tgt^W, optional smooth-pursuit velocity v_tgt^W, optional moving-room surround rotation/translation (ω_scene^W, v_scene^W), and the master eyes_open (EO vs. EC) gate.",
+            latex: String.raw`\mathbf{p}_{\text{tgt}}^{W},\;\mathbf{v}_{\text{tgt}}^{W},\;\boldsymbol{\omega}_{\text{scene}}^{W},\;\mathbf{v}_{\text{scene}}^{W} \in \mathbb{R}^3, \qquad g_{\text{eyes}} \in \{0\text{ (EC)},\; 1\text{ (EO)}\}`,
+            pseudo:
+`// World scene properties on FixationController:
+target_location, target_velocity_world, eyes_open (EO/EC),
+enable_visual_horizon, visual_scene_omega_world, visual_scene_vel_world`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "eyes_open = true (EO) / false (EC darkness)",
+          "target_location [m] in Ground frame (or cyclopean offset if target_is_head_relative_offset=true)",
+          "visual_scene_omega_world [rad/s] for Peterka moving-room conflict tests"
+        ]
+      },
+      s8_retina: {
+        type: "📡 Sub7 Physical Binocular Retinal Optical Transduction on S² (Zero Ground-Truth Leak)",
+        title: "📡 Photoreceptor Foveal Ray Error (S²), 2D Angular Retinal Slip & Horizon Transducer",
+        purpose: "Purpose: To transduce incident light rays on each 2D retina into strictly tangent angular error and angular image slip—never leaking true target distance D, world pose, or head velocity to the brain.",
+        steps: [
+          {
+            text: "Project the unit light ray û_tgt^E onto each eye's foveal axis f̂^E on S² to obtain 2D geodesic foveal error (strictly zero torsion along line of sight) and 2D angular retinal image slip velocity.",
+            latex: String.raw`\mathbf{e}_{\text{ret}}^{E} = \frac{\theta}{\sin\theta}\bigl(\hat{\mathbf{f}}^{E}\times\hat{\mathbf{u}}_{\text{tgt}}^{E}\bigr) \in T_{\hat{\mathbf{f}}}S^2, \qquad \boldsymbol{\omega}_{\text{slip}}^{E} = \mathbf{R}_W^E\!\left(\frac{\hat{\mathbf{u}}_{\text{tgt}}^{W}\times(\mathbf{v}_{\text{tgt,eff}}^{W}-\mathbf{v}_E^{W})}{D}\right) - \boldsymbol{\omega}_{E,\perp}^{E}`,
+            pseudo:
+`u_tgt_E = R_WE * normalize(tgt_world - p_eye_W);
+ret_err_E  = geodesicRayRotation(fovea_dir_E, u_tgt_E);
+ret_slip_E = R_WE * (cross(u_tgt_W, v_rel_W) / dist_true) - perp(om_EE, u_tgt_E);`
+          },
+          {
+            text: "Gate smoothly by eyes_open_env (0 in darkness EC), inject optional Weber + baseline photoreceptor/motion noise, and filter by retinal phototransduction lag τ_ret = 8 ms.",
+            latex: String.raw`\tau_{\text{ret}}\,\dot{\mathbf{e}}_{\text{filt}}^{E} = g_{\text{eyes}}\mathbf{e}_{\text{ret}}^{E} - \mathbf{e}_{\text{filt}}^{E}, \qquad \tau_{\text{ret}}\,\dot{\boldsymbol{\omega}}_{\text{slip,filt}}^{E} = g_{\text{eyes}}\boldsymbol{\omega}_{\text{slip}}^{E} - \boldsymbol{\omega}_{\text{slip,filt}}^{E}`,
+            pseudo:
+`d(ret_err_filt)/dt  = (eyes_gate * raw_ret_err_E  - ret_err_filt)  / tau_retinal_filter;
+d(ret_slip_filt)/dt = (eyes_gate * raw_ret_slip_E - ret_slip_filt) / tau_retinal_filter;`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "tau_retinal_filter = 0.008 s (8 ms retinal phototransduction)",
+          "enable_sensor_noise = false, noise_seed = 108, noise_scale = 1.0",
+          "Left-Right difference (e_R - e_L) directly encodes binocular disparity"
+        ]
+      },
+      s8_vis_delay: {
+        type: "❄️ Sub7 Retino-Pretectal / Cortical Visual Processing Latency (τ_vis = 38 ms)",
+        title: "❄️ Visual Pathway Transport & Processing Delay (38 ms Ring Buffer)",
+        purpose: "Purpose: To enforce physiological retino-geniculo-cortical / pretectal visual latency (38 ms) across foveal error, retinal slip, and scene horizon before any visual feedback reaches SC, MSTd, or the cerebellum.",
+        steps: [
+          {
+            text: "Sample retinal error, retinal slip, horizon verticality, and phase-matched corollary discharge eye orientation/velocity from the ocular history ring buffer at (t - τ_vis).",
+            latex: String.raw`\mathbf{y}_{\text{vis,del}}(t) = \mathbf{y}_{\text{ret}}(t - \tau_{\text{vis}}), \qquad \tau_{\text{vis}} = 38\text{ ms}`,
+            pseudo: `del_vis = sampleHistory(t_now, tau_visual_delay); // 38 ms`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: ["tau_visual_delay = 0.038 s (38 ms)", "Phase-matched with delayed_eye_omega_head"]
+      },
+      s8_depth_est: {
+        type: "🔭 Sub7 Online Scalar Inverse Fixation-Depth Belief (μ̂_D = 1/D̂)",
+        title: "🔭 Zero-GT Scalar Inverse-Depth Estimator (Binocular Vergence + Prior + Motion Parallax)",
+        purpose: "Purpose: To infer scalar inverse viewing distance μ̂_D = 1/D̂ continuously online without 3D SLAM or ground-truth range—automatically scaling tVOR, Viirre near-VOR, Listing L2 plane tilt, and Mahony linear parallax.",
+        steps: [
+          {
+            text: "Triangulate binocular vergence from internal corollary-discharge gaze rays (ĝ_R, ĝ_L) projected onto the epipolar baseline perpendicular to cyclopean gaze ĝ_cyc (exact across all 3D azimuths and elevations).",
+            latex: String.raw`\mu_{\text{verg}} = \frac{\max\!\bigl(0,\;(\hat{\mathbf{g}}_L - \hat{\mathbf{g}}_R)\cdot\hat{\mathbf{b}}_\perp\bigr)}{b_{\text{IPD}}\|\mathbf{b}_\perp\|}, \qquad \mathbf{b}_\perp = \hat{\mathbf{b}}_{\text{IPD}} - (\hat{\mathbf{b}}_{\text{IPD}}\cdot\hat{\mathbf{g}}_{\text{cyc}})\hat{\mathbf{g}}_{\text{cyc}}`,
+            pseudo:
+`b_perp = interocular_axis_H - dot(interocular_axis_H, g_cyc) * g_cyc;
+mu_vergence = clamp(max(0, dot(g_L - g_R, normalize(b_perp))) / (b_IPD * norm(b_perp)), 0, 6.5);`
+          },
+          {
+            text: "Fuse vergence (when EO), context prior 1/D_prior (when EC), and online otolith–retinal-slip motion parallax cross-calibration into continuous state est_inv_depth.",
+            latex: String.raw`\dot{\hat{\mu}}_D = \frac{g_{\text{eyes}}\mu_{\text{verg}} + (1-g_{\text{eyes}})\mu_{\text{prior}} - \hat{\mu}_D}{\tau_D} + g_{\text{eyes}}\,w_{\text{par}}\,\frac{\langle \mathbf{r}_{\text{trans}} - \hat{\mu}_D\mathbf{p}_{\text{par}},\,\mathbf{p}_{\text{par}}\rangle}{\|\mathbf{p}_{\text{par}}\|^2 + 0.02}`,
+            pseudo:
+`mu_target = eyes_gate * mu_vergence + (1 - eyes_gate) * (1.0 / prior_fixation_distance);
+d(est_inv_depth)/dt = (mu_target - inv_depth_hat) / tau_depth_est + eyes_gate * parallax_drive;`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "prior_fixation_distance = 1.5 m, tau_depth_est = 0.080 s, w_parallax_depth = 1.5",
+          "Output: estimated_inv_depth [m^-1], vergence_angle_rad [rad]"
+        ]
+      },
+      s8_avor_tvor: {
+        type: "📡 Sub7 Brainstem 3-Neuron aVOR (7 ms) & Otolith/Lever-Arm tVOR (12 ms)",
+        title: "📡 Angular VOR (with EOM Lead & PVP Gate) + Translational VOR (1/D̂ & Viirre Lever Arm)",
+        purpose: "Purpose: To stabilize binocular retinal images against 3D head rotations and translations in darkness or light—automatically capturing Viirre's near-target VOR enhancement (>1.0) and Roy & Cullen saccadic PVP suppression.",
+        steps: [
+          {
+            text: "Drive 3-neuron aVOR from 7 ms-delayed fused vestibular velocity (with causal biproper EOM activation lead), applying full counter-rotation orthogonal to sightline ĝ_E and physiological torsional fraction along ĝ_E, gated by PVP during fast saccades.",
+            latex: String.raw`g_{\text{PVP}} = \frac{1}{1 + (\|\boldsymbol{\omega}_{\text{burst}}\|/2.5)^2}, \qquad \boldsymbol{\omega}_{\text{aVOR},E}^{H} = -K_{\text{avor}}\,g_{\text{PVP}}\bigl(\boldsymbol{\omega}_{\text{vest},\perp}^{H} + k_{\text{tor}}\,\boldsymbol{\omega}_{\text{vest},\parallel}^{H}\bigr)`,
+            pseudo:
+`pvp_gate = 1.0 / (1.0 + (norm(omega_burst)/2.5)^2);
+om_avor_e = -K_avor * pvp_gate * (om_vest_perp + avor_torsion_gain * om_vest_axial);`
+          },
+          {
+            text: "Compute total orbital tangential velocity v̂_orbit = v̂_head + ω̂_vest × r_orbit (capturing both linear translation and the 7.7 cm anterior orbital lever arm) and scale tVOR by online inverse depth μ̂_D = 1/D̂.",
+            latex: String.raw`\hat{\mathbf{v}}_{\text{orbit},E}^{H} = \hat{\mathbf{v}}_{H}^{H} + \hat{\boldsymbol{\omega}}_{H}^{H}\times\mathbf{r}_{\text{orbit},E}^{H}, \qquad \boldsymbol{\omega}_{\text{tVOR},E}^{H} = K_{\text{tvor}}\,g_{\text{PVP}}\,\hat{\mu}_D\,\bigl(\hat{\mathbf{v}}_{\text{orbit},E}^{H}\times\hat{\mathbf{g}}_{E}^{H}\bigr)`,
+            pseudo:
+`v_orbit_H = hvel_tvor_H + cross(vest_tvor_H, orbit_pos_H[e]);
+om_tvor_e = K_tvor * pvp_gate * inv_depth_hat * cross(v_orbit_H, g_e);`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "K_avor = 0.98, avor_torsion_gain = 0.65, tau_avor_delay = 7.0 ms",
+          "K_tvor = 0.95, tau_tvor_delay = 12.0 ms, enable_avor_pvp_gating = true",
+          "Outputs: dbg_avor_omega_head, dbg_tvor_omega_head"
+        ]
+      },
+      s8_cor: {
+        type: "📡 Sub7 Cervico-Ocular Reflex (COR, 15 ms Cervical Spindle Pathway)",
+        title: "📡 Complementary Spindle-Driven Cervico-Ocular Reflex (COR)",
+        purpose: "Purpose: To provide proprioceptive ocular stabilization from cervical muscle spindles during trunk-under-head rotation, ultra-low-frequency canal washout, or vestibular attenuation without double-counting intact aVOR.",
+        steps: [
+          {
+            text: "Delay spindle-decoded cervical angular velocity est_neck_omega by 15 ms and subtract canal-matched velocity scaled by K_avor so COR activates complementarily on neck-canal discrepancy.",
+            latex: String.raw`\boldsymbol{\omega}_{\text{COR}}^{H} = -K_{\text{cor}}\,\Bigl(\hat{\boldsymbol{\omega}}_{\text{neck}}^{H}(t - 15\text{ ms}) - \mathrm{clamp}(K_{\text{avor}},0,1)\,\boldsymbol{\omega}_{\text{vest}}^{H}(t - 15\text{ ms})\Bigr)`,
+            pseudo:
+`cor_cancel = clamp(K_avor, 0.0, 1.0);
+omega_cor_H = -K_cor * (neck_cor_H - cor_cancel * vest_cor_H);`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "K_cor = 0.08 (healthy adult baseline; rises functionally when K_avor is attenuated)",
+          "tau_cor_delay = 15.0 ms, Output: dbg_cor_omega_head"
+        ]
+      },
+      s8_saccade_pursuit: {
+        type: "🧭 Sub7 Visual Gaze Generators: Saccades (PPRF/riMLF), Smooth Pursuit (MSTd), Vergence (SOA) & Listing L2",
+        title: "🧭 Fast Saccadic Burst (Bahill Main Sequence), Corollary Smooth Pursuit, Hering Vergence & Listing's L2 Law",
+        purpose: "Purpose: To drive both fast target-capturing saccades and slow visual tracking/vergence on the torsion-free Listing L2 manifold without delay-induced overshoot or 6 Hz pursuit oscillation.",
+        steps: [
+          {
+            text: "Reconstruct target sightline from 38 ms-delayed retinal error + corollary eye pose, map onto Listing's Law with binocular L2 temporal tilt (±μ_L2·θ_verg), and split motor error e_mot = ξ_des - ξ̂_E into Hering conjugate version e_conj and disconjugate vergence e_verg.",
+            latex: String.raw`\mathbf{R}_{\text{des},E}^{H} = \mathrm{Geo}\!\bigl(\hat{\mathbf{p}}_{0,\text{L2}}^{H}\to\hat{\mathbf{g}}_{\text{tgt}}^{H}\bigr)\,\mathrm{Geo}\!\bigl(\hat{\mathbf{p}}_0^{H}\to\hat{\mathbf{p}}_{0,\text{L2}}^{H}\bigr), \qquad \mathbf{e}_{\text{conj}} = \tfrac{1}{2}(\mathbf{e}_R + \mathbf{e}_L),\quad \mathbf{e}_{\text{verg}} = \mathbf{e}_R - \mathbf{e}_L`,
+            pseudo:
+`R_des_H = expSO3(geodesic(p0_L2, g_tgt)) * expSO3(geodesic(p0, p0_L2));
+mot_err[e] = logSO3(R_des_H) - obs_xi_H[e]; // Live corollary local feedback!
+e_conj = 0.5*(mot_err[0] + mot_err[1]);  e_verg = mot_err[0] - mot_err[1];`
+          },
+          {
+            text: "Fast phase (OPN release when ‖e_conj‖ > deadzone): PPRF/riMLF Bahill main-sequence saturating burst + Zee 3.2× saccade-facilitated SOA vergence. Slow phase: foveal vernier lock + Yasui–Young/Robinson corollary-discharge smooth pursuit.",
+            latex: String.raw`v_{\text{burst}} = g_{\text{OPN}}\,V_{\max}\!\left(1 - e^{-\|\mathbf{e}_{\text{conj}}\|/\theta_0}\right), \qquad \hat{\boldsymbol{\omega}}_{\text{tgt,space}}^{H} = \boldsymbol{\omega}_{\text{slip,del}}^{H} + \hat{\boldsymbol{\omega}}_{E,\text{space},\perp}^{H} - \boldsymbol{\omega}_{\text{tVOR,del}}^{H}`,
+            pseudo:
+`omega_burst = opn_release * Vmax * (1 - exp(-conj_mag / theta0)) * (e_conj / conj_mag);
+omega_verg  = 0.5 * K_vergence * (1 + 2.2*opn_release) * e_verg;
+d(pursuit_vel)/dt = ((1 - 0.85*burst_env)*K_pursuit*tgt_vel_space - pursuit_vel) / 0.025;`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "saccade_vmax = 9.6 rad/s (~550 deg/s), saccade_theta0 = 0.14 rad, deadzone = 0.010 rad",
+          "K_pursuit = 0.92, K_foveal_pos = 8.5 s^-1, K_vergence = 6.5 s^-1",
+          "listing_L2_vergence_tilt = 0.25, K_listing_plane = 14.0 s^-1"
+        ]
+      },
+      s8_ni_pss: {
+        type: "🔭 Sub7 Brainstem Leaky Neural Integrator (NPH/INC) & Robinson Pulse-Slide-Step",
+        title: "🔭 SO(3) Neural Integrator (τ_NI = 22 s), Half-Angle dexp Kinematics & Covariant Plant Inverse",
+        purpose: "Purpose: To integrate all slow and fast velocity commands into tonic eye-position steps while enforcing Tweed & Vilis's exact half-angle velocity rule via dexp_SO3 and preventing post-saccadic glissades.",
+        steps: [
+          {
+            text: "Map spatial reflex/pursuit velocities into so(3) via dexp_ξ⁻¹, add visual/Listing-restoring drives, and integrate with dark leak τ_NI = 22 s and soft anatomical ROM wall at 0.68 rad.",
+            latex: String.raw`\dot{\boldsymbol{\xi}}_{\text{NI},E}^{H} = \mathrm{d}\exp_{\boldsymbol{\xi}}^{-1}(\boldsymbol{\omega}_{\text{spatial},E}^{H}) + \boldsymbol{\xi}_{\text{vis},E}^{H} - K_{\text{L}}(\boldsymbol{\xi}_{\text{NI},E}^{H}\cdot\hat{\mathbf{n}}_{\text{L2}})\hat{\mathbf{n}}_{\text{L2}} - \frac{\boldsymbol{\xi}_{\text{NI},E}^{H}}{\tau_{\text{NI}}}`,
+            pseudo:
+`xi_dot_cmd = dexpInvSO3(ni_xi, om_avor + om_tvor + om_cor + om_pursuit) + xi_vis + xi_list_restore;
+d(ni_xi)/dt = xi_dot_cmd - ni_xi / tau_neural_integrator + rom_bleed;
+omega_cmd_H = dexpSO3(ni_xi, xi_dot_cmd); // Exact half-angle rule!`
+          },
+          {
+            text: "Compute covariant Robinson Pulse + Slide + Step spatial torque matched directly to the discovered orbital stiffness/cubic/viscous tensors (K_plant, K_cubic, B_plant).",
+            latex: String.raw`\boldsymbol{\tau}_{\text{des},E}^{H} = 1.12\bigl(\mathbf{K}_{\text{plant}} + \|\boldsymbol{\xi}\|^2\mathbf{K}_{\text{cubic}}\bigr)\boldsymbol{\xi}_{\text{NI}} + 1.08\,\mathbf{B}_{\text{plant}}\boldsymbol{\omega}_{\text{cmd}} + 0.18\,\mathbf{B}_{\text{plant}}(\boldsymbol{\omega}_{\text{cmd}} - \mathbf{x}_{\text{slide}})`,
+            pseudo:
+`d(slide)/dt = (omega_cmd_H - slide) / tau_slide;
+tau_des_H = tau_step + tau_pulse + tau_slide + 0.20 * B_plant * (omega_cmd_H - obs_om_H);`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "tau_neural_integrator = 22.0 s (dark gaze-holding time constant)",
+          "tau_slide = 0.045 s (Robinson post-saccadic viscoelastic glissade compensation)",
+          "Zero Euler angles: exact Lie-group dexp / dexp^-1 half-angle rule"
+        ]
+      },
+      s8_eom_pool: {
+        type: "💪 Sub7 QP-Free Oculomotor Nuclei (III, IV, VI) Sherrington Reciprocal Allocator",
+        title: "💪 Zero-QP Continuous Extraocular Motor Pool & Two-Stage EOM Fusimotor Drive",
+        purpose: "Purpose: To recruit all 12 extraocular muscles smoothly in [u_min, 1] around balanced primary-position tonus u₀ (canceling passive fiber strain) using stack-only 3×3 Gramian closure and Goldfarb activation lead—zero QP solver.",
+        steps: [
+          {
+            text: "Evaluate pose-updated active-pulley moment arms A(q̂) = (ma₀ + ma_d1·q̂)·F_eff(v̂) from internal corollary q̂ = J_ω,0⁻¹ ξ̂_E and map spatial torque τ_des^H → generalized torque τ_q = J_ω,0ᵀ τ_des^H.",
+            latex: String.raw`\mathbf{A}(\hat{\mathbf{q}}) = \bigl(\mathbf{J}_{m,0} + \nabla\mathbf{J}_m\cdot\hat{\mathbf{q}}\bigr)\,\mathrm{diag}\!\bigl(\mathbf{F}_{\text{eff}}(\hat{\dot{\mathbf{q}}})\bigr), \qquad \boldsymbol{\tau}_q = \mathbf{J}_{\omega,0}^\top \boldsymbol{\tau}_{\text{des}}^{H}`,
+            pseudo:
+`q_hat = J_omega_inv_0 * obs_xi_H;  tau_q = transpose(J_omega_0) * tau_des_H;
+A[r][m] = (ma_0[r][m] + dot(ma_d1[r][m], q_hat)) * f_max[m] * fv_est;`
+          },
+          {
+            text: "Run 3-pass zero-heap softplus Sherrington reciprocal closure around balanced resting tonus u₀, evolve 2 ms motoneuron membrane state u_mn, and apply Goldfarb inner activation lead + α-γ EOM fusimotor coactivation.",
+            latex: String.raw`u_{\text{cmd},m} = \mathrm{clamp}\!\Bigl(u_{\text{mn},m} + k_{\text{act}}\bigl(u_{\text{tgt},m} - a_m\bigr),\; u_{\min},\; 1\Bigr)`,
+            pseudo:
+`// 3-pass weighted 3x3 Gramian closure + C^inf softplus bounds [u_min, 1]
+d(u_mn)/dt = (u_target - u_mn) / tau_motoneuron_ode;
+u_cmd = clamp(u_mn + k_act * (u_target - a_curr), u_min, 1.0);`
+          }
+        ],
+        desc: "",
+        latex: "",
+        math: "",
+        params: [
+          "eom_tonus_excitation = 0.06 (balanced u₀ cancels -0.18 zero-force passive fiber strain)",
+          "tau_motoneuron_ode = 0.002 s, k_eom_act_lead = 0.010 s, enable_eom_fusimotor = true",
+          "Zero heap allocation, zero FactorLU QP, C^inf smooth Sherrington recruitment"
+        ]
       }
     };
 
@@ -3591,7 +3952,7 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
       top: {
         breadcrumb: "Top_Level_System",
         svg: `
-          <svg viewBox="0 0 1136 450" class="w-full h-auto select-none">
+          <svg viewBox="0 0 1136 535" class="w-full h-auto select-none">
             <defs>
               <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
@@ -3610,6 +3971,9 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
               </marker>
               <marker id="top-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+              </marker>
+              <marker id="top-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0891b2"/>
               </marker>
             </defs>
             <!-- Top-Level Inputs -->
@@ -3755,16 +4119,45 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
 
             <!-- Sub5 (Red) -> Output 1: controls[3×M] (72/96, Sub5→Plant) -->
             <line x1="920" y1="45" x2="952" y2="45" stroke="#dc2626" stroke-width="1.5" marker-end="url(#top-red)"/>
+
+            <!-- Visual Target & Scene Input Pill -->
+            <g class="sim-block" data-brain="sc,nodulus" data-brain-label="World Visual Target, Moving Room &amp; EO/EC Gate" onclick="selectTab('sub8_eye')">
+              <rect x="15" y="452.0" width="135" height="36.0" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6"/>
+              <text x="82.5" y="464.0" text-anchor="middle" font-family="sans-serif" font-size="8.2" font-weight="bold" fill="#155e75">target_W + EO/EC</text>
+              <text x="82.5" y="476.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2"><tspan x="82.5" dy="0">(3D Scene, Moving Room</tspan><tspan x="82.5" dy="7.5">&amp; Binocular Retinas S²)</tspan></text>
+            </g>
+
+            <!-- Sub7: Binocular Vision & Oculomotor Control (Cyan #0891b2) -->
+            <g class="sim-block" data-brain="sc,vn,nodulus,fastigial" data-brain-label="Sub7: Binocular Vision &amp; Oculomotor Control (Retina S², aVOR/tVOR/COR, PPRF/NPH, Nuclei III/IV/VI)" onclick="selectTab('sub8_eye')">
+              <rect x="230" y="438.0" width="330" height="78.0" fill="#ecfeff" stroke="#0891b2" stroke-width="2.1" rx="6"/>
+              <text x="395.0" y="449.5" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#0e7490">👁️ Sub7: Binocular Vision &amp; Oculomotor Control</text>
+              <text x="238.0" y="463.0" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">In:</tspan> Retinas S² (38ms), ω_vest (7ms), ω_neck (15ms), obs_v &amp; V₁ EOM Ia/II</text>
+              <text x="238.0" y="476.0" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Do:</tspan> aVOR/tVOR/COR, Bahill saccades, pursuit, SOA vergence, Listing L2, NPH/INC</text>
+              <text x="238.0" y="489.0" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Out:</tspan> 12 EOMs (QP-free) → Sub6; slip/1/D̂ → Sub3; gaze_ecc → Sub4</text>
+              <text x="395.0" y="505.5" text-anchor="middle" font-family="sans-serif" font-size="7.0" font-style="italic" fill="#0891b2">(Retina, SC, PPRF/riMLF, SOA, NPH/INC &amp; Oculomotor Nuclei III/IV/VI)</text>
+            </g>
+
+            <!-- Sub7 Wiring: Scene -> Sub7, Sub2/Sub1 -> Sub7, Sub7 <-> Sub3, Sub7 -> Sub4, Sub7 -> Sub6 -->
+            <line x1="150" y1="470" x2="228" y2="470" stroke="#0891b2" stroke-width="1.5" marker-end="url(#top-cyan)"/>
+            <polyline points="475,182 518,182 518,436" fill="none" stroke="#0284c7" stroke-width="1.3" stroke-dasharray="4,2" marker-end="url(#top-sky)"/>
+            <polyline points="475,308 504,308 504,436" fill="none" stroke="#059669" stroke-width="1.3" stroke-dasharray="4,2" marker-end="url(#top-emerald)"/>
+            <polyline points="560,462 760,462 760,382" fill="none" stroke="#0891b2" stroke-width="1.5" marker-end="url(#top-cyan)"/>
+            <polyline points="790,380 790,478 562,478" fill="none" stroke="#7c3aed" stroke-width="1.4" stroke-dasharray="4,2" marker-end="url(#top-purple)"/>
+            <polyline points="280,438 280,424 182,424 182,82 228,82" fill="none" stroke="#0891b2" stroke-width="1.3" stroke-dasharray="4,2" marker-end="url(#top-cyan)"/>
+            <polyline points="560,496 1037,496 1037,88" fill="none" stroke="#0891b2" stroke-width="1.5" marker-end="url(#top-cyan)"/>
           </svg>
         `
       },
       sub1: {
         breadcrumb: "Top_Level_System / Sub4: Cortex / VL-VA Thalamus",
         svg: `
-          <svg viewBox="0 0 1185 280" class="w-full h-auto select-none">
+          <svg viewBox="0 0 1185 310" class="w-full h-auto select-none">
             <defs>
               <marker id="arrow1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+              </marker>
+              <marker id="arrow1-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0891b2"/>
               </marker>
             </defs>
             <!-- Inputs -->
@@ -3904,6 +4297,22 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
             <line x1="1054" y1="95" x2="1068" y2="95" stroke="#d97706" stroke-width="1.4" marker-end="url(#arrow1)"/>
             <line x1="967" y1="160" x2="978" y2="160" stroke="#d97706" stroke-width="1.4" marker-end="url(#arrow1)"/>
             <line x1="1054" y1="160" x2="1068" y2="160" stroke="#d97706" stroke-width="1.4" marker-end="url(#arrow1)"/>
+
+            <!-- Sub7 Eye-Head Gaze Synergy Input & Superior Colliculus Synergy Block -->
+            <g class="sim-block" data-brain="sc" onclick="selectTab('sub8_eye')">
+              <rect x="10" y="108.0" width="145" height="34.0" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5"/>
+              <text x="82.5" y="120.0" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#155e75">👁️ Sub7: gaze_ecc</text>
+              <text x="82.5" y="132.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(ξ̂_conj + e_fov &amp; EO gate)</text>
+            </g>
+            <g class="sim-block" data-brain="sc,premotor" onclick="inspectBlock('s1_eye_head', this)">
+              <rect x="195" y="102.0" width="148" height="54.0" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="1.8"/>
+              <text x="269.0" y="113.0" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#0e7490">🧭 SC Eye-Head Synergy</text>
+              <text x="202.0" y="125.0" text-anchor="start" font-family="sans-serif" font-size="7.2" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Do:</tspan> Excess &gt; 10.3° deadzone</text>
+              <text x="202.0" y="136.0" text-anchor="start" font-family="sans-serif" font-size="7.2" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Out:</tspan> ξ_syn → Planner &amp; u_eff</text>
+              <text x="269.0" y="149.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(Superior Colliculus → Reticulospinal)</text>
+            </g>
+            <line x1="155" y1="125" x2="193" y2="125" stroke="#0891b2" stroke-width="1.4" marker-end="url(#arrow1-cyan)"/>
+            <line x1="269" y1="102" x2="269" y2="82" stroke="#0891b2" stroke-width="1.4" marker-end="url(#arrow1-cyan)"/>
           </svg>
         `
       },
@@ -4504,10 +4913,13 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
       sub4: {
         breadcrumb: "Top_Level_System / Sub3: Cerebellum (State Observer, State Estimation, Efference Cancellation)",
         svg: `
-          <svg viewBox="0 0 1180 818" class="w-full h-auto select-none">
+          <svg viewBox="0 0 1180 930" class="w-full h-auto select-none">
             <defs>
               <marker id="arrow4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+              </marker>
+              <marker id="arrow4-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0891b2"/>
               </marker>
             </defs>
 
@@ -4888,6 +5300,51 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
             <line x1="474" y1="762" x2="512" y2="762" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#arrow4)"/>
             <line x1="650" y1="762" x2="662" y2="762" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#arrow4)"/>
             <line x1="774" y1="762" x2="810" y2="762" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#arrow4)"/>
+
+            <!-- Integrated Visual-Vestibular Fusion & 1/D̂ in Band B (Shared Cerebellar State Estimation!) -->
+            <g class="sim-block" data-brain="nodulus,fastigial,sc" onclick="selectTab('sub8_eye')">
+              <rect x="634" y="424.0" width="144" height="34.0" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.4"/>
+              <text x="706.0" y="436.0" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#155e75">👁️ Sub7: slip, up, 1/D̂</text>
+              <text x="706.0" y="449.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(38 ms Delayed Visual + eye_ω)</text>
+            </g>
+            <g class="sim-block" data-brain="nodulus,fastigial,vn" onclick="inspectBlock('s4_vis_fusion', this)">
+              <rect x="804" y="410.0" width="236" height="68.0" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="2.0"/>
+              <text x="922.0" y="421.5" text-anchor="middle" font-family="sans-serif" font-size="8.3" font-weight="bold" fill="#0e7490">🔭 Visual-Vestibular Fusion &amp; Conflict Gate</text>
+              <text x="812.0" y="434.5" text-anchor="start" font-family="sans-serif" font-size="7.3" fill="#334155"><tspan font-weight="bold" fill="#0f172a">In:</tspan> Retinal slip, eye_ω, vis_up, 1/D̂</text>
+              <text x="812.0" y="446.5" text-anchor="start" font-family="sans-serif" font-size="7.3" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Do:</tspan> Peterka conflict gate + 1/D̂ parallax</text>
+              <text x="812.0" y="458.5" text-anchor="start" font-family="sans-serif" font-size="7.3" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Out:</tspan> Δω_vis → SE₂(3)/vs &amp; Δv̇ → obs_v</text>
+              <text x="922.0" y="471.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(Flocculus / Nodulus Bayesian Reweighting)</text>
+            </g>
+            <line x1="778" y1="441" x2="802" y2="441" stroke="#0891b2" stroke-width="1.4" marker-end="url(#arrow4-cyan)"/>
+            <polyline points="804,418 706,418 706,402" fill="none" stroke="#0891b2" stroke-width="1.4" marker-end="url(#arrow4-cyan)"/>
+            <g class="sim-block" data-brain="vn,sc" onclick="selectTab('sub8_eye')">
+              <rect x="1056" y="424.0" width="116" height="36.0" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5"/>
+              <text x="1114.0" y="437.0" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#155e75">Sub7: R̂, v̂_obs</text>
+              <text x="1114.0" y="450.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(To tVOR &amp; Depth)</text>
+            </g>
+            <polyline points="778,386 1114,386 1114,422" fill="none" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="4,2" marker-end="url(#arrow4)"/>
+
+            <!-- Integrated Oculomotor Corollary Discharge & EOM Spindle Calibration in Band C (Shared Efference Copy!) -->
+            <g class="sim-block" data-brain="spindles,vn,nodulus" onclick="selectTab('sub8_eye')">
+              <rect x="10" y="840.0" width="164" height="36.0" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.4"/>
+              <text x="92.0" y="852.0" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#155e75">👁️ Sub7: ξ_NI &amp; V₁ Ia/II</text>
+              <text x="92.0" y="866.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(NPH/INC Efference + 12 EOM Spindles)</text>
+            </g>
+            <g class="sim-block" data-brain="nodulus,fastigial,vn" onclick="inspectBlock('s4_eye_cor', this)">
+              <rect x="218" y="824.0" width="380" height="68.0" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="2.0"/>
+              <text x="408.0" y="835.5" text-anchor="middle" font-family="sans-serif" font-size="8.4" font-weight="bold" fill="#0e7490">🤝 Oculomotor Corollary Discharge &amp; EOM Spindle Observer</text>
+              <text x="226.0" y="849.0" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">In:</tspan> NPH/INC ξ_NI efference + 4 ms Trigeminal V₁ EOM Ia/II spindles</text>
+              <text x="226.0" y="861.5" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Do:</tspan> 12 ms plant lag + dexp_SO3 velocity (τ_ret phase-matched)</text>
+              <text x="226.0" y="874.0" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Out:</tspan> ξ̂_E, ω̂_E → Saccade brake, Pursuit self-motion cancel &amp; 1/D̂</text>
+              <text x="408.0" y="886.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(Cerebellar Flocculus / MD Thalamus Corollary Discharge)</text>
+            </g>
+            <g class="sim-block" data-brain="sc,vn" onclick="selectTab('sub8_eye')">
+              <rect x="650" y="840.0" width="240" height="36.0" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5"/>
+              <text x="770.0" y="852.5" text-anchor="middle" font-family="sans-serif" font-size="8.2" font-weight="bold" fill="#155e75">Sub7: ξ̂_E/H, ω̂_E/H (Corollary)</text>
+              <text x="770.0" y="866.5" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(To Saccades, Pursuit, Vergence &amp; EOM Pool)</text>
+            </g>
+            <line x1="174" y1="858" x2="216" y2="858" stroke="#0891b2" stroke-width="1.4" marker-end="url(#arrow4-cyan)"/>
+            <line x1="598" y1="858" x2="648" y2="858" stroke="#0891b2" stroke-width="1.4" marker-end="url(#arrow4-cyan)"/>
           </svg>
         `
       },
@@ -5283,10 +5740,13 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
       sub6_plant: {
         breadcrumb: "Top_Level_System / Sub6: Musculoskeletal System (72/96 Millard-SRS, 67/79 Ligaments, 6/20-DOF)",
         svg: `
-          <svg viewBox="0 0 1160 360" class="w-full h-auto select-none">
+          <svg viewBox="0 0 1160 445" class="w-full h-auto select-none">
             <defs>
               <marker id="arrow6p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+              </marker>
+              <marker id="arrow6p-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0891b2"/>
               </marker>
             </defs>
 
@@ -5371,6 +5831,199 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
             <line x1="800" y1="190" x2="836" y2="190" stroke="#64748b" stroke-width="1.4"/>
             <line x1="836" y1="190" x2="836" y2="250" stroke="#64748b" stroke-width="1.4"/>
             <line x1="836" y1="250" x2="868" y2="250" stroke="#64748b" stroke-width="1.4" marker-end="url(#arrow6p)"/>
+
+            <!-- Binocular Eyeball & 12 EOM Orbital Plant Row -->
+            <g class="sim-block" data-brain="sc,vn" onclick="selectTab('sub8_eye')">
+              <rect x="14" y="366" width="160" height="32" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6"/>
+              <text x="94.0" y="380.0" text-anchor="middle" font-family="sans-serif" font-size="8.2" font-weight="bold" fill="#155e75">Sub7: u_EOM[12] (α, γ)</text>
+              <text x="94.0" y="392.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(Oculomotor Nuclei III/IV/VI)</text>
+            </g>
+            <g class="sim-block" data-brain="spindles,sc" onclick="inspectBlock('s6_eye_plant', this)">
+              <rect x="210" y="352.0" width="590" height="62.0" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="2.0"/>
+              <text x="505.0" y="365.5" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#0e7490">💪 Binocular Eyeballs (r_eye, l_eye), 12 Millard-Spindle EOMs &amp; Orbital Tissues</text>
+              <text x="220.0" y="380.0" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Plant:</tspan> 6 ocular DOFs (I = 4.32×10⁻⁷ kg·m², IPD = 68 mm), 12 wrap-pulley EOMs, Tenon's capsule (k=0.002225, b=0.000334 N·m·s/rad)</text>
+              <text x="220.0" y="394.5" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Out:</tspan> Globe pose/vel → Physical Retinas S² (Sub7) &amp; Trigeminal V₁ EOM Mileusnic Spindles (Ia/II → Sub3/Sub7)</text>
+            </g>
+            <g class="sim-block" data-brain="sc,nodulus" onclick="selectTab('sub8_eye')">
+              <rect x="870" y="366" width="260" height="32" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6"/>
+              <text x="1000.0" y="380.0" text-anchor="middle" font-family="sans-serif" font-size="8.2" font-weight="bold" fill="#155e75">Sub7: Retinas S² &amp; V₁ EOM Ia/II</text>
+              <text x="1000.0" y="392.0" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(2D Optical Projection + EOM Spindles)</text>
+            </g>
+            <line x1="174" y1="382" x2="208" y2="382" stroke="#0891b2" stroke-width="1.5" marker-end="url(#arrow6p-cyan)"/>
+            <line x1="800" y1="382" x2="868" y2="382" stroke="#0891b2" stroke-width="1.5" marker-end="url(#arrow6p-cyan)"/>
+            <line x1="660" y1="204" x2="660" y2="350" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4,2" marker-end="url(#arrow6p)"/>
+          </svg>
+        `
+      },
+      sub8_eye: {
+        breadcrumb: "Top_Level_System / Sub7: Binocular Vision & Oculomotor Control (SO(3) × SO(3), Zero-GT, QP-Free)",
+        svg: `
+          <svg viewBox="0 0 1180 560" class="w-full h-auto select-none">
+            <defs>
+              <marker id="arrow8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0891b2"/>
+              </marker>
+              <marker id="arrow8-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+              </marker>
+              <marker id="arrow8-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+              </marker>
+            </defs>
+
+            <!-- BAND A: PHYSICAL RETINAL TRANSDUCTION, VISUAL DELAY & ONLINE 1/D̂ -->
+            <text paint-order="stroke" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round" x="14" y="18" font-family="sans-serif" font-size="12.5" font-weight="bold" fill="#0e7490">A. BINOCULAR RETINAL TRANSDUCTION (S²), 38 ms VISUAL LATENCY &amp; SCALAR DEPTH BELIEF (1/D̂)</text>
+
+            <g class="sim-block" data-brain="sc" onclick="inspectBlock('io_vis_scene', this)">
+              <rect x="12" y="34" width="160" height="44" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5"/>
+              <text x="92" y="48" text-anchor="middle" font-family="sans-serif" font-size="8.2" font-weight="bold" fill="#155e75">👁️ World Scene &amp; EO/EC</text>
+              <text x="92" y="61" text-anchor="middle" font-family="sans-serif" font-size="7.0" fill="#334155">target_W, v_tgt, scene_ω</text>
+              <text x="92" y="72" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(External Optical World)</text>
+            </g>
+
+            <g class="sim-block" data-brain="sc" onclick="inspectBlock('s8_retina', this)">
+              <rect x="206" y="26" width="250" height="66" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="2.0"/>
+              <text x="331" y="38" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#0e7490">📡 Binocular Retinas (R/L on S²)</text>
+              <text x="214" y="50" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">In:</tspan> Incident rays, EO/EC shutter</text>
+              <text x="214" y="62" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Do:</tspan> 2D foveal err, 2D slip, horizon (8 ms)</text>
+              <text x="214" y="74" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Out:</tspan> Zero-GT retinal signals (no D)</text>
+              <text x="331" y="86" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(Photoreceptors / DSGCs / Optic Nerve CN II)</text>
+            </g>
+
+            <g class="sim-block" data-brain="sc,nodulus" onclick="inspectBlock('s8_vis_delay', this)">
+              <rect x="488" y="34" width="128" height="50" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="1.7"/>
+              <text x="552" y="48" text-anchor="middle" font-family="sans-serif" font-size="8.2" font-weight="bold" fill="#0e7490">❄️ Visual Delay</text>
+              <text x="552" y="61" text-anchor="middle" font-family="sans-serif" font-size="7.5" fill="#0284c7">τ_vis = 38 ms</text>
+              <text x="552" y="75" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0891b2">(LGN / V1 / NOT / SC)</text>
+            </g>
+
+            <g class="sim-block" data-brain="nodulus,fastigial" onclick="inspectBlock('s8_depth_est', this)">
+              <rect x="652" y="26" width="276" height="66" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.0"/>
+              <text x="790" y="38" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#4c1d95">🔭 Scalar Inverse-Depth Belief (μ̂_D = 1/D̂)</text>
+              <text x="660" y="50" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">In:</tspan> Corollary rays (ĝ_R, ĝ_L), prior, slip + v̂_obs</text>
+              <text x="660" y="62" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Do:</tspan> Vergence triangulation + motion parallax</text>
+              <text x="660" y="74" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Out:</tspan> Online 1/D̂ → tVOR, L2 &amp; Sub3 Mahony</text>
+              <text x="790" y="86" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#7c3aed">(Shared with Sub3 State Estimation)</text>
+            </g>
+
+            <g class="sim-block" data-brain="nodulus,fastigial" onclick="selectTab('sub4')">
+              <rect x="964" y="36" width="204" height="44" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+              <text x="1066" y="50" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#4c1d95">→ Sub3: Cerebellum Fusion</text>
+              <text x="1066" y="63" text-anchor="middle" font-family="sans-serif" font-size="7.0" fill="#334155">slip, eye_ω, vis_up, 1/D̂, sacc_g</text>
+              <text x="1066" y="74" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#7c3aed">(Peterka Conflict Gate in Sub3)</text>
+            </g>
+
+            <line x1="172" y1="56" x2="204" y2="56" stroke="#0891b2" stroke-width="1.5" marker-end="url(#arrow8)"/>
+            <line x1="456" y1="58" x2="486" y2="58" stroke="#0891b2" stroke-width="1.5" marker-end="url(#arrow8)"/>
+            <line x1="616" y1="58" x2="650" y2="58" stroke="#0891b2" stroke-width="1.5" marker-end="url(#arrow8)"/>
+            <line x1="928" y1="58" x2="962" y2="58" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arrow8-purple)"/>
+
+            <line x1="14" y1="112" x2="1166" y2="112" stroke="#9ca3af" stroke-width="1.1" stroke-dasharray="5,4"/>
+
+            <!-- BAND B: SLOW REFLEXES (aVOR, tVOR, COR) & FAST/SLOW VISUAL GAZE (SACCADES, PURSUIT, VERGENCE, L2) -->
+            <text paint-order="stroke" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round" x="14" y="130" font-family="sans-serif" font-size="12.5" font-weight="bold" fill="#0e7490">B. SLOW &amp; FAST OCULOMOTOR PATHWAYS (aVOR / tVOR / COR + SACCADES / PURSUIT / VERGENCE / LISTING L2)</text>
+
+            <g class="sim-block" data-brain="labyrinth,otolith,vn" onclick="selectTab('sub2')">
+              <rect x="12" y="148" width="160" height="44" rx="12" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5"/>
+              <text x="92" y="162" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#0369a1">Sub2/3: ω_vest &amp; v̂_obs</text>
+              <text x="92" y="175" text-anchor="middle" font-family="sans-serif" font-size="7.0" fill="#334155">Fused canal + VS &amp; SE₂(3) v̂</text>
+              <text x="92" y="186" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0284c7">(7 ms aVOR / 12 ms tVOR)</text>
+            </g>
+
+            <g class="sim-block" data-brain="spindles,cuneate" onclick="selectTab('sub3')">
+              <rect x="12" y="242" width="160" height="44" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+              <text x="92" y="256" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#047857">Sub1/3: est_neck_ω</text>
+              <text x="92" y="269" text-anchor="middle" font-family="sans-serif" font-size="7.0" fill="#334155">Spindle-decoded neck ω̂</text>
+              <text x="92" y="280" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#059669">(15 ms COR Pathway)</text>
+            </g>
+
+            <g class="sim-block" data-brain="vn,nodulus" onclick="inspectBlock('s8_avor_tvor', this)">
+              <rect x="206" y="140" width="290" height="72" rx="6" fill="#f0f9ff" stroke="#0284c7" stroke-width="2.0"/>
+              <text x="351" y="152" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#0369a1">📡 3-Neuron aVOR (7 ms) &amp; tVOR (12 ms)</text>
+              <text x="214" y="165" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">aVOR:</tspan> -K_avor·g_PVP·ω_vest (EOM lead + 0.65 tor)</text>
+              <text x="214" y="177" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">tVOR:</tspan> K_tvor·g_PVP·(1/D̂)·((v̂_H + ω̂×r_orb) × ĝ)</text>
+              <text x="214" y="189" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Effect:</tspan> Viirre near-VOR (&gt;1.0) + Roy-Cullen PVP gate</text>
+              <text x="351" y="203" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#0284c7">(MVN / SVN PVP Neurons &amp; Otolith-Ocular Arc)</text>
+            </g>
+
+            <g class="sim-block" data-brain="vn,cuneate" onclick="inspectBlock('s8_cor', this)">
+              <rect x="206" y="232" width="290" height="62" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="2.0"/>
+              <text x="351" y="244" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="bold" fill="#047857">📡 Cervico-Ocular Reflex (COR, 15 ms)</text>
+              <text x="214" y="257" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Law:</tspan> ω_COR = -K_cor·(ω̂_neck - clamp(K_avor)·ω_vest)</text>
+              <text x="214" y="270" text-anchor="start" font-family="sans-serif" font-size="7.4" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Role:</tspan> Trunk-under-head &amp; low-freq canal backup</text>
+              <text x="351" y="285" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#059669">(C1–C3 Cervical Spindles → Vestibular Nuclei)</text>
+            </g>
+
+            <g class="sim-block" data-brain="sc,premotor,nodulus" onclick="inspectBlock('s8_saccade_pursuit', this)">
+              <rect x="536" y="140" width="388" height="154" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="2.1"/>
+              <text x="730" y="155" text-anchor="middle" font-family="sans-serif" font-size="8.8" font-weight="bold" fill="#0e7490">🧭 Fast/Slow Visual Gaze: Saccades, Pursuit, Vergence &amp; Listing L2</text>
+              <text x="546" y="172" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">1. Listing L2 Target:</tspan> Geodesic SO(3) + temporal plane tilt ±0.25·θ_verg</text>
+              <text x="546" y="187" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">2. Local Feedback:</tspan> e_mot = ξ_des - ξ̂_E (live corollary discharge from Sub3)</text>
+              <text x="546" y="202" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">3. Fast Phase (PPRF/riMLF):</tspan> OPN release (&gt;0.6°) → Bahill burst (550°/s max)</text>
+              <text x="546" y="217" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">4. Slow Pursuit (MSTd):</tspan> Yasui–Young/Robinson slip + eye_ω - tVOR (no 6 Hz ring)</text>
+              <text x="546" y="232" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">5. Hering Split (SOA):</tspan> Conjugate version + disconjugate vergence (3.2× Zee boost)</text>
+              <text x="546" y="247" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">6. Gating:</tspan> Triggers PVP VOR suppression &amp; saccadic visual suppression</text>
+              <text x="730" y="276" text-anchor="middle" font-family="sans-serif" font-size="7.0" font-style="italic" fill="#0891b2">(Superior Colliculus, PPRF/riMLF, OPN, MSTd &amp; Supraoculomotor Area)</text>
+            </g>
+
+            <g class="sim-block" data-brain="sc,premotor" onclick="selectTab('sub1')">
+              <rect x="964" y="188" width="204" height="44" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+              <text x="1066" y="202" text-anchor="middle" font-family="sans-serif" font-size="8.0" font-weight="bold" fill="#92400e">→ Sub4: Eye-Head Synergy</text>
+              <text x="1066" y="215" text-anchor="middle" font-family="sans-serif" font-size="7.0" fill="#334155">gaze_ecc + fov_err (&gt;10.3°)</text>
+              <text x="1066" y="226" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#d97706">(SC → Cortical Head Planner)</text>
+            </g>
+
+            <line x1="172" y1="170" x2="204" y2="170" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arrow8)"/>
+            <line x1="172" y1="264" x2="204" y2="264" stroke="#059669" stroke-width="1.5" marker-end="url(#arrow8)"/>
+            <polyline points="552,84 552,126 680,126 680,138" fill="none" stroke="#0891b2" stroke-width="1.4" marker-end="url(#arrow8)"/>
+            <polyline points="790,92 790,126 420,126 420,138" fill="none" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="4,2" marker-end="url(#arrow8-purple)"/>
+            <line x1="536" y1="176" x2="498" y2="176" stroke="#0891b2" stroke-width="1.3" stroke-dasharray="3,2" marker-end="url(#arrow8)"/>
+            <line x1="924" y1="210" x2="962" y2="210" stroke="#d97706" stroke-width="1.5" marker-end="url(#arrow8-amber)"/>
+
+            <line x1="14" y1="316" x2="1166" y2="316" stroke="#9ca3af" stroke-width="1.1" stroke-dasharray="5,4"/>
+
+            <!-- BAND C: NEURAL INTEGRATOR (NPH/INC), ROBINSON PULSE-SLIDE-STEP & QP-FREE NUCLEI III/IV/VI -->
+            <text paint-order="stroke" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round" x="14" y="336" font-family="sans-serif" font-size="12.5" font-weight="bold" fill="#0e7490">C. BRAINSTEM NEURAL INTEGRATOR (NPH/INC), PULSE-SLIDE-STEP &amp; QP-FREE OCULOMOTOR NUCLEI (III, IV, VI)</text>
+
+            <g class="sim-block" data-brain="vn,nodulus" onclick="inspectBlock('s8_ni_pss', this)">
+              <rect x="64" y="356" width="380" height="92" rx="6" fill="#ecfeff" stroke="#0891b2" stroke-width="2.0"/>
+              <text x="254" y="370" text-anchor="middle" font-family="sans-serif" font-size="8.6" font-weight="bold" fill="#0e7490">🔭 Leaky SO(3) Neural Integrator (NPH/INC) &amp; Pulse-Slide-Step</text>
+              <text x="74" y="385" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">In:</tspan> aVOR + tVOR + COR + Pursuit + Saccade + Vergence + Listing restore</text>
+              <text x="74" y="399" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Do:</tspan> Integrate ξ_NI (τ_NI=22 s), map ω_cmd = dexp_ξ(ξ̇) [exact half-angle]</text>
+              <text x="74" y="413" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Inv:</tspan> τ_des = K_plant(ξ)ξ_NI + B_plant·ω_cmd + slide (τ_sl=45 ms)</text>
+              <text x="254" y="436" text-anchor="middle" font-family="sans-serif" font-size="7.0" font-style="italic" fill="#0891b2">(Nucleus Prepositus Hypoglossi NPH &amp; Interstitial Nucleus of Cajal INC)</text>
+            </g>
+
+            <g class="sim-block" data-brain="vn,ventralroots" onclick="inspectBlock('s8_eom_pool', this)">
+              <rect x="504" y="356" width="386" height="92" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="2.0"/>
+              <text x="697" y="370" text-anchor="middle" font-family="sans-serif" font-size="8.6" font-weight="bold" fill="#991b1b">💪 QP-Free Oculomotor Nuclei (III, IV, VI) Motor Pool</text>
+              <text x="514" y="385" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">In:</tspan> Spatial τ_des^H [2 eyes] &amp; corollary q̂ (active pulley slopes)</text>
+              <text x="514" y="399" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Do:</tspan> 3-pass 3×3 Gramian + C^∞ softplus Sherrington closure around u₀</text>
+              <text x="514" y="413" text-anchor="start" font-family="sans-serif" font-size="7.5" fill="#334155"><tspan font-weight="bold" fill="#0f172a">Out:</tspan> 12 EOM excitations (2 ms MN ODE + Goldfarb lead) &amp; γ_d/γ_s</text>
+              <text x="697" y="436" text-anchor="middle" font-family="sans-serif" font-size="7.0" font-style="italic" fill="#dc2626">(Oculomotor CN III, Trochlear CN IV &amp; Abducens CN VI Nuclei)</text>
+            </g>
+
+            <g class="sim-block" data-brain="spindles,ventralroots" onclick="selectTab('sub6_plant')">
+              <rect x="944" y="378" width="224" height="48" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6"/>
+              <text x="1056" y="394" text-anchor="middle" font-family="sans-serif" font-size="8.2" font-weight="bold" fill="#1e293b">→ Sub6: 12 EOMs &amp; Globes</text>
+              <text x="1056" y="408" text-anchor="middle" font-family="sans-serif" font-size="7.0" fill="#334155">r_/l_ LR, MR, SR, IR, SO, IO</text>
+              <text x="1056" y="420" text-anchor="middle" font-family="sans-serif" font-size="6.8" font-style="italic" fill="#64748b">(Tenon's Capsule + V₁ Spindles)</text>
+            </g>
+
+            <g class="sim-block" data-brain="nodulus,fastigial" onclick="selectTab('sub4')">
+              <rect x="210" y="484" width="350" height="44" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+              <text x="385" y="499" text-anchor="middle" font-family="sans-serif" font-size="8.2" font-weight="bold" fill="#4c1d95">↔ Sub3(C): Corollary Discharge &amp; V₁ EOM Spindle Observer</text>
+              <text x="385" y="514" text-anchor="middle" font-family="sans-serif" font-size="7.0" fill="#334155">ξ_NI → (12 ms plant + 4 ms V₁ Ia/II) → ξ̂_E, ω̂_E (zero GT!)</text>
+            </g>
+
+            <!-- Band B -> Band C -> Plant & Sub3 Corollary Wiring -->
+            <polyline points="351,212 351,222 180,222 180,354" fill="none" stroke="#0891b2" stroke-width="1.5" marker-end="url(#arrow8)"/>
+            <polyline points="351,294 351,330 230,330 230,354" fill="none" stroke="#059669" stroke-width="1.4" marker-end="url(#arrow8)"/>
+            <polyline points="730,294 730,330 330,330 330,354" fill="none" stroke="#0891b2" stroke-width="1.5" marker-end="url(#arrow8)"/>
+            <line x1="444" y1="402" x2="502" y2="402" stroke="#0891b2" stroke-width="1.6" marker-end="url(#arrow8)"/>
+            <line x1="890" y1="402" x2="942" y2="402" stroke="#0891b2" stroke-width="1.6" marker-end="url(#arrow8)"/>
+            <polyline points="254,448 254,482" fill="none" stroke="#7c3aed" stroke-width="1.4" marker-end="url(#arrow8-purple)"/>
+            <polyline points="560,506 697,506 697,450" fill="none" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="4,2" marker-end="url(#arrow8-purple)"/>
           </svg>
         `
       },
@@ -5944,7 +6597,20 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
       s7_comp_5a        : { regions: "spinal,tract_ventral_alpha" },
       s7_delay_5a       : { regions: "tract_ventral_alpha,ventralroots" },
       s7_comp_5b        : { regions: "spinal,tract_ventral_gamma" },
-      s7_delay_5b       : { regions: "tract_ventral_gamma,ventralroots,spindles" }
+      s7_delay_5b       : { regions: "tract_ventral_gamma,ventralroots,spindles" },
+      s4_vis_fusion     : { regions: "nodulus,fastigial,vn,sc", label: "Visual-Vestibular Retinal-Slip, Horizon & 1/D̂ Parallax Fusion" },
+      s4_eye_cor        : { regions: "nodulus,fastigial,vn,thalamus", label: "Oculomotor Corollary Discharge & V₁ EOM Spindle Observer" },
+      s1_eye_head       : { regions: "sc,premotor,m1", label: "Superior Colliculus Coordinated Eye-Head Gaze Synergy" },
+      s6_eye_plant      : { regions: "sc,spindles,ventralroots", label: "Binocular Globes, 12 Millard-Spindle EOMs & Tenon's Capsule" },
+      io_vis_scene      : { regions: "sc", label: "3D Visual Target, Moving Room & EO/EC Shutter" },
+      s8_retina         : { regions: "sc,nodulus", label: "Binocular Retinal Optical Projection (2D Foveal Error & Slip on S²)" },
+      s8_vis_delay      : { regions: "sc,thalamus,nodulus", label: "38 ms Retino-Pretectal / Cortical Visual Latency" },
+      s8_depth_est      : { regions: "nodulus,fastigial,sc", label: "Online Scalar Inverse Fixation-Depth Belief (1/D̂)" },
+      s8_avor_tvor      : { regions: "labyrinth,otolith,vn,nodulus", label: "3-Neuron aVOR (7 ms) & Otolith/Lever-Arm tVOR (12 ms)" },
+      s8_cor            : { regions: "spindles,cuneate,vn", label: "Spindle-Driven Cervico-Ocular Reflex (15 ms)" },
+      s8_saccade_pursuit: { regions: "sc,premotor,vn,nodulus", label: "PPRF/riMLF Saccades, MSTd Smooth Pursuit, SOA Vergence & Listing L2" },
+      s8_ni_pss         : { regions: "vn,nodulus", label: "Brainstem NPH/INC Neural Integrator (22 s) & Pulse-Slide-Step" },
+      s8_eom_pool       : { regions: "vn,ventralroots", label: "QP-Free Oculomotor Nuclei (III, IV, VI) Sherrington Motor Pool" }
     };
 
     function highlightBrain(regionsCsv, label, tractsOnly = false) {
@@ -6004,7 +6670,7 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
       });
       clearBrainHighlight();
 
-      ['top', 'sub1', 'sub2', 'sub3', 'sub4', 'sub5', 'sub6', 'sub7', 'sub6_plant', 'atlas', 'scorecard'].forEach(k => {
+      ['top', 'sub1', 'sub2', 'sub3', 'sub4', 'sub5', 'sub6', 'sub7', 'sub6_plant', 'sub8_eye', 'atlas', 'scorecard'].forEach(k => {
         const btn = document.getElementById('tab-' + k);
         if (!btn) return;
         if (k === tabKey) {
@@ -6016,6 +6682,8 @@ Lp_hat_5b = clamp(evalProperLead(slot+3, Lp_hat,   0.0025, tau_lead_m), -20, 20)
             btn.className = "px-2.5 py-1 text-[13px] font-bold rounded border border-sky-400 bg-sky-50 text-sky-900 hover:bg-sky-100 shadow-sm";
           } else if (k === 'scorecard') {
             btn.className = "px-2.5 py-1 text-[13px] font-bold rounded border border-emerald-600 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 shadow-sm";
+          } else if (k === 'sub8_eye') {
+            btn.className = "px-2.5 py-1 text-[13px] font-medium rounded border border-cyan-600 bg-cyan-50 text-cyan-900 hover:bg-cyan-100";
           } else {
             btn.className = "px-2.5 py-1 text-[13px] font-medium rounded border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-200";
           }
