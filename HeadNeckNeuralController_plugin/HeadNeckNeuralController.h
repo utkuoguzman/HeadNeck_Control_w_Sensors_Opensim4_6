@@ -258,6 +258,14 @@ public:
     OpenSim_DECLARE_PROPERTY(vs_leak_rate, double, "Velocity-storage leak rate [1/s] (default: 0.05)");
     OpenSim_DECLARE_PROPERTY(tau_vel_leak, double, "Cerebellar SE2(3) linear velocity-storage leak time constant [s] (default: 15.0)");
     OpenSim_DECLARE_PROPERTY(tau_pos_leak, double, "Cerebellar SE2(3) linear position-tether leak time constant [s] (default: 5.0)");
+    OpenSim_DECLARE_PROPERTY(enable_visual_fusion, bool, "Fuse binocular retinal slip, horizon & vergence depth into cerebellar SE2(3) observer when eyes are open (default: true)");
+    OpenSim_DECLARE_PROPERTY(w_visual_mahony, double, "Mahony visual horizon/verticality innovation weight relative to proprioceptive FK (default: 0.85)");
+    OpenSim_DECLARE_PROPERTY(Kp_visual_slip, double, "Floccular/nodular rotational retinal-slip fusion gain into observer & velocity storage (default: 1.60)");
+    OpenSim_DECLARE_PROPERTY(Kv_visual_parallax, double, "Translational motion-parallax retinal-slip fusion gain into SE2(3) linear velocity (default: 2.40)");
+    OpenSim_DECLARE_PROPERTY(visual_conflict_sigma, double, "Peterka Bayesian visual-vestibular conflict scale [rad/s] down-weighting moving-room slip (default: 0.18)");
+    OpenSim_DECLARE_PROPERTY(enable_eye_head_synergy, bool, "Enable Superior Colliculus coordinated eye-head gaze shift recruitment beyond ocular comfort zone (default: false)");
+    OpenSim_DECLARE_PROPERTY(eye_head_deadzone_rad, double, "Eye-only oculomotor comfort-zone radius [rad] before head gaze recruitment engages (default: 0.18)");
+    OpenSim_DECLARE_PROPERTY(K_eye_head_synergy, double, "Fraction of eccentric binocular gaze shift transferred to cortical head gaze target (default: 0.85)");
 
     // --- 6. Subsystem Enable Switches (Zero Axis-Specific Booleans; All Subsystems ON in Full Model) ---
     OpenSim_DECLARE_PROPERTY(enable_ccr, bool, "Master switch enabling Cervico-Collic Reflex (default: true)");
@@ -314,11 +322,28 @@ public:
         "Use Khatib M_d^-1 dynamically-consistent Priority-1 nullspace projector N_1^T (default: false)");
     OpenSim_DECLARE_PROPERTY(coactivation_null_preload, double,
         "Priority-4 ker(J_l) isometric SRS co-contraction preload weight in [0, 0.85] (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(c_ff_disc_trunk, double,
+        "Cerebellar internal-model disc-stiffness feedforward gain during active trunk counter-rotation (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(premotor_allocator_mode, int,
+        "Muscle allocator: 0=Exact Bounded QP, 1=Pure-ReLU E/I Rate-RNN (live A(q)), 2=Pure-ReLU Static-Weight E/I Rate-RNN (fixed A0), 3=Real-Time Alpha-Pool Activation-Closed Pure-ReLU E/I Rate-RNN (fixed A0), 4=Proprioceptive ReLU Gain-Field E/I Rate-RNN (spindle-inferred A_hat(q), P_hat(q)) (default: 4)");
+    OpenSim_DECLARE_PROPERTY(tau_premotor_ode, double,
+        "Lamina VII premotor E/I rate-neuron membrane time constant [s] (default: 0.005)");
+    OpenSim_DECLARE_PROPERTY(gamma_premotor_ode, double,
+        "Lamina VII premotor E/I recurrent error gain (default: 3.0)");
+    OpenSim_DECLARE_PROPERTY(tau_gf_ode, double,
+        "Proprioceptive S^2 gain-field ReLU neuron membrane time constant [s] (default: 0.005)");
+    OpenSim_DECLARE_PROPERTY(premotor_unilateral_ff_gain, double,
+        "Unilateral pull-only agonist feedforward compensation scale in [0, 1] for premotor RNN (default: 1.0)");
+    OpenSim_DECLARE_PROPERTY(premotor_ff_passes, int,
+        "Matrix-free P-NCG multi-DOF active-set pure-ReLU feedforward passes in premotor allocator (0=diagonal/legacy, 1..12=P-NCG passes; default: 2)");
+    OpenSim_DECLARE_PROPERTY(enable_premotor_diagnostics, bool,
+        "Compute ground-truth A_hat/P_hat verification metrics against Simbody (default: false)");
 
     HeadNeckNeuralController();
 
     // --- Coordinate-Free 3D Geometric & Diagnostic Outputs (All Vec3s in Unified Spatial/Anatomical Basis [X, Y, Z]) ---
     OpenSim_DECLARE_OUTPUT(vestibular_omega, SimTK::Vec3, getVestibularAngularVelocity, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(fused_vestibular_omega_head, SimTK::Vec3, getFusedVestibularOmegaHead, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(mahony_rotvec, SimTK::Vec3, getMahonyRotationVector, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(mahony_omega, SimTK::Vec3, getMahonyAngularVelocity, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(est_neck_rotvec, SimTK::Vec3, getEstimatedNeckRotationVector, SimTK::Stage::Velocity);
@@ -346,8 +371,16 @@ public:
     OpenSim_DECLARE_OUTPUT(dbg_tensor_kgrav_diag, SimTK::Vec3, getDbgKgravDiag, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(dbg_tensor_kdisc_diag, SimTK::Vec3, getDbgKdiscDiag, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(dbg_tensor_gmusc_diag, SimTK::Vec3, getDbgGmuscDiag, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(dbg_premotor_a_frob_err, double, getDbgPremotorAFrobErr, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_premotor_p_ortho_err, double, getDbgPremotorPOrthoErr, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_premotor_torque_err_rel, double, getDbgPremotorTorqueErrRel, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_premotor_relu_min_rate, double, getDbgPremotorReluMinRate, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_premotor_relu_overlap, double, getDbgPremotorReluOverlap, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_visual_conflict_weight, double, getDbgVisualConflictWeight, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_visual_omega_innov_head, SimTK::Vec3, getDbgVisualOmegaInnovHead, SimTK::Stage::Dynamics);
 
     SimTK::Vec3 getVestibularAngularVelocity(const SimTK::State& state) const;
+    SimTK::Vec3 getFusedVestibularOmegaHead(const SimTK::State& state) const;
     SimTK::Vec3 getMahonyRotationVector(const SimTK::State& state) const;
     SimTK::Vec3 getMahonyAngularVelocity(const SimTK::State& state) const;
     SimTK::Vec3 getEstimatedNeckRotationVector(const SimTK::State&) const { return estimated_neck_rotvec; }
@@ -375,6 +408,13 @@ public:
     SimTK::Vec3 getDbgKgravDiag(const SimTK::State&) const { return SimTK::Vec3(tensor_Kg3(0,0), tensor_Kg3(1,1), tensor_Kg3(2,2)); }
     SimTK::Vec3 getDbgKdiscDiag(const SimTK::State&) const { return SimTK::Vec3(tensor_Kdisc3(0,0), tensor_Kdisc3(1,1), tensor_Kdisc3(2,2)); }
     SimTK::Vec3 getDbgGmuscDiag(const SimTK::State&) const { return SimTK::Vec3(tensor_Gmu3(0,0), tensor_Gmu3(1,1), tensor_Gmu3(2,2)); }
+    double getDbgPremotorAFrobErr(const SimTK::State&) const { return dbg_last_premotor_a_frob_err; }
+    double getDbgPremotorPOrthoErr(const SimTK::State&) const { return dbg_last_premotor_p_ortho_err; }
+    double getDbgPremotorTorqueErrRel(const SimTK::State&) const { return dbg_last_premotor_torque_err_rel; }
+    double getDbgPremotorReluMinRate(const SimTK::State&) const { return dbg_last_premotor_relu_min_rate; }
+    double getDbgPremotorReluOverlap(const SimTK::State&) const { return dbg_last_premotor_relu_overlap; }
+    double getDbgVisualConflictWeight(const SimTK::State&) const { return dbg_last_visual_conflict_weight; }
+    SimTK::Vec3 getDbgVisualOmegaInnovHead(const SimTK::State&) const { return dbg_last_visual_omega_innov_H; }
 
     void computeControls(const SimTK::State& state, SimTK::Vector& controls) const override;
     void computeStateVariableDerivatives(const SimTK::State& state) const override;
@@ -518,6 +558,23 @@ protected:
     mutable std::vector<double> flat_J_curr;                  // Contiguous M*d evaluated moment arms [m*d + r]
     mutable SimTK::Matrix scratch_J_curr;                     // Preallocated d x M matrix for periodic SVD/decoder refresh
     mutable std::vector<double> scratch_A_qp;                 // Preallocated M*d capacity-weighted moment arms for QP
+    mutable std::vector<double> cached_A0_premotor;           // Fixed rest M*d capacity-weighted moment arms for Static-Weight E/I Rate-RNN
+    mutable std::vector<double> cached_P0_premotor;           // Fixed rest d*d Gramian inverse (A0*A0^T + rho*I)^-1 for Premotor Rate-RNN
+    mutable std::vector<double> cached_premotor_alpha_pos;    // d: G_neg / G_pos clamped to [0, 2.0]
+    mutable std::vector<double> cached_premotor_alpha_neg;    // d: G_pos / G_neg clamped to [0, 2.0]
+    mutable std::vector<double> cached_premotor_lam_b_pos;    // d: bilateral headroom threshold for ff > 0
+    mutable std::vector<double> cached_premotor_lam_b_neg;    // d: bilateral headroom threshold for ff < 0
+    static constexpr int NUM_GF_PROTOS = 26;                  // 6 cardinal axes + 12 edge diagonals + 8 octant corners on S^2
+    mutable SimTK::Vec3 gf_unit_dirs[NUM_GF_PROTOS];
+    mutable double gf_thetas[NUM_GF_PROTOS] = {0.0};
+    mutable bool gf_initialized = false;
+    mutable std::vector<double> gf_A[NUM_GF_PROTOS];
+    mutable std::vector<double> gf_P[NUM_GF_PROTOS];
+    mutable SimTK::Matrix W_chain_inv_d;                        // d x d inverse of (Kdisc + eps_musc_metric * Gmu)
+    mutable std::vector<double> gf_J_omega[NUM_GF_PROTOS];      // 3*d geometric Jacobian J_omega(q_k) in trunk frame
+    mutable std::vector<double> gf_dq[NUM_GF_PROTOS];           // d compliant prototype displacement dq_k
+    mutable std::vector<double> scratch_A_gf;
+    mutable std::vector<double> scratch_P_gf;
     mutable SimTK::Vector scratch_m_ctrl;                     // Preallocated muscle control vector for addInControls
     mutable SimTK::Matrix exact_moment_arm_cache;             // d x M exact OpenSim moment arms cached at large angles
     mutable double last_exact_jacobian_time = -1.0;
@@ -541,6 +598,18 @@ protected:
     mutable SimTK::Rotation baseline_R_head_to_world;
     mutable SimTK::Rotation baseline_R_trunk_to_world;
     mutable SimTK::Rotation baseline_R_head_to_trunk;         // Constant anatomical resting offset R_H0^T
+    mutable SimTK::Vec3 cached_cyclopean_orbit_H{0.077, 0.051, 0.0};
+
+    // Dynamically discovered Stage::Velocity visual/oculomotor outputs from FixationController (zero link dependency)
+    mutable const OpenSim::Output<SimTK::Vec3>* fix_conj_rot_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* fix_conj_omega_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* fix_ret_slip_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* fix_fov_err_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* fix_vis_up_out = nullptr;
+    mutable const OpenSim::Output<double>* fix_inv_depth_out = nullptr;
+    mutable const OpenSim::Output<double>* fix_sacc_gate_out = nullptr;
+    mutable const OpenSim::Output<double>* fix_eyes_gate_out = nullptr;
+    mutable const StateVariable* state_variable_synergy_xi[3] = {nullptr};
 
     void updateDecoderAndSynergies(const SimTK::Matrix& J_curr) const;
     void evaluateMomentArmMatrix(const SimTK::State& state, double& out_w_exact) const;
@@ -563,6 +632,13 @@ protected:
         std::vector<double>& out_dq_rom_null,
         std::vector<double>& out_dq_star,
         SimTK::Vec3& out_lam3_rom) const;
+    void evalPoseNullspaceFromGF(
+        const SimTK::State& state,
+        int d_cap,
+        double* out_J_om,
+        double* out_Pi_null,
+        double* out_N_dyn,
+        double& out_w0_gf) const;
 
     // --- Muscle, Spindle, GTO, Renshaw, Ligament & State Caches ---
     mutable std::vector<int> active_muscle_indices;
@@ -597,6 +673,10 @@ protected:
     mutable const StateVariable* state_variable_drive_cov[7] = {nullptr};
     mutable const StateVariable* state_variable_cuneate_rot[3] = {nullptr};
     mutable const StateVariable* state_variable_bkl_null[32] = {nullptr};
+    mutable const StateVariable* state_variable_premotor_pos[32] = {nullptr};
+    mutable const StateVariable* state_variable_premotor_neg[32] = {nullptr};
+    mutable double premotor_err_curr[32] = {0.0};
+    mutable const StateVariable* state_variable_gf_rate[NUM_GF_PROTOS] = {nullptr};
     mutable const StateVariable* state_variable_cuneate_shift[3] = {nullptr};
     mutable const StateVariable* state_variable_obs_pos_wash[3] = {nullptr};
     mutable const StateVariable* state_variable_obs_vel_wash[3] = {nullptr};
@@ -680,6 +760,13 @@ protected:
     mutable double dbg_last_null_coact_torque_err = 0.0;
     mutable double dbg_last_w_oto_rw = 1.0;
     mutable double dbg_last_vol_gate = 0.0;
+    mutable double dbg_last_premotor_a_frob_err = 0.0;
+    mutable double dbg_last_premotor_p_ortho_err = 0.0;
+    mutable double dbg_last_premotor_torque_err_rel = 0.0;
+    mutable double dbg_last_premotor_relu_min_rate = 0.0;
+    mutable double dbg_last_premotor_relu_overlap = 0.0;
+    mutable double dbg_last_visual_conflict_weight = 0.0;
+    mutable SimTK::Vec3 dbg_last_visual_omega_innov_H{0.0};
 
     mutable bool is_initialized = false;
     mutable double last_jacobian_update_time = -1.0;

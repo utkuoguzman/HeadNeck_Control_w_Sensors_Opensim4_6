@@ -1,0 +1,87 @@
+{
+  "champion_json": "/arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_coop_unified_champion.json",
+  "all_passed": true,
+  "wall_s": 4118.82,
+  "checks": {
+    "B35.1_inferred_A_hat_3d_rom": {
+      "passed": true,
+      "mode4_mean_frob": 0.0618,
+      "mode4_max_frob": 0.101,
+      "mode2_A0_mean_frob": 0.3469,
+      "mode2_A0_max_frob": 0.4577,
+      "per_posture_mode4": {
+        "Ext_+40": 0.0426,
+        "Flex_-35": 0.0419,
+        "Roll_+25": 0.101,
+        "Yaw_+40": 0.0526,
+        "Diag3D_+25_+15_+25": 0.0707
+      },
+      "per_posture_mode2": {
+        "Ext_+40": 0.4577,
+        "Flex_-35": 0.2781,
+        "Roll_+25": 0.2858,
+        "Yaw_+40": 0.2748,
+        "Diag3D_+25_+15_+25": 0.4383
+      }
+    },
+    "B35.2_P_hat_orthogonality_3d_rom": {
+      "passed": true,
+      "mode4_mean_ortho": 4.3325,
+      "mode4_max_ortho": 5.3656,
+      "mode1_P0_mean_ortho": 6.9521,
+      "mode1_P0_max_ortho": 11.971,
+      "per_posture_mode4": {
+        "Ext_+40": 5.3656,
+        "Flex_-35": 3.305,
+        "Roll_+25": 5.2355,
+        "Yaw_+40": 2.6809,
+        "Diag3D_+25_+15_+25": 5.0756
+      },
+      "per_posture_mode1": {
+        "Ext_+40": 11.971,
+        "Flex_-35": 5.7447,
+        "Roll_+25": 5.9031,
+        "Yaw_+40": 3.0456,
+        "Diag3D_+25_+15_+25": 8.0963
+      }
+    },
+    "B35.3_kkt_and_saturation_parity": {
+      "passed": true,
+      "hold_P35_angle_m0_m4": [
+        35.92,
+        35.88
+      ],
+      "hold_P35_mean_act_m0_m4": [
+        0.0502,
+        0.0503
+      ],
+      "mode4_torque_err_rel": 0.068,
+      "b27_1_pct_m0_m4": [
+        30.07,
+        25.81
+      ],
+      "sled3g_flex_m0_m4": [
+        26.18,
+        25.55
+      ],
+      "sled3g_splen_m0_m4": [
+        0.573,
+        0.639
+      ]
+    },
+    "B35.4_relu_nonnegativity_windup": {
+      "passed": true,
+      "min_relu_rate": 0.0,
+      "reversal_max_overlap": 0.02098,
+      "reversal_settled_overlap": 2e-06
+    },
+    "B35.5_adversarial_spindle_noise": {
+      "passed": true,
+      "noisy_diag3d_aborted": false,
+      "noisy_diag3d_a_frob_end": 0.102,
+      "noisy_diag3d_a_frob_max": 0.1275,
+      "noisy_sled3g_aborted": false,
+      "noisy_sled3g_flex_deg": 25.23
+    }
+  }
+}

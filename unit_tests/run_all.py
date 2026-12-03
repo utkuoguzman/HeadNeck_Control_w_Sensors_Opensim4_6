@@ -37,6 +37,7 @@ from unit_tests.test_layer6_spinal import LAYER6_TESTS
 from unit_tests.test_layer7_kuo20dof import LAYER7_TESTS
 from unit_tests.test_layer8_osc import LAYER8_TESTS
 from unit_tests.test_layer9_adaptive import LAYER9_TESTS
+from unit_tests.test_layer10_oculomotor import LAYER10_TESTS
 
 LAYER_MAP: Dict[str, List[Callable[[], BlockReport]]] = {
     "plant": LAYER1_TESTS,
@@ -48,6 +49,7 @@ LAYER_MAP: Dict[str, List[Callable[[], BlockReport]]] = {
     "kuo20dof": LAYER7_TESTS,
     "osc": LAYER8_TESTS,
     "adaptive": LAYER9_TESTS,
+    "oculomotor": LAYER10_TESTS,
 }
 
 ALL_TESTS: List[Callable[[], BlockReport]] = [fn for tests in LAYER_MAP.values() for fn in tests]

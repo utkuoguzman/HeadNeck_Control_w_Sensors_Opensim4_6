@@ -1,0 +1,298 @@
+{
+  "champion_json": "/arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_coop_unified_champion.json",
+  "reflex_summary": {
+    "rank": 28131.86,
+    "APEO": 7245.46,
+    "LatEC": 2700.03,
+    "YawMA": 4082.96,
+    "b27_pct": 29.42,
+    "b27_checked": true,
+    "quiet_sway_deg": 2.76,
+    "bode_dur_s": 15.8,
+    "aborted": false
+  },
+  "cortical_summary": {
+    "rank": 11579.32,
+    "aborted": false,
+    "max_vol_err_deg": 7.31,
+    "roll_yaw_xt_deg": 10.45,
+    "max_ripple_deg": 3.09,
+    "sled_3g_splen": 0.575
+  },
+  "seeds": [
+    42,
+    101,
+    202,
+    303,
+    404
+  ],
+  "wall_s": 1679.28,
+  "axes": {
+    "APEO": {
+      "noiseless_classic": 7152.15,
+      "noiseless_total": 7184.64,
+      "single_seed_classic_mean": 7753.88,
+      "single_seed_classic_min": 7408.7,
+      "single_seed_classic_max": 8311.7,
+      "single_seed_total_mean": 7826.65,
+      "single_seed_total_max": 8377.13,
+      "single_seed_pct_vs_noiseless": 8.41,
+      "ens5_classic": 7699.25,
+      "ens5_gain_loss_pts": 3831.21,
+      "ens5_phase_loss_pts": 3868.04,
+      "ens5_pct_vs_noiseless": 7.65,
+      "mean_coherence_gamma2": 0.998,
+      "per_freq": {
+        "0.324": {
+          "freq_hz": 0.324,
+          "noiseless_gain": 55.35,
+          "noiseless_phase": -9.92,
+          "target_gain": 86.55,
+          "target_phase": -7.03,
+          "ens_gain": 51.626,
+          "ens_phase": -7.74,
+          "ens_gain_db_diff": -4.488,
+          "ens_phase_err": -0.71,
+          "ens_gain_loss_pts": 2014.24,
+          "ens_phase_loss_pts": 0.51,
+          "coherence_gamma2": 0.9932
+        },
+        "0.783": {
+          "freq_hz": 0.783,
+          "noiseless_gain": 208.058,
+          "noiseless_phase": -73.22,
+          "target_gain": 236.93,
+          "target_phase": -96.96,
+          "ens_gain": 215.005,
+          "ens_phase": -71.31,
+          "ens_gain_db_diff": -0.843,
+          "ens_phase_err": 25.65,
+          "ens_gain_loss_pts": 71.14,
+          "ens_phase_loss_pts": 658.03,
+          "coherence_gamma2": 0.9969
+        },
+        "1.099": {
+          "freq_hz": 1.099,
+          "noiseless_gain": 311.697,
+          "noiseless_phase": -95.3,
+          "target_gain": 319.74,
+          "target_phase": -109.23,
+          "ens_gain": 305.225,
+          "ens_phase": -93.41,
+          "ens_gain_db_diff": -0.404,
+          "ens_phase_err": 15.82,
+          "ens_gain_loss_pts": 16.28,
+          "ens_phase_loss_pts": 250.21,
+          "coherence_gamma2": 0.9981
+        },
+        "2.446": {
+          "freq_hz": 2.446,
+          "noiseless_gain": 438.203,
+          "noiseless_phase": -147.95,
+          "target_gain": 423.34,
+          "target_phase": -161.34,
+          "ens_gain": 442.865,
+          "ens_phase": -146.73,
+          "ens_gain_db_diff": 0.392,
+          "ens_phase_err": 14.61,
+          "ens_gain_loss_pts": 15.34,
+          "ens_phase_loss_pts": 213.4,
+          "coherence_gamma2": 0.9999
+        },
+        "5.583": {
+          "freq_hz": 5.583,
+          "noiseless_gain": 405.375,
+          "noiseless_phase": -185.6,
+          "target_gain": 503.3,
+          "target_phase": -201.38,
+          "ens_gain": 406.843,
+          "ens_phase": -186.4,
+          "ens_gain_db_diff": -1.848,
+          "ens_phase_err": 14.98,
+          "ens_gain_loss_pts": 341.51,
+          "ens_phase_loss_pts": 224.46,
+          "coherence_gamma2": 1.0
+        },
+        "7.927": {
+          "freq_hz": 7.927,
+          "noiseless_gain": 375.067,
+          "noiseless_phase": -196.59,
+          "target_gain": 572.69,
+          "target_phase": -247.62,
+          "ens_gain": 373.826,
+          "ens_phase": -197.41,
+          "ens_gain_db_diff": -3.705,
+          "ens_phase_err": 50.21,
+          "ens_gain_loss_pts": 1372.7,
+          "ens_phase_loss_pts": 2521.44,
+          "coherence_gamma2": 1.0
+        }
+      },
+      "seeds": {
+        "42": {
+          "classic": 7508.41,
+          "total": 7584.12,
+          "aborted": false,
+          "hf_noise_rms": 3.246
+        },
+        "101": {
+          "classic": 8311.7,
+          "total": 8377.13,
+          "aborted": false,
+          "hf_noise_rms": 2.891
+        },
+        "202": {
+          "classic": 7806.62,
+          "total": 7904.01,
+          "aborted": false,
+          "hf_noise_rms": 2.865
+        },
+        "303": {
+          "classic": 7733.95,
+          "total": 7791.42,
+          "aborted": false,
+          "hf_noise_rms": 2.602
+        },
+        "404": {
+          "classic": 7408.7,
+          "total": 7476.55,
+          "aborted": false,
+          "hf_noise_rms": 3.112
+        }
+      }
+    },
+    "LatEC": {
+      "noiseless_classic": 2297.32,
+      "noiseless_total": 2686.5,
+      "single_seed_classic_mean": 7592.13,
+      "single_seed_classic_min": 2948.16,
+      "single_seed_classic_max": 19173.27,
+      "single_seed_total_mean": 8095.2,
+      "single_seed_total_max": 19578.68,
+      "single_seed_pct_vs_noiseless": 230.48,
+      "ens5_classic": 2073.68,
+      "ens5_gain_loss_pts": 825.79,
+      "ens5_phase_loss_pts": 1247.9,
+      "ens5_pct_vs_noiseless": -9.73,
+      "mean_coherence_gamma2": 0.9235,
+      "per_freq": {
+        "0.1209": {
+          "freq_hz": 0.1209,
+          "noiseless_gain": 6.882,
+          "noiseless_phase": -311.06,
+          "target_gain": 8.812,
+          "target_phase": -304.4,
+          "ens_gain": 8.302,
+          "ens_phase": -286.35,
+          "ens_gain_db_diff": -0.518,
+          "ens_phase_err": 18.05,
+          "ens_gain_loss_pts": 26.82,
+          "ens_phase_loss_pts": 325.88,
+          "coherence_gamma2": 0.5506
+        },
+        "0.5588": {
+          "freq_hz": 0.5588,
+          "noiseless_gain": 86.73,
+          "noiseless_phase": -245.68,
+          "target_gain": 90.484,
+          "target_phase": -229.19,
+          "ens_gain": 83.493,
+          "ens_phase": -243.9,
+          "ens_gain_db_diff": -0.698,
+          "ens_phase_err": -14.71,
+          "ens_gain_loss_pts": 48.78,
+          "ens_phase_loss_pts": 216.5,
+          "coherence_gamma2": 0.992
+        },
+        "0.8722": {
+          "freq_hz": 0.8722,
+          "noiseless_gain": 178.144,
+          "noiseless_phase": -252.52,
+          "target_gain": 191.328,
+          "target_phase": -237.29,
+          "ens_gain": 184.496,
+          "ens_phase": -251.98,
+          "ens_gain_db_diff": -0.316,
+          "ens_phase_err": -14.69,
+          "ens_gain_loss_pts": 9.98,
+          "ens_phase_loss_pts": 215.92,
+          "coherence_gamma2": 0.9985
+        },
+        "1.4040": {
+          "freq_hz": 1.404,
+          "noiseless_gain": 331.333,
+          "noiseless_phase": -281.43,
+          "target_gain": 411.816,
+          "target_phase": -288.01,
+          "ens_gain": 329.637,
+          "ens_phase": -281.92,
+          "ens_gain_db_diff": -1.933,
+          "ens_phase_err": 6.09,
+          "ens_gain_loss_pts": 373.78,
+          "ens_phase_loss_pts": 37.06,
+          "coherence_gamma2": 0.9999
+        },
+        "2.0936": {
+          "freq_hz": 2.0936,
+          "noiseless_gain": 442.222,
+          "noiseless_phase": -313.79,
+          "target_gain": 357.137,
+          "target_phase": -328.32,
+          "ens_gain": 439.546,
+          "ens_phase": -313.72,
+          "ens_gain_db_diff": 1.803,
+          "ens_phase_err": 14.6,
+          "ens_gain_loss_pts": 325.22,
+          "ens_phase_loss_pts": 213.21,
+          "coherence_gamma2": 0.9999
+        },
+        "3.9915": {
+          "freq_hz": 3.9915,
+          "noiseless_gain": 459.153,
+          "noiseless_phase": -351.02,
+          "target_gain": 494.799,
+          "target_phase": -366.46,
+          "ens_gain": 459.548,
+          "ens_phase": -350.99,
+          "ens_gain_db_diff": -0.642,
+          "ens_phase_err": 15.47,
+          "ens_gain_loss_pts": 41.21,
+          "ens_phase_loss_pts": 239.32,
+          "coherence_gamma2": 1.0
+        }
+      },
+      "seeds": {
+        "42": {
+          "classic": 6943.9,
+          "total": 7349.98,
+          "aborted": false,
+          "hf_noise_rms": 2.669
+        },
+        "101": {
+          "classic": 5637.14,
+          "total": 6336.45,
+          "aborted": false,
+          "hf_noise_rms": 2.465
+        },
+        "202": {
+          "classic": 3258.18,
+          "total": 3766.82,
+          "aborted": false,
+          "hf_noise_rms": 2.203
+        },
+        "303": {
+          "classic": 19173.27,
+          "total": 19578.68,
+          "aborted": false,
+          "hf_noise_rms": 2.543
+        },
+        "404": {
+          "classic": 2948.16,
+          "total": 3444.05,
+          "aborted": false,
+          "hf_noise_rms": 2.48
+        }
+      }
+    }
+  }
+}

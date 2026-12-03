@@ -3,10 +3,10 @@
 #SBATCH -A uoguzman
 #SBATCH -p debug
 #SBATCH -N 1
-#SBATCH -n 16
+#SBATCH -n 32
 #SBATCH -c 1
-#SBATCH --time=00:45:00
-#SBATCH --mem=24G
+#SBATCH --time=01:00:00
+#SBATCH --mem=40G
 #SBATCH --chdir=/arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6
 #SBATCH --output=/arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/slurm-%x-%j.out
 #SBATCH --error=/arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/slurm-%x-%j.err
@@ -33,6 +33,6 @@ export MPLBACKEND=Agg
 cd "${WORKSPACE_DIR}"
 mkdir -p logs
 
-echo "[TRUBA EnsFRF5] host=$(hostname) ntasks=${SLURM_NTASKS:-16} at $(date)"
-python -u scripts/truba_kuo20dof_ensfrf_5seed.py --workers 12
+echo "[TRUBA EnsFRF5] host=$(hostname) ntasks=${SLURM_NTASKS:-32} at $(date)"
+python -u scripts/truba_kuo20dof_ensfrf_5seed.py --workers 24
 echo "[TRUBA EnsFRF5] Finished at $(date)"

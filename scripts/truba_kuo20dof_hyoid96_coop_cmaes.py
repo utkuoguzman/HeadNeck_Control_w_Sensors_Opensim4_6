@@ -168,7 +168,7 @@ REFLEX_SPEC_BOUNDS: List[Tuple[str, float, float, float]] = [
     ("kappa_ia_local",      0.0005,0.028, 0.002),
     ("kappa_ia_synergy",    0.000, 0.018, 0.0012),
     ("z_ccr",               0.001, 0.025, 0.0015),
-    ("kappa_buckle",        1.50,  5.00,  0.35),
+    ("kappa_buckle",        1.50,  7.50,  0.45),
     ("beta_buckle",         0.002, 0.025, 0.002),
     ("tau_lead_pole",       0.012, 0.065, 0.0025),
     ("p_ccr",               8.00, 120.00, 8.00),
@@ -225,20 +225,25 @@ REFLEX_TRIAGE_PASS2_STAGES: List[Tuple[str, str, int, int, List[str]]] = [
 ]
 
 REFLEX_TRIAGE_PASS3_STAGES: List[Tuple[str, str, int, int, List[str]]] = [
-    ("P3S1", "PostFix_MaxROI_RollNoise_HF", 1, 6, [
+    ("P3S1", "PostFix_MaxROI_RollNoise_HF", 1, 5, [
         "gamma_musc_ton", "c_disc_ton", "c_oto_schur", "gamma_musc_phas",
         "c_inert_sc", "omega_sc", "kappa_buckle", "beta_buckle",
         "tau_lead_pole", "p_ccr", "K_renshaw", "K_gamma_dyn",
     ]),
-    ("P3S2", "TonicInt_MidBand_Mahony_Phas", 7, 12, [
+    ("P3S2", "TonicInt_MidBand_Mahony_Phas", 6, 10, [
         "ki_grav_ton", "c_musc_ki_ton", "alpha_grav_ton", "p_ton",
         "tau_oto_schur", "beta_musc_sc", "c_disc_phas", "alpha_inert_phas",
         "p_phas", "z_sc", "Kp_mahony", "w_oto_mahony",
     ]),
-    ("P3S3", "ObliqueCCR_Dampers_Polish", 13, 16, [
+    ("P3S3", "ObliqueCCR_Dampers_Polish", 11, 14, [
         "c_disc_ccr", "gamma_musc_ccr", "kappa_obliq_ccr", "beta_obliq_ccr",
         "c_schur_obliq_ccr", "kappa_ia_local", "z_ccr", "K_gamma_stat",
         "k_act_feedback", "K_lig_protective", "tau_lead_pole", "gamma_musc_ton",
+    ]),
+    ("P3S4", "Exact15p8s_Bode_B27_JointPolish", 15, 20, [
+        "gamma_musc_ton", "c_disc_ton", "c_oto_schur", "gamma_musc_phas",
+        "c_inert_sc", "omega_sc", "kappa_buckle", "beta_buckle",
+        "tau_lead_pole", "p_ccr", "K_renshaw", "K_gamma_dyn",
     ]),
 ]
 
@@ -392,7 +397,7 @@ def init_kuo20_worker(overrides: Dict[str, Any], prescribed_coords=None):
 def _sim_reflex_job(job: Tuple[int, str, Dict[str, float], float]) -> Dict[str, Any]:
     cid, mode, params, pert_dur = job
     if mode in ("APEO", "LatEC", "YawMA"):
-        ovr = [(k, f"{float(v):.12g}") for k, v in params.items()]
+        ovr = [(k, str(int(v)) if k == "premotor_allocator_mode" else f"{float(v):.12g}") for k, v in params.items()]
         res = run_kuo20_axis_worker((f"c{cid}", mode, ovr, float(pert_dur)))
         return {
             "cid": cid,
@@ -597,6 +602,7 @@ def evaluate_reflex_population(
     b27_top_k: int = 10,
     base_refl: Optional[Dict[str, float]] = None,
     quiet_noisy_gate: bool = False,
+    fixed_params: Optional[Dict[str, Any]] = None,
 ):
     pert_dur = max(4.0, float(bode_dur) - 0.8)
     cand_params: List[Dict[str, float]] = []
@@ -609,6 +615,8 @@ def evaluate_reflex_population(
             r_full[k] = float(v)
         p = dict(partner_cort)
         p.update(r_full)
+        if fixed_params:
+            p.update(fixed_params)
         cand_refl_dicts.append(r_full)
         cand_params.append(p)
         for mode in ("APEO", "LatEC", "YawMA"):
@@ -681,13 +689,21 @@ def evaluate_reflex_population(
     return fit, recs
 
 
-def evaluate_cortical_population(pool, cands: List[np.ndarray], names: List[str], partner_refl: Dict[str, float]):
+def evaluate_cortical_population(
+    pool,
+    cands: List[np.ndarray],
+    names: List[str],
+    partner_refl: Dict[str, float],
+    fixed_params: Optional[Dict[str, Any]] = None,
+):
     tasks = ("vol_pitch", "vol_roll", "vol_yaw", "sh_ap_pos", "sh_ap_neg", "sh_lat_pos", "sled_3g_u1")
     jobs = []
     for i, vec in enumerate(cands):
         p = dict(partner_refl)
         for k, v in zip(names, vec):
             p[k] = float(v)
+        if fixed_params:
+            p.update(fixed_params)
         for tk in tasks:
             jobs.append((i, tk, p))
 
@@ -743,6 +759,7 @@ def sync_partners(
     best_c: Dict[str, Any],
     my_role: str,
     gen: int,
+    fixed_params: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, float], Dict[str, float]]:
     """Atomically exchange champions between reflex and cortical sub-swarms."""
     with _SharedLock(SHARED_LOCK_PATH):
@@ -765,6 +782,8 @@ def sync_partners(
         merged = {}
         merged.update(r_doc.get("params", {}))
         merged.update(c_doc.get("params", {}))
+        if fixed_params:
+            merged.update(fixed_params)
         atomic_write_json(UNIFIED_CHAMP_JSON, {
             "synced_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "gen": gen,
@@ -776,8 +795,16 @@ def sync_partners(
 
 
 def main() -> int:
+    global BEST_REFLEX_JSON, BEST_CORTICAL_JSON, UNIFIED_CHAMP_JSON, SHARED_LOCK_PATH
     ap = argparse.ArgumentParser(description="TRUBA Cooperative Synced Dual-CMA-ES (20-DOF HYOID-96)")
     ap.add_argument("--mode", choices=["reflex", "cortical", "dual"], default="dual")
+    ap.add_argument("--tag", default="", help="Optional output tag prefix (e.g. qpfree -> logs/kuo20_coop_qpfree_*)")
+    ap.add_argument("--seed-champion", default=os.path.join(LOG_DIR, "kuo20_coop_unified_champion.json"),
+                    help="Fallback seed champion JSON when tagged unified champion does not exist yet")
+    ap.add_argument("--premotor-mode", type=int, default=-1, help="Fixed premotor_allocator_mode (-1=model default)")
+    ap.add_argument("--tau-premotor", type=float, default=0.005, help="Fixed tau_premotor_ode when --premotor-mode >= 0")
+    ap.add_argument("--gamma-premotor", type=float, default=3.0, help="Fixed gamma_premotor_ode when --premotor-mode >= 0")
+    ap.add_argument("--tau-gf", type=float, default=0.005, help="Fixed tau_gf_ode when --premotor-mode >= 0")
     ap.add_argument("--pop-reflex", type=int, default=32)
     ap.add_argument("--pop-cortical", type=int, default=14)
     ap.add_argument("--sigma-reflex", type=float, default=0.28, help="Initial global CMA-ES sigma for Reflex ROI (default: 0.28)")
@@ -787,23 +814,41 @@ def main() -> int:
     ap.add_argument("--b27-top-k", type=int, default=10, help="Evaluate B27_1 gate on top K Bode candidates per gen")
     ap.add_argument("--triage-stages", action="store_true", help="Run focused block-coordinate reflex triage stages (S1->S4)")
     ap.add_argument("--triage-pass2", action="store_true", help="Run Pass-2 triage stages with neural dampers (P2S1->P2S3)")
-    ap.add_argument("--triage-pass3", action="store_true", help="Run Pass-3 noise-gated triage stages with fixed C++ (P3S1->P3S3)")
+    ap.add_argument("--triage-pass3", action="store_true", help="Run Pass-3 noise-gated triage stages with fixed C++ (P3S1->P3S4)")
     ap.add_argument("--gens", type=int, default=60)
     ap.add_argument("--sync-every", type=int, default=6, help="Sync best parameters every N generations (default: 6)")
     ap.add_argument("--sync-minutes", type=float, default=60.0, help="Also force sync if elapsed >= M minutes (default: 60)")
     ap.add_argument("--workers", type=int, default=112)
     ap.add_argument("--seed", type=int, default=2026)
-    ap.add_argument("--no-seed-champion", action="store_true", help="Do not overlay logs/kuo20_coop_unified_champion.json onto .osim anchor")
+    ap.add_argument("--no-seed-champion", action="store_true", help="Do not overlay champion JSON onto .osim anchor")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
     os.makedirs(LOG_DIR, exist_ok=True)
+    prefix = f"kuo20_coop_{args.tag.strip()}" if args.tag.strip() else "kuo20_coop"
+    BEST_REFLEX_JSON = os.path.join(LOG_DIR, f"{prefix}_best_reflex.json")
+    BEST_CORTICAL_JSON = os.path.join(LOG_DIR, f"{prefix}_best_cortical.json")
+    UNIFIED_CHAMP_JSON = os.path.join(LOG_DIR, f"{prefix}_unified_champion.json")
+    SHARED_LOCK_PATH = os.path.join(LOG_DIR, f"{prefix}_shared.lock")
+
+    fixed_premotor: Optional[Dict[str, Any]] = None
+    if int(args.premotor_mode) >= 0:
+        fixed_premotor = {
+            "premotor_allocator_mode": int(args.premotor_mode),
+            "tau_premotor_ode": float(args.tau_premotor),
+            "gamma_premotor_ode": float(args.gamma_premotor),
+            "tau_gf_ode": float(args.tau_gf),
+        }
+
     anchor = load_osim_controller_scalars()
+    champ_params: Dict[str, Any] = {}
     if not args.no_seed_champion:
-        champ_seed = safe_load_json(UNIFIED_CHAMP_JSON, None)
+        seed_path = UNIFIED_CHAMP_JSON if os.path.exists(UNIFIED_CHAMP_JSON) else args.seed_champion
+        champ_seed = safe_load_json(seed_path, None)
         if isinstance(champ_seed, dict) and isinstance(champ_seed.get("params"), dict):
-            anchor.update({k: float(v) for k, v in champ_seed["params"].items()})
+            champ_params = champ_seed["params"]
+            anchor.update({k: float(v) for k, v in champ_params.items()})
     if args.triage_pass2:
         anchor.update({
             "K_gamma_dyn": 0.35,
@@ -812,13 +857,15 @@ def main() -> int:
             "K_lig_protective": 0.04,
         })
     elif args.triage_pass3:
-        anchor.update({
-            "K_gamma_dyn": 0.408,
-            "K_gamma_stat": 0.620,
-            "k_act_feedback": 0.0114,
-            "K_lig_protective": 0.0444,
-            "kappa_buckle": 3.0,
-        })
+        for _k, _v in (
+            ("K_gamma_dyn", 0.408),
+            ("K_gamma_stat", 0.620),
+            ("k_act_feedback", 0.0114),
+            ("K_lig_protective", 0.0444),
+        ):
+            if _k not in champ_params:
+                anchor[_k] = _v
+        anchor["kappa_buckle"] = min(float(anchor.get("kappa_buckle", 3.0)), 7.5)
     refl_specs, cort_specs = build_specs_from_osim(anchor)
     refl_names = [s[0] for s in refl_specs]
     cort_names = [s[0] for s in cort_specs]
@@ -836,7 +883,7 @@ def main() -> int:
         _make_es(cort_specs, args.pop_cortical, args.seed + 29, args.sigma_cortical)
         print(
             f"[DRY-RUN OK] model={os.path.relpath(MODEL_20DOF_PATH, _ROOT)} | "
-            f"reflex={len(refl_names)}D (pop={args.pop_reflex}, sigma={args.sigma_reflex:.2f}, x0[tau_lead_pole]={anchor.get('tau_lead_pole'):.4f}, x0[K_gamma_dyn]={anchor.get('K_gamma_dyn'):.3f}, x0[kappa_buckle]={np.clip(anchor.get('kappa_buckle', 3.0), 1.5, 5.0):.2f}) | "
+            f"reflex={len(refl_names)}D (pop={args.pop_reflex}, sigma={args.sigma_reflex:.2f}, x0[tau_lead_pole]={anchor.get('tau_lead_pole'):.4f}, x0[K_gamma_dyn]={anchor.get('K_gamma_dyn'):.3f}, x0[kappa_buckle]={np.clip(anchor.get('kappa_buckle', 3.0), 1.5, 7.5):.2f}) | "
             f"cortical={len(cort_names)}D (pop={args.pop_cortical}, sigma={args.sigma_cortical:.2f}, x0[k_iso_task]={anchor.get('k_iso_task'):.2f}, x0[zeta_task]={np.clip(anchor.get('zeta_task', 0.85), 0.78, 2.0):.2f}) | "
             f"triage_stages={bool(args.triage_stages)} triage_pass2={bool(args.triage_pass2)} triage_pass3={bool(args.triage_pass3)} | quiet_noisy_gate={bool(args.triage_pass3)} | Zero-RPY=True"
         )
@@ -850,7 +897,7 @@ def main() -> int:
     full_refl_params: Dict[str, float] = {s[0]: float(s[1]) for s in refl_specs}
     use_triage = bool(any_triage_flag and args.mode == "reflex")
     use_quiet_gate = bool(args.triage_pass3 and args.mode == "reflex")
-    ckpt_path = os.path.join(LOG_DIR, f"kuo20_coop_history_{args.mode}.json")
+    ckpt_path = os.path.join(LOG_DIR, f"{prefix}_history_{args.mode}.json")
     history = safe_load_json(ckpt_path, []) if (args.resume and os.path.exists(ckpt_path)) else []
     start_gen = (int(history[-1]["gen"]) + 1) if history else 1
 
@@ -865,7 +912,7 @@ def main() -> int:
         best_r = disk_best_r or {"rank": 1e18, "bode_dur_s": float(args.bode_duration), "params": dict(full_refl_params)}
         full_refl_params.update({k: float(v) for k, v in best_r.get("params", {}).items() if k in refl_specs_map})
     best_c = safe_load_json(BEST_CORTICAL_JSON, None) or {"rank": 1e18, "params": {s[0]: s[1] for s in cort_specs}}
-    partner_r, partner_c = sync_partners(best_r, best_c, args.mode, 0)
+    partner_r, partner_c = sync_partners(best_r, best_c, args.mode, 0, fixed_params=fixed_premotor)
 
     es_r, lb_r, ub_r = _make_es(refl_specs, args.pop_reflex, args.seed + 11, args.sigma_reflex) if (args.mode in ("reflex", "dual") and not use_triage) else (None, None, None)
     es_c, lb_c, ub_c = _make_es(cort_specs, args.pop_cortical, args.seed + 29, args.sigma_cortical) if args.mode in ("cortical", "dual") else (None, None, None)
@@ -946,8 +993,9 @@ def main() -> int:
                 elif not seeded_r:
                     Xr[0] = np.asarray([s[1] for s in refl_specs], dtype=float)
                     seeded_r = True
-                elif is_exact_now and not exact_switched:
-                    Xr[0] = np.asarray([best_r["params"].get(k, s[1]) for k, s in zip(refl_names, refl_specs)], dtype=float)
+                if is_exact_now and not exact_switched:
+                    if not use_triage:
+                        Xr[0] = np.asarray([best_r["params"].get(k, s[1]) for k, s in zip(refl_names, refl_specs)], dtype=float)
                     best_r["rank"] = 1e18
                     exact_switched = True
                     rec_g["exact_bode_active"] = True
@@ -957,6 +1005,7 @@ def main() -> int:
                     pool, Xr, active_r_names, partner_c,
                     bode_dur=cur_bode_dur, b27_top_k=args.b27_top_k,
                     base_refl=full_refl_params, quiet_noisy_gate=use_quiet_gate,
+                    fixed_params=fixed_premotor,
                 )
                 es_r.tell(Xr, fr)
                 top_r = min(r_recs, key=lambda x: x["rank"])
@@ -978,7 +1027,7 @@ def main() -> int:
                 if not seeded_c:
                     Xc[0] = np.asarray([s[1] for s in cort_specs], dtype=float)
                     seeded_c = True
-                fc, c_recs = evaluate_cortical_population(pool, Xc, cort_names, partner_r)
+                fc, c_recs = evaluate_cortical_population(pool, Xc, cort_names, partner_r, fixed_params=fixed_premotor)
                 es_c.tell(Xc, fc)
                 top_c = min(c_recs, key=lambda x: x["rank"])
                 if float(top_c["rank"]) < float(best_c["rank"]):
@@ -996,11 +1045,11 @@ def main() -> int:
 
             need_sync = (gen % args.sync_every == 0) or ((time.time() - last_sync_wall) >= args.sync_minutes * 60.0)
             if need_sync:
-                partner_r, partner_c = sync_partners(best_r, best_c, args.mode, gen)
+                partner_r, partner_c = sync_partners(best_r, best_c, args.mode, gen, fixed_params=fixed_premotor)
                 last_sync_wall = time.time()
                 print(f"  [SYNC @ Gen {gen}] Updated unified champion -> {UNIFIED_CHAMP_JSON}", flush=True)
 
-    sync_partners(best_r, best_c, args.mode, args.gens)
+    sync_partners(best_r, best_c, args.mode, args.gens, fixed_params=fixed_premotor)
     print(f"[DONE] Coop CMA-ES finished {args.gens} gens. Champion: {UNIFIED_CHAMP_JSON}")
     return 0
 

@@ -68,6 +68,17 @@ elif [ "${TRIAGE_STAGES}" = "3" ]; then
     TRIAGE_FLAG="--triage-pass3"
 fi
 
+EXTRA_FLAGS=""
+if [ -n "${COOP_TAG:-}" ]; then
+    EXTRA_FLAGS="${EXTRA_FLAGS} --tag ${COOP_TAG}"
+fi
+if [ -n "${SEED_CHAMPION:-}" ]; then
+    EXTRA_FLAGS="${EXTRA_FLAGS} --seed-champion ${SEED_CHAMPION}"
+fi
+if [ -n "${PREMOTOR_MODE:-}" ]; then
+    EXTRA_FLAGS="${EXTRA_FLAGS} --premotor-mode ${PREMOTOR_MODE} --tau-premotor ${TAU_PREMOTOR:-0.005} --gamma-premotor ${GAMMA_PREMOTOR:-3.0} --tau-gf ${TAU_GF:-0.005}"
+fi
+
 if [ "${COOP_MODE}" = "reflex" ]; then
     POP="${COOP_POP:-32}"
     python -u scripts/truba_kuo20dof_hyoid96_coop_cmaes.py \
@@ -75,13 +86,13 @@ if [ "${COOP_MODE}" = "reflex" ]; then
         --bode-duration "${BODE_DUR:-10.5}" --exact-after-gen "${EXACT_AFTER_GEN:-18}" \
         --b27-top-k "${B27_TOP_K:-10}" --gens "${COOP_GENS}" \
         --sync-every "${SYNC_EVERY}" --sync-minutes "${SYNC_MINUTES}" \
-        --workers "${WORKERS}" ${RESUME_FLAG} ${TRIAGE_FLAG}
+        --workers "${WORKERS}" ${RESUME_FLAG} ${TRIAGE_FLAG} ${EXTRA_FLAGS}
 elif [ "${COOP_MODE}" = "cortical" ]; then
     POP="${COOP_POP:-14}"
     python -u scripts/truba_kuo20dof_hyoid96_coop_cmaes.py \
         --mode cortical --pop-cortical "${POP}" --sigma-cortical "${SIGMA_CORT:-0.45}" --gens "${COOP_GENS}" \
         --sync-every "${SYNC_EVERY}" --sync-minutes "${SYNC_MINUTES}" \
-        --workers "${WORKERS}" ${RESUME_FLAG}
+        --workers "${WORKERS}" ${RESUME_FLAG} ${EXTRA_FLAGS}
 else
     python -u scripts/truba_kuo20dof_hyoid96_coop_cmaes.py \
         --mode dual --pop-reflex "${COOP_POP:-32}" --pop-cortical "${COOP_POP_C:-14}" \
@@ -89,7 +100,7 @@ else
         --bode-duration "${BODE_DUR:-10.5}" --exact-after-gen "${EXACT_AFTER_GEN:-18}" \
         --b27-top-k "${B27_TOP_K:-10}" --gens "${COOP_GENS}" \
         --sync-every "${SYNC_EVERY}" --sync-minutes "${SYNC_MINUTES}" \
-        --workers "${WORKERS}" ${RESUME_FLAG} ${TRIAGE_FLAG}
+        --workers "${WORKERS}" ${RESUME_FLAG} ${TRIAGE_FLAG} ${EXTRA_FLAGS}
 fi
 
 echo "[TRUBA 20-DOF HYOID-96 Coop CMA-ES] Finished at $(date)"
