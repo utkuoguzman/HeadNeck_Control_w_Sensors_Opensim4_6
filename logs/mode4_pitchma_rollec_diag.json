@@ -1,0 +1,431 @@
+{
+  "wall_s": 607.46,
+  "modes": [
+    "PitchMA",
+    "RollEC"
+  ],
+  "totals": {
+    "mode0_qp": {
+      "total_score": 190622.26,
+      "classic_bode_score": 188708.68,
+      "gain_loss_pts": 112544.28,
+      "phase_loss_pts": 76164.4,
+      "hf_penalty": 1269.39,
+      "pitch_crosstalk_penalty": 644.2,
+      "any_aborted": false
+    },
+    "mode4": {
+      "total_score": 190447.03,
+      "classic_bode_score": 188540.25,
+      "gain_loss_pts": 112199.77,
+      "phase_loss_pts": 76340.49,
+      "hf_penalty": 1365.67,
+      "pitch_crosstalk_penalty": 541.1,
+      "any_aborted": false
+    }
+  },
+  "by_mode": {
+    "PitchMA": {
+      "mode0_qp": {
+        "tag": "mode0_qp",
+        "mode": "PitchMA",
+        "aborted": false,
+        "abort_time_s": 15.8,
+        "abort_reason": "",
+        "false_booleans": [],
+        "bool_banner": "Booleans: ALL 19 SUBSYSTEMS TRUE (Coordinate-Free Full Model)",
+        "classic_bode_score": 132910.36,
+        "pitch_crosstalk_penalty": 0.75,
+        "total_score": 133981.67,
+        "gain_loss_pts": 89027.64,
+        "phase_loss_pts": 43882.72,
+        "hf_penalty": 1070.56,
+        "hf_noise_rms": 6.544,
+        "hf_peak_hz": 1.204,
+        "hf_peak_amp_degs": 3.408,
+        "cross_vel_rms_degs": 0.317,
+        "corr_vel": 0.0969,
+        "quiet_main_max_deg": 0.005,
+        "post_pitch_dev_max_deg": 9.416,
+        "post_roll_max_deg": 0.049,
+        "post_yaw_rel_max_deg": 0.071,
+        "max_joint_q_deg": 2.67,
+        "freq_results": {
+          "0.3016": {
+            "freq_hz": 0.3016,
+            "sim_gain": 1.104,
+            "target_gain": 0.948,
+            "gain_db_diff": 1.324,
+            "gain_loss_pts": 175.21,
+            "sim_phase": 33.62,
+            "target_phase": -7.98,
+            "phase_err": 41.6,
+            "phase_loss_pts": 1730.5
+          },
+          "0.6839": {
+            "freq_hz": 0.6839,
+            "sim_gain": 2.986,
+            "target_gain": 0.92,
+            "gain_db_diff": 10.226,
+            "gain_loss_pts": 10457.29,
+            "sim_phase": -2.59,
+            "target_phase": -13.97,
+            "phase_err": 11.37,
+            "phase_loss_pts": 129.35
+          },
+          "1.4823": {
+            "freq_hz": 1.4823,
+            "sim_gain": 4.95,
+            "target_gain": 0.636,
+            "gain_db_diff": 17.829,
+            "gain_loss_pts": 31786.66,
+            "sim_phase": -98.41,
+            "target_phase": -33.89,
+            "phase_err": -64.52,
+            "phase_loss_pts": 4162.73
+          },
+          "2.0987": {
+            "freq_hz": 2.0987,
+            "sim_gain": 3.724,
+            "target_gain": 0.517,
+            "gain_db_diff": 17.158,
+            "gain_loss_pts": 29440.09,
+            "sim_phase": -136.54,
+            "target_phase": -11.81,
+            "phase_err": -124.73,
+            "phase_loss_pts": 15557.49
+          },
+          "3.0548": {
+            "freq_hz": 3.0548,
+            "sim_gain": 3.415,
+            "target_gain": 0.756,
+            "gain_db_diff": 13.103,
+            "gain_loss_pts": 17168.38,
+            "sim_phase": -151.62,
+            "target_phase": -2.28,
+            "phase_err": -149.34,
+            "phase_loss_pts": 22302.65
+          }
+        },
+        "wall_s": 471.97
+      },
+      "mode4": {
+        "tag": "mode4",
+        "mode": "PitchMA",
+        "aborted": false,
+        "abort_time_s": 15.8,
+        "abort_reason": "",
+        "false_booleans": [],
+        "bool_banner": "Booleans: ALL 19 SUBSYSTEMS TRUE (Coordinate-Free Full Model)",
+        "classic_bode_score": 132865.7,
+        "pitch_crosstalk_penalty": 0.66,
+        "total_score": 133978.01,
+        "gain_loss_pts": 88795.05,
+        "phase_loss_pts": 44070.65,
+        "hf_penalty": 1111.65,
+        "hf_noise_rms": 6.668,
+        "hf_peak_hz": 1.204,
+        "hf_peak_amp_degs": 3.765,
+        "cross_vel_rms_degs": 0.297,
+        "corr_vel": 0.1042,
+        "quiet_main_max_deg": 0.005,
+        "post_pitch_dev_max_deg": 9.35,
+        "post_roll_max_deg": 0.06,
+        "post_yaw_rel_max_deg": 0.055,
+        "max_joint_q_deg": 2.71,
+        "freq_results": {
+          "0.3016": {
+            "freq_hz": 0.3016,
+            "sim_gain": 1.159,
+            "target_gain": 0.948,
+            "gain_db_diff": 1.747,
+            "gain_loss_pts": 305.05,
+            "sim_phase": 34.36,
+            "target_phase": -7.98,
+            "phase_err": 42.34,
+            "phase_loss_pts": 1792.29
+          },
+          "0.6839": {
+            "freq_hz": 0.6839,
+            "sim_gain": 3.091,
+            "target_gain": 0.92,
+            "gain_db_diff": 10.526,
+            "gain_loss_pts": 11079.74,
+            "sim_phase": -4.74,
+            "target_phase": -13.97,
+            "phase_err": 9.23,
+            "phase_loss_pts": 85.12
+          },
+          "1.4823": {
+            "freq_hz": 1.4823,
+            "sim_gain": 4.943,
+            "target_gain": 0.636,
+            "gain_db_diff": 17.816,
+            "gain_loss_pts": 31740.51,
+            "sim_phase": -100.78,
+            "target_phase": -33.89,
+            "phase_err": -66.89,
+            "phase_loss_pts": 4474.78
+          },
+          "2.0987": {
+            "freq_hz": 2.0987,
+            "sim_gain": 3.665,
+            "target_gain": 0.517,
+            "gain_db_diff": 17.02,
+            "gain_loss_pts": 28966.51,
+            "sim_phase": -136.12,
+            "target_phase": -11.81,
+            "phase_err": -124.31,
+            "phase_loss_pts": 15453.76
+          },
+          "3.0548": {
+            "freq_hz": 3.0548,
+            "sim_gain": 3.346,
+            "target_gain": 0.756,
+            "gain_db_diff": 12.924,
+            "gain_loss_pts": 16703.24,
+            "sim_phase": -151.49,
+            "target_phase": -2.28,
+            "phase_err": -149.21,
+            "phase_loss_pts": 22264.69
+          }
+        },
+        "wall_s": 488.98
+      }
+    },
+    "RollEC": {
+      "mode0_qp": {
+        "tag": "mode0_qp",
+        "mode": "RollEC",
+        "aborted": false,
+        "abort_time_s": 15.8,
+        "abort_reason": "",
+        "false_booleans": [],
+        "bool_banner": "Booleans: ALL 19 SUBSYSTEMS TRUE (Coordinate-Free Full Model)",
+        "classic_bode_score": 55798.32,
+        "pitch_crosstalk_penalty": 643.45,
+        "total_score": 56640.59,
+        "gain_loss_pts": 23516.64,
+        "phase_loss_pts": 32281.68,
+        "hf_penalty": 198.83,
+        "hf_noise_rms": 2.82,
+        "hf_peak_hz": 1.759,
+        "hf_peak_amp_degs": 1.149,
+        "cross_vel_rms_degs": 5.985,
+        "corr_vel": 0.3409,
+        "quiet_main_max_deg": 0.0,
+        "post_pitch_dev_max_deg": 0.801,
+        "post_roll_max_deg": 11.702,
+        "post_yaw_rel_max_deg": 2.407,
+        "max_joint_q_deg": 3.44,
+        "freq_results": {
+          "0.1218": {
+            "freq_hz": 0.1218,
+            "sim_gain": 3.308,
+            "target_gain": 1.308,
+            "gain_db_diff": 8.062,
+            "gain_loss_pts": 6500.13,
+            "sim_phase": -25.08,
+            "target_phase": 2.14,
+            "phase_err": -27.22,
+            "phase_loss_pts": 740.96
+          },
+          "0.5913": {
+            "freq_hz": 0.5913,
+            "sim_gain": 2.152,
+            "target_gain": 1.508,
+            "gain_db_diff": 3.091,
+            "gain_loss_pts": 955.52,
+            "sim_phase": -33.97,
+            "target_phase": -16.4,
+            "phase_err": -17.57,
+            "phase_loss_pts": 308.85
+          },
+          "0.8323": {
+            "freq_hz": 0.8323,
+            "sim_gain": 2.234,
+            "target_gain": 1.482,
+            "gain_db_diff": 3.561,
+            "gain_loss_pts": 1267.76,
+            "sim_phase": -43.07,
+            "target_phase": -12.37,
+            "phase_err": -30.71,
+            "phase_loss_pts": 942.9
+          },
+          "1.9772": {
+            "freq_hz": 1.9772,
+            "sim_gain": 3.519,
+            "target_gain": 1.601,
+            "gain_db_diff": 6.842,
+            "gain_loss_pts": 4680.99,
+            "sim_phase": -117.77,
+            "target_phase": -51.52,
+            "phase_err": -66.25,
+            "phase_loss_pts": 4388.89
+          },
+          "2.2859": {
+            "freq_hz": 2.2859,
+            "sim_gain": 4.053,
+            "target_gain": 1.772,
+            "gain_db_diff": 7.184,
+            "gain_loss_pts": 5161.57,
+            "sim_phase": -125.16,
+            "target_phase": -48.53,
+            "phase_err": -76.63,
+            "phase_loss_pts": 5871.51
+          },
+          "2.6841": {
+            "freq_hz": 2.6841,
+            "sim_gain": 3.699,
+            "target_gain": 1.772,
+            "gain_db_diff": 6.391,
+            "gain_loss_pts": 4084.57,
+            "sim_phase": -138.5,
+            "target_phase": -50.6,
+            "phase_err": -87.9,
+            "phase_loss_pts": 7725.94
+          },
+          "3.3540": {
+            "freq_hz": 3.354,
+            "sim_gain": 3.409,
+            "target_gain": 2.437,
+            "gain_db_diff": 2.917,
+            "gain_loss_pts": 850.75,
+            "sim_phase": -148.15,
+            "target_phase": -65.1,
+            "phase_err": -83.05,
+            "phase_loss_pts": 6897.46
+          },
+          "4.1263": {
+            "freq_hz": 4.1263,
+            "sim_gain": 3.345,
+            "target_gain": 3.197,
+            "gain_db_diff": 0.392,
+            "gain_loss_pts": 15.35,
+            "sim_phase": -159.11,
+            "target_phase": -85.59,
+            "phase_err": -73.52,
+            "phase_loss_pts": 5405.17
+          }
+        },
+        "wall_s": 607.26
+      },
+      "mode4": {
+        "tag": "mode4",
+        "mode": "RollEC",
+        "aborted": false,
+        "abort_time_s": 15.8,
+        "abort_reason": "",
+        "false_booleans": [],
+        "bool_banner": "Booleans: ALL 19 SUBSYSTEMS TRUE (Coordinate-Free Full Model)",
+        "classic_bode_score": 55674.55,
+        "pitch_crosstalk_penalty": 540.44,
+        "total_score": 56469.02,
+        "gain_loss_pts": 23404.72,
+        "phase_loss_pts": 32269.84,
+        "hf_penalty": 254.02,
+        "hf_noise_rms": 3.188,
+        "hf_peak_hz": 1.296,
+        "hf_peak_amp_degs": 1.338,
+        "cross_vel_rms_degs": 6.196,
+        "corr_vel": 0.3472,
+        "quiet_main_max_deg": 0.0,
+        "post_pitch_dev_max_deg": 1.012,
+        "post_roll_max_deg": 12.269,
+        "post_yaw_rel_max_deg": 2.093,
+        "max_joint_q_deg": 3.61,
+        "freq_results": {
+          "0.1218": {
+            "freq_hz": 0.1218,
+            "sim_gain": 3.485,
+            "target_gain": 1.308,
+            "gain_db_diff": 8.514,
+            "gain_loss_pts": 7248.63,
+            "sim_phase": -25.04,
+            "target_phase": 2.14,
+            "phase_err": -27.18,
+            "phase_loss_pts": 738.69
+          },
+          "0.5913": {
+            "freq_hz": 0.5913,
+            "sim_gain": 2.222,
+            "target_gain": 1.508,
+            "gain_db_diff": 3.37,
+            "gain_loss_pts": 1135.84,
+            "sim_phase": -33.53,
+            "target_phase": -16.4,
+            "phase_err": -17.14,
+            "phase_loss_pts": 293.76
+          },
+          "0.8323": {
+            "freq_hz": 0.8323,
+            "sim_gain": 2.374,
+            "target_gain": 1.482,
+            "gain_db_diff": 4.089,
+            "gain_loss_pts": 1671.99,
+            "sim_phase": -37.98,
+            "target_phase": -12.37,
+            "phase_err": -25.61,
+            "phase_loss_pts": 656.11
+          },
+          "1.9772": {
+            "freq_hz": 1.9772,
+            "sim_gain": 3.294,
+            "target_gain": 1.601,
+            "gain_db_diff": 6.267,
+            "gain_loss_pts": 3927.13,
+            "sim_phase": -118.28,
+            "target_phase": -51.52,
+            "phase_err": -66.75,
+            "phase_loss_pts": 4456.09
+          },
+          "2.2859": {
+            "freq_hz": 2.2859,
+            "sim_gain": 3.927,
+            "target_gain": 1.772,
+            "gain_db_diff": 6.911,
+            "gain_loss_pts": 4775.56,
+            "sim_phase": -126.36,
+            "target_phase": -48.53,
+            "phase_err": -77.83,
+            "phase_loss_pts": 6056.94
+          },
+          "2.6841": {
+            "freq_hz": 2.6841,
+            "sim_gain": 3.634,
+            "target_gain": 1.772,
+            "gain_db_diff": 6.236,
+            "gain_loss_pts": 3889.11,
+            "sim_phase": -139.68,
+            "target_phase": -50.6,
+            "phase_err": -89.08,
+            "phase_loss_pts": 7934.8
+          },
+          "3.3540": {
+            "freq_hz": 3.354,
+            "sim_gain": 3.339,
+            "target_gain": 2.437,
+            "gain_db_diff": 2.736,
+            "gain_loss_pts": 748.54,
+            "sim_phase": -148.0,
+            "target_phase": -65.1,
+            "phase_err": -82.89,
+            "phase_loss_pts": 6871.5
+          },
+          "4.1263": {
+            "freq_hz": 4.1263,
+            "sim_gain": 3.303,
+            "target_gain": 3.197,
+            "gain_db_diff": 0.281,
+            "gain_loss_pts": 7.91,
+            "sim_phase": -158.13,
+            "target_phase": -85.59,
+            "phase_err": -72.54,
+            "phase_loss_pts": 5261.94
+          }
+        },
+        "wall_s": 573.66
+      }
+    }
+  }
+}

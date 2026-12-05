@@ -134,46 +134,46 @@ def load_osim_controller_scalars(model_path: str = MODEL_20DOF_PATH) -> Dict[str
 
 # 37-Parameter Coordinate-Free Reflex ROI (u = 0): full gain, phase, oblique CCR, & anti-buckling space
 REFLEX_SPEC_BOUNDS: List[Tuple[str, float, float, float]] = [
-    ("alpha_grav_ton",     -2.50,  2.50,  0.18),
-    ("gamma_musc_ton",     -5.00,  2.00,  0.35),
-    ("c_disc_ton",          2.00, 22.00,  0.70),
-    ("p_ton",               2.00, 25.00,  1.10),
+    ("alpha_grav_ton",     -6.00,  6.00,  0.25),
+    ("gamma_musc_ton",    -10.00, 10.00,  0.40),
+    ("c_disc_ton",         -6.00, 28.00,  0.80),
+    ("p_ton",               1.00, 35.00,  1.20),
     ("ki_grav_ton",        -2.00, 10.00,  0.25),
     ("c_musc_ki_ton",     -15.00,  2.00,  0.25),
-    ("c_ton_schur",         0.00,  1.50,  0.08),
+    ("c_ton_schur",        -1.50,  2.50,  0.10),
     ("tau_ton_schur",       0.40,  2.50,  0.12),
     ("beta_ton_schur",      0.00,  0.32,  0.015),
-    ("c_oto_schur",         2.00, 22.00,  1.10),
+    ("c_oto_schur",        -5.00, 22.00,  1.10),
     ("tau_oto_schur",       0.60,  3.00,  0.14),
-    ("omega_sc",            0.20,  8.00,  0.35),
-    ("beta_musc_sc",       -1.00,  2.00,  0.12),
-    ("c_disc_sc",          -0.50,  0.50,  0.04),
-    ("c_grav_sc",          -1.20,  0.50,  0.09),
-    ("z_sc",                0.000, 0.025, 0.0012),
-    ("p_sc",                0.40, 12.00,  0.30),
+    ("omega_sc",            0.00, 30.00,  0.60),
+    ("beta_musc_sc",       -6.00,  6.00,  0.25),
+    ("c_disc_sc",          -6.00, 16.00,  0.35),
+    ("c_grav_sc",          -4.00,  4.00,  0.20),
+    ("z_sc",                0.000, 0.400, 0.020),
+    ("p_sc",                0.40, 60.00,  1.00),
     ("c_omega_p_sc",       -1.00,  2.00,  0.14),
     ("c_musc_p_sc",        -2.00,  1.00,  0.14),
-    ("c_inert_sc",          0.00,  0.85,  0.06),
-    ("alpha_inert_phas",   -8.00,  2.00,  0.40),
-    ("gamma_musc_phas",     1.00, 20.00,  0.60),
-    ("c_disc_phas",       -22.00,  4.00,  0.80),
-    ("z_phas",              0.000, 0.025, 0.0012),
-    ("p_phas",              0.50, 10.00,  0.30),
-    ("c_disc_ccr",         -0.50,  1.50,  0.08),
-    ("gamma_musc_ccr",     -0.80,  0.80,  0.06),
-    ("c_grav_ccr",         -1.50,  1.50,  0.08),
+    ("c_inert_sc",          0.00,  1.50,  0.08),
+    ("alpha_inert_phas",  -12.00,  8.00,  0.50),
+    ("gamma_musc_phas",    -6.00, 28.00,  0.80),
+    ("c_disc_phas",       -25.00, 25.00,  1.00),
+    ("z_phas",              0.000, 0.150, 0.008),
+    ("p_phas",              0.40, 20.00,  0.40),
+    ("c_disc_ccr",         -8.00, 25.00,  0.40),
+    ("gamma_musc_ccr",     -8.00, 12.00,  0.30),
+    ("c_grav_ccr",         -5.00,  5.00,  0.20),
     ("kappa_obliq_ccr",     0.00,  4.00,  0.20),
     ("beta_obliq_ccr",      0.000, 0.060, 0.003),
-    ("c_schur_obliq_ccr",   0.00,  3.50,  0.15),
+    ("c_schur_obliq_ccr",  -2.00,  3.50,  0.20),
     ("kappa_ia_local",      0.0005,0.028, 0.002),
     ("kappa_ia_synergy",    0.000, 0.018, 0.0012),
-    ("z_ccr",               0.001, 0.025, 0.0015),
-    ("kappa_buckle",        1.50,  7.50,  0.45),
+    ("z_ccr",               0.001, 0.600, 0.025),
+    ("kappa_buckle",        1.00,  7.50,  0.45),
     ("beta_buckle",         0.002, 0.025, 0.002),
     ("tau_lead_pole",       0.012, 0.065, 0.0025),
-    ("p_ccr",               8.00, 120.00, 8.00),
+    ("p_ccr",               8.00,140.00,  8.00),
     ("vcr_compliant_share", 0.00,  0.85,  0.08),
-    ("omega_ton",           0.00,  4.00,  0.25),
+    ("omega_ton",           0.00,  8.00,  0.35),
     ("tau_ton_int",         0.40, 12.00,  0.60),
     ("Kp_mahony",           0.02,  2.50,  0.15),
     ("w_oto_mahony",        0.05,  3.00,  0.20),
@@ -182,6 +182,15 @@ REFLEX_SPEC_BOUNDS: List[Tuple[str, float, float, float]] = [
     ("K_gamma_stat",        0.35,  0.85,  0.08),
     ("k_act_feedback",      0.00,  0.08,  0.015),
     ("K_lig_protective",    0.01,  0.10,  0.015),
+    ("tau_oto_acc_filt",    0.002, 0.012, 0.001),
+    ("rfn_reweight_tau_s",  0.15,  2.50,  0.25),
+    ("rfn_tilt_sigma_rad",  0.010, 0.060, 0.006),
+    ("rfn_lin_acc_weight",  0.0005, 0.0200, 0.0015),
+    ("rfn_vcr_boost_gain",  0.00,  4.00,  0.45),
+    ("rfn_ccr_soften_frac", 0.00,  0.70,  0.10),
+    ("rfn_canal_lead_add_s", 0.00, 0.50,  0.08),
+    ("rfn_psc_boost_gain",  0.00,  8.00,  0.60),
+    ("rfn_ccr_damp_boost",  0.00,  6.00,  0.50),
 ]
 
 REFLEX_TRIAGE_STAGES: List[Tuple[str, str, int, int, List[str]]] = [
@@ -244,6 +253,20 @@ REFLEX_TRIAGE_PASS3_STAGES: List[Tuple[str, str, int, int, List[str]]] = [
         "gamma_musc_ton", "c_disc_ton", "c_oto_schur", "gamma_musc_phas",
         "c_inert_sc", "omega_sc", "kappa_buckle", "beta_buckle",
         "tau_lead_pole", "p_ccr", "K_renshaw", "K_gamma_dyn",
+    ]),
+]
+
+VCR_CCR_UNIFIED_STAGES: List[Tuple[str, str, int, int, List[str]]] = [
+    ("VC1", "VCR_vs_CCR_Peterka_5Axis", 1, 20, [
+        "alpha_grav_ton", "gamma_musc_ton", "c_disc_ton", "p_ton", "omega_ton",
+        "ki_grav_ton", "c_musc_ki_ton", "c_ton_schur", "beta_ton_schur", "c_oto_schur", "tau_oto_schur",
+        "omega_sc", "beta_musc_sc", "c_disc_sc", "c_grav_sc", "p_sc", "z_sc", "c_inert_sc",
+        "alpha_inert_phas", "gamma_musc_phas", "c_disc_phas", "z_phas", "p_phas",
+        "c_disc_ccr", "gamma_musc_ccr", "c_grav_ccr", "z_ccr", "p_ccr",
+        "kappa_obliq_ccr", "c_schur_obliq_ccr", "kappa_buckle", "beta_buckle", "tau_lead_pole",
+        "rfn_reweight_tau_s", "rfn_tilt_sigma_rad", "rfn_lin_acc_weight",
+        "rfn_vcr_boost_gain", "rfn_ccr_soften_frac",
+        "rfn_canal_lead_add_s", "rfn_psc_boost_gain", "rfn_ccr_damp_boost",
     ]),
 ]
 
@@ -396,7 +419,7 @@ def init_kuo20_worker(overrides: Dict[str, Any], prescribed_coords=None):
 
 def _sim_reflex_job(job: Tuple[int, str, Dict[str, float], float]) -> Dict[str, Any]:
     cid, mode, params, pert_dur = job
-    if mode in ("APEO", "LatEC", "YawMA"):
+    if mode in ("APEO", "LatEC", "YawMA", "PitchMA", "RollEC", "RollEC_T1"):
         ovr = [(k, str(int(v)) if k == "premotor_allocator_mode" else f"{float(v):.12g}") for k, v in params.items()]
         res = run_kuo20_axis_worker((f"c{cid}", mode, ovr, float(pert_dur)))
         return {
@@ -407,6 +430,8 @@ def _sim_reflex_job(job: Tuple[int, str, Dict[str, float], float]) -> Dict[str, 
             "gain_loss": float(res["gain_loss_pts"]),
             "phase_loss": float(res["phase_loss_pts"]),
             "hf_rms": float(res["hf_noise_rms"]),
+            "hf_peak_hz": float(res.get("hf_peak_hz", 0.0)),
+            "cross_vel_rms_degs": float(res.get("cross_vel_rms_degs", 0.0)),
         }
 
     if mode == "QUIET_NOISY":
@@ -524,13 +549,22 @@ def _sim_cortical_job(job: Tuple[int, str, Dict[str, float]]) -> Dict[str, Any]:
             ripples.append(float(np.max(main_tail) - np.min(main_tail)))
             xtalks.append(max(float(np.max(np.abs(rpy_arr[msk_ph, o]))) for o in oth))
         roll_yaw_xt = float(np.max(np.abs(rpy_arr[:, 1]))) if task_kind == "vol_roll" else max(xtalks)
+        roll_rev_yaw_vel_rms = 0.0
+        rev_vel_pen = 0.0
+        if task_kind == "vol_roll":
+            dy_dt = np.gradient(rpy_arr[:, 1], t_arr)
+            msk_rev = t_arr >= 2.0
+            if np.any(msk_rev):
+                roll_rev_yaw_vel_rms = float(np.sqrt(np.mean(dy_dt[msk_rev] ** 2)))
+                rev_vel_pen = 0.5 * (roll_rev_yaw_vel_rms ** 2)
         err_hinge = sum(max(0.0, e - 2.0) ** 2 for e in ss_errs) * 80.0 + sum(ss_errs) * 5.0
         xt_hinge = (max(0.0, roll_yaw_xt - 3.0) ** 2) * 80.0 + roll_yaw_xt * 2.5
         rip_hinge = sum(max(0.0, r - 0.5) ** 2 for r in ripples) * 80.0 + sum(ripples) * 4.0
         return {
             "cid": cid, "kind": task_kind, "aborted": False,
             "ss_errs": ss_errs, "ripples": ripples, "roll_yaw_xt": roll_yaw_xt,
-            "loss": err_hinge + xt_hinge + rip_hinge,
+            "roll_rev_yaw_vel_rms": roll_rev_yaw_vel_rms,
+            "loss": err_hinge + xt_hinge + rip_hinge + rev_vel_pen,
         }
 
     if task_kind in ("sh_ap_pos", "sh_ap_neg", "sh_lat_pos"):
@@ -603,8 +637,12 @@ def evaluate_reflex_population(
     base_refl: Optional[Dict[str, float]] = None,
     quiet_noisy_gate: bool = False,
     fixed_params: Optional[Dict[str, Any]] = None,
+    include_pitch_roll: bool = False,
+    b27_floor: float = 31.0,
+    pr_weight: float = 0.50,
 ):
     pert_dur = max(4.0, float(bode_dur) - 0.8)
+    active_bode_modes = ("APEO", "LatEC", "YawMA", "PitchMA", "RollEC") if include_pitch_roll else ("APEO", "LatEC", "YawMA")
     cand_params: List[Dict[str, float]] = []
     cand_refl_dicts: List[Dict[str, float]] = []
     run_all_b27 = int(b27_top_k) >= len(cands)
@@ -619,8 +657,9 @@ def evaluate_reflex_population(
             p.update(fixed_params)
         cand_refl_dicts.append(r_full)
         cand_params.append(p)
-        for mode in ("APEO", "LatEC", "YawMA"):
-            jobs.append((i, mode, p, pert_dur))
+        for mode in active_bode_modes:
+            mode_pert_dur = max(pert_dur, 20.8) if mode in ("LatEC", "RollEC", "RollEC_T1") else pert_dur
+            jobs.append((i, mode, p, mode_pert_dur))
         if run_all_b27:
             jobs.append((i, "B27_1", p, pert_dur))
         if quiet_noisy_gate:
@@ -637,8 +676,10 @@ def evaluate_reflex_population(
         for i in range(len(cands)):
             d = by_c[i]
             s_a, s_l, s_y = d["APEO"]["total_score"], d["LatEC"]["total_score"], d["YawMA"]["total_score"]
-            abt = any(d[m]["aborted"] for m in ("APEO", "LatEC", "YawMA"))
-            bode_obj = (s_a + s_l + s_y) + 1.2 * max(s_a, s_l, s_y) + (100000.0 if abt else 0.0)
+            pr_term = float(pr_weight) * (d["PitchMA"]["total_score"] + d["RollEC"]["total_score"]) if include_pitch_roll else 0.0
+            hf_osc_pen = 150.0 * sum(d[m]["hf_rms"] ** 2 for m in active_bode_modes)
+            abt = any(d[m]["aborted"] for m in active_bode_modes)
+            bode_obj = (s_a + s_l + s_y) + 1.2 * max(s_a, s_l, s_y) + pr_term + hf_osc_pen + (100000.0 if abt else 0.0)
             prelim.append((bode_obj, i))
         prelim.sort(key=lambda t: t[0])
 
@@ -652,7 +693,7 @@ def evaluate_reflex_population(
     fallback_pen = 0.0
     if not run_all_b27 and top_ids:
         fallback_pen = max(
-            ((max(0.0, 31.0 - float(by_c[i]["B27_1"]["b27_pct"])) ** 2) * 800.0 for i in top_ids if "B27_1" in by_c[i]),
+            ((max(0.0, float(b27_floor) - float(by_c[i]["B27_1"]["b27_pct"])) ** 2) * 800.0 for i in top_ids if "B27_1" in by_c[i]),
             default=0.0,
         )
 
@@ -660,32 +701,44 @@ def evaluate_reflex_population(
     for i, vec in enumerate(cands):
         d = by_c[i]
         s_a, s_l, s_y = d["APEO"]["total_score"], d["LatEC"]["total_score"], d["YawMA"]["total_score"]
+        s_3ax = s_a + s_l + s_y
+        s_pma = float(d["PitchMA"]["total_score"]) if include_pitch_roll else 0.0
+        s_rec = float(d["RollEC"]["total_score"]) if include_pitch_roll else 0.0
+        pr_term = float(pr_weight) * (s_pma + s_rec) if include_pitch_roll else 0.0
+        hf_osc_pen = 150.0 * sum(d[m]["hf_rms"] ** 2 for m in active_bode_modes)
+        max_hf_rms = max(float(d[m]["hf_rms"]) for m in active_bode_modes)
         b27_rec = d.get("B27_1")
         if b27_rec is not None:
             b27 = float(b27_rec["b27_pct"])
-            b27_pen = (max(0.0, 31.0 - b27) ** 2) * 800.0
+            b27_pen = (max(0.0, float(b27_floor) - b27) ** 2) * 800.0
         else:
-            b27 = 31.8
+            b27 = max(float(b27_floor), 31.8)
             b27_pen = fallback_pen
         abt = any(d[m]["aborted"] for m in d)
         bal = max(s_a, s_l, s_y)
         q_rec = d.get("QUIET_NOISY")
         q_sway = float(q_rec["quiet_sway_deg"]) if q_rec is not None else 0.0
         sway_pen = ((max(0.0, q_sway - 1.25) ** 2) * 1500.0) if quiet_noisy_gate else 0.0
-        rank = (s_a + s_l + s_y) + 1.2 * bal + b27_pen + sway_pen + (100000.0 if abt else 0.0)
+        rank = s_3ax + 1.2 * bal + pr_term + hf_osc_pen + b27_pen + sway_pen + (100000.0 if abt else 0.0)
         fit.append(rank)
-        recs.append({
+        rec_item = {
             "rank": round(rank, 2),
             "APEO": round(s_a, 2),
             "LatEC": round(s_l, 2),
             "YawMA": round(s_y, 2),
+            "sum3": round(s_3ax, 2),
+            "max_hf_rms": round(max_hf_rms, 3),
             "b27_pct": round(b27, 2),
             "b27_checked": b27_rec is not None,
             "quiet_sway_deg": round(q_sway, 2),
             "bode_dur_s": round(0.8 + pert_dur, 2),
             "aborted": abt,
             "params": cand_refl_dicts[i],
-        })
+        }
+        if include_pitch_roll:
+            rec_item["PitchMA"] = round(s_pma, 2)
+            rec_item["RollEC"] = round(s_rec, 2)
+        recs.append(rec_item)
     return fit, recs
 
 
@@ -724,6 +777,7 @@ def evaluate_cortical_population(
             "aborted": abt,
             "max_vol_err_deg": round(max(max(d[tk].get("ss_errs", [99.0])) for tk in ("vol_pitch", "vol_roll", "vol_yaw")), 2),
             "roll_yaw_xt_deg": round(float(d["vol_roll"].get("roll_yaw_xt", 99.0)), 2),
+            "roll_rev_yaw_vel_rms": round(float(d["vol_roll"].get("roll_rev_yaw_vel_rms", 0.0)), 2),
             "max_ripple_deg": round(max(max(d[tk].get("ripples", [99.0])) for tk in ("vol_pitch", "vol_roll", "vol_yaw")), 2),
             "sled_3g_splen": round(float(d["sled_3g_u1"].get("pk_spl", 0.0)), 3),
             "params": {k: float(v) for k, v in zip(names, vec)},
@@ -812,6 +866,10 @@ def main() -> int:
     ap.add_argument("--bode-duration", type=float, default=15.8, help="Reflex Bode total duration [s] (e.g. 10.5 for fast screening)")
     ap.add_argument("--exact-after-gen", type=int, default=0, help="Switch to full 15.8s exact Bode for gens > N (0=disable)")
     ap.add_argument("--b27-top-k", type=int, default=10, help="Evaluate B27_1 gate on top K Bode candidates per gen")
+    ap.add_argument("--b27-floor", type=float, default=31.0, help="B27.1 zigzag damping floor %% (default: 31.0)")
+    ap.add_argument("--include-pitch-roll", action="store_true", help="Include T1-pivoted PitchMA and seat-pivoted RollEC alongside APEO/LatEC/YawMA")
+    ap.add_argument("--pr-weight", type=float, default=0.50, help="Weight on (PitchMA + RollEC) when --include-pitch-roll is set (default: 0.50)")
+    ap.add_argument("--vcr-ccr-unified", action="store_true", help="Run focused 14D VCR vs CCR unified 5-axis stage (VC1)")
     ap.add_argument("--triage-stages", action="store_true", help="Run focused block-coordinate reflex triage stages (S1->S4)")
     ap.add_argument("--triage-pass2", action="store_true", help="Run Pass-2 triage stages with neural dampers (P2S1->P2S3)")
     ap.add_argument("--triage-pass3", action="store_true", help="Run Pass-3 noise-gated triage stages with fixed C++ (P3S1->P3S4)")
@@ -870,13 +928,15 @@ def main() -> int:
     refl_names = [s[0] for s in refl_specs]
     cort_names = [s[0] for s in cort_specs]
     refl_specs_map = {s[0]: s for s in refl_specs}
-    if args.triage_pass3:
+    if args.vcr_ccr_unified:
+        active_stages = VCR_CCR_UNIFIED_STAGES
+    elif args.triage_pass3:
         active_stages = REFLEX_TRIAGE_PASS3_STAGES
     elif args.triage_pass2:
         active_stages = REFLEX_TRIAGE_PASS2_STAGES
     else:
         active_stages = REFLEX_TRIAGE_STAGES
-    any_triage_flag = bool(args.triage_stages or args.triage_pass2 or args.triage_pass3)
+    any_triage_flag = bool(args.vcr_ccr_unified or args.triage_stages or args.triage_pass2 or args.triage_pass3)
 
     if args.dry_run:
         _make_es(refl_specs, args.pop_reflex, args.seed + 11, args.sigma_reflex)
@@ -896,7 +956,7 @@ def main() -> int:
 
     full_refl_params: Dict[str, float] = {s[0]: float(s[1]) for s in refl_specs}
     use_triage = bool(any_triage_flag and args.mode == "reflex")
-    use_quiet_gate = bool(args.triage_pass3 and args.mode == "reflex")
+    use_quiet_gate = bool(args.triage_pass3 and not args.vcr_ccr_unified and args.mode == "reflex")
     ckpt_path = os.path.join(LOG_DIR, f"{prefix}_history_{args.mode}.json")
     history = safe_load_json(ckpt_path, []) if (args.resume and os.path.exists(ckpt_path)) else []
     start_gen = (int(history[-1]["gen"]) + 1) if history else 1
@@ -1006,6 +1066,9 @@ def main() -> int:
                     bode_dur=cur_bode_dur, b27_top_k=args.b27_top_k,
                     base_refl=full_refl_params, quiet_noisy_gate=use_quiet_gate,
                     fixed_params=fixed_premotor,
+                    include_pitch_roll=args.include_pitch_roll,
+                    b27_floor=args.b27_floor,
+                    pr_weight=args.pr_weight,
                 )
                 es_r.tell(Xr, fr)
                 top_r = min(r_recs, key=lambda x: x["rank"])
@@ -1016,9 +1079,11 @@ def main() -> int:
                 rec_g["refl_cands"] = [{"vec": v.tolist(), "rank": r["rank"]} for v, r in zip(Xr, r_recs)]
                 stage_tag = f" {sid}" if use_triage else ""
                 sway_tag = f" sway={top_r.get('quiet_sway_deg', 0.0)}d" if use_quiet_gate else ""
+                pr_tag = f" PitchMA={top_r['PitchMA']} RollEC={top_r['RollEC']}" if args.include_pitch_roll else ""
                 print(
-                    f"[Gen {gen:3d} REFLEX{stage_tag} {cur_bode_dur:.1f}s] best_rank={top_r['rank']:.1f} APEO={top_r['APEO']} "
-                    f"LatEC={top_r['LatEC']} YawMA={top_r['YawMA']} B27.1={top_r['b27_pct']}%{sway_tag} wall={time.time()-t_g:.1f}s",
+                    f"[Gen {gen:3d} REFLEX{stage_tag} {cur_bode_dur:.1f}s] best_rank={top_r['rank']:.1f} sum3={top_r['sum3']} "
+                    f"APEO={top_r['APEO']} LatEC={top_r['LatEC']} YawMA={top_r['YawMA']}{pr_tag} "
+                    f"maxHF={top_r['max_hf_rms']} B27.1={top_r['b27_pct']}%{sway_tag} wall={time.time()-t_g:.1f}s",
                     flush=True,
                 )
 
@@ -1036,7 +1101,7 @@ def main() -> int:
                 rec_g["cort_cands"] = [{"vec": v.tolist(), "rank": r["rank"]} for v, r in zip(Xc, c_recs)]
                 print(
                     f"[Gen {gen:3d} CORTICAL] best_rank={top_c['rank']:.1f} max_vol_err={top_c['max_vol_err_deg']}d "
-                    f"Roll->Yaw={top_c['roll_yaw_xt_deg']}d ripple={top_c['max_ripple_deg']}d 3g_spl={top_c['sled_3g_splen']} wall={time.time()-t_g:.1f}s",
+                    f"Roll->Yaw={top_c['roll_yaw_xt_deg']}d rev_dy={top_c['roll_rev_yaw_vel_rms']}d/s ripple={top_c['max_ripple_deg']}d 3g_spl={top_c['sled_3g_splen']} wall={time.time()-t_g:.1f}s",
                     flush=True,
                 )
 

@@ -53,9 +53,6 @@ ROLL_REVERSAL_KEYFRAMES = [
 VARIANTS: List[Dict[str, Any]] = [
     {"name": "decoupled_mode4", "overrides": {}},
     {"name": "decoupled_mode0", "overrides": {"premotor_allocator_mode": 0}},
-    {"name": "decoupled_ff1p0", "overrides": {"c_ff_disc_trunk": 1.0}},
-    {"name": "decoupled_coact0p12", "overrides": {"coactivation_null_preload": 0.12}},
-    {"name": "decoupled_ff1p0_coact0p12", "overrides": {"c_ff_disc_trunk": 1.0, "coactivation_null_preload": 0.12}},
     {"name": "decoupled_no_ccr", "overrides": {"enable_ccr": False}},
     {"name": "decoupled_no_vcr", "overrides": {"enable_vcr": False}},
     {"name": "decoupled_no_buckle", "overrides": {"enable_antibuckling": False}},
@@ -76,7 +73,6 @@ UNILATERAL_VARIANTS: List[Dict[str, Any]] = [
     {"name": "mode4_uni0p6", "overrides": {"premotor_allocator_mode": 4, "premotor_unilateral_ff_gain": 0.60}},
     {"name": "mode4_uni0p85", "overrides": {"premotor_allocator_mode": 4, "premotor_unilateral_ff_gain": 0.85}},
     {"name": "mode4_uni1p0", "overrides": {"premotor_allocator_mode": 4, "premotor_unilateral_ff_gain": 1.00}},
-    {"name": "mode4_uni0p85_coact0p12", "overrides": {"premotor_allocator_mode": 4, "premotor_unilateral_ff_gain": 0.85, "coactivation_null_preload": 0.12}},
 ]
 
 MULTIDOF_FF_VARIANTS: List[Dict[str, Any]] = [
@@ -104,7 +100,6 @@ RP_DAMP_VARIANTS: List[Dict[str, Any]] = [
 TRACE_VARIANT_NAMES = {
     "decoupled_mode4",
     "decoupled_mode0",
-    "decoupled_ff1p0_coact0p12",
     "mode0_qp",
     "mode1_t1_g4",
     "mode4_t5_g3",
@@ -112,7 +107,6 @@ TRACE_VARIANT_NAMES = {
     "mode4_uni0p0",
     "mode4_uni0p85",
     "mode4_uni1p0",
-    "mode4_uni0p85_coact0p12",
     "mode4_cg2_g1p0",
     "mode4_cg4_g1p0",
     "mode4_cg6_g1p0",

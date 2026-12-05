@@ -77,7 +77,7 @@ def _build_apeo_spline(freqs, amps, phases, delay, ramp_duration, target_time):
     n_ramp_knots = int(round(ramp_duration / spline_dt))
     for i_k in range(n_ramp_knots):
         ms_spline.addPoint(float(delay + i_k * spline_dt), float(x_fine[i_k * sub]))
-    for t in np.arange(delay + ramp_duration, target_time + 0.02, spline_dt):
+    for t in np.arange(delay + ramp_duration, target_time + 0.50, spline_dt):
         dt_rel = t - delay
         y = float(np.sum(amps * np.sin(omegas * dt_rel + phases)))
         ms_spline.addPoint(float(t), float(y + x_offset))
