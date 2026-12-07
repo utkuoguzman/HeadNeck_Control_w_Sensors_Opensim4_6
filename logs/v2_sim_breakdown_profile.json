@@ -1,0 +1,203 @@
+{
+  "part_a_microbenchmarks": {
+    "v1_exact": {
+      "pos_ms": 0.0007,
+      "vel_ms": 0.0168,
+      "dyn_ms": 0.4823,
+      "acc_ms": 0.6942,
+      "total_step_ms": 1.1939,
+      "jac_sweep_ms": 66.724,
+      "n_active_muscles": 96,
+      "n_neck_dofs": 20
+    },
+    "v2_exact": {
+      "pos_ms": 0.0007,
+      "vel_ms": 0.0177,
+      "dyn_ms": 0.5076,
+      "acc_ms": 0.7267,
+      "total_step_ms": 1.2527,
+      "jac_sweep_ms": 67.405,
+      "n_active_muscles": 96,
+      "n_neck_dofs": 20
+    },
+    "v2_no_wraps": {
+      "pos_ms": 0.0007,
+      "vel_ms": 0.0177,
+      "dyn_ms": 0.4973,
+      "acc_ms": 0.7255,
+      "total_step_ms": 1.2413,
+      "jac_sweep_ms": 67.043,
+      "n_active_muscles": 96,
+      "n_neck_dofs": 20
+    },
+    "v2_no_wraps_no_ligs": {
+      "pos_ms": 0.0007,
+      "vel_ms": 0.017,
+      "dyn_ms": 0.4155,
+      "acc_ms": 0.7509,
+      "total_step_ms": 1.184,
+      "jac_sweep_ms": 65.346,
+      "n_active_muscles": 96,
+      "n_neck_dofs": 20
+    },
+    "v2_no_ctrl_xml": {
+      "pos_ms": 0.0006,
+      "vel_ms": 0.0167,
+      "dyn_ms": 0.5229,
+      "acc_ms": 0.3551,
+      "total_step_ms": 0.8954,
+      "jac_sweep_ms": 93.936,
+      "n_active_muscles": 96,
+      "n_neck_dofs": 20
+    },
+    "v2_no_musc_xml": {
+      "pos_ms": 0.0003,
+      "vel_ms": 0.0105,
+      "dyn_ms": 0.0083,
+      "acc_ms": 0.0622,
+      "total_step_ms": 0.0813,
+      "jac_sweep_ms": 0.016,
+      "n_active_muscles": 0,
+      "n_neck_dofs": 20
+    },
+    "v2_no_wraps_rigid": {
+      "pos_ms": 0.0007,
+      "vel_ms": 0.0174,
+      "dyn_ms": 0.3663,
+      "acc_ms": 0.7132,
+      "total_step_ms": 1.0975,
+      "jac_sweep_ms": 66.082,
+      "n_active_muscles": 96,
+      "n_neck_dofs": 20
+    }
+  },
+  "part_b_forward_ablations": {
+    "B0_v1_exact": {
+      "wall_s": 12.354,
+      "sec_per_sim_s": 6.177,
+      "speedup_vs_v2": 1.0,
+      "max_pitch_deg": 1.305,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B1_v2_exact": {
+      "wall_s": 12.449,
+      "sec_per_sim_s": 6.224,
+      "speedup_vs_v2": 1.0,
+      "max_pitch_deg": 1.177,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B2_v2_no_wraps": {
+      "wall_s": 13.085,
+      "sec_per_sim_s": 6.542,
+      "speedup_vs_v2": 0.951,
+      "max_pitch_deg": 1.39,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B3_v2_no_wraps_no_eoms": {
+      "wall_s": 12.574,
+      "sec_per_sim_s": 6.287,
+      "speedup_vs_v2": 0.99,
+      "max_pitch_deg": 1.39,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B4_v2_rigid_hyoids": {
+      "wall_s": 12.353,
+      "sec_per_sim_s": 6.176,
+      "speedup_vs_v2": 1.008,
+      "max_pitch_deg": 1.153,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B5_v2_all_rigid_tendon": {
+      "wall_s": 12.147,
+      "sec_per_sim_s": 6.073,
+      "speedup_vs_v2": 1.025,
+      "max_pitch_deg": 1.362,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B6_v2_no_controller": {
+      "wall_s": 14.478,
+      "sec_per_sim_s": 7.239,
+      "speedup_vs_v2": 0.86,
+      "max_pitch_deg": 22.913,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B6b_v2_no_ctrl_xml": {
+      "wall_s": 9.793,
+      "sec_per_sim_s": 4.897,
+      "speedup_vs_v2": 1.271,
+      "max_pitch_deg": 22.911,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B7_v2_no_ligaments": {
+      "wall_s": 10.911,
+      "sec_per_sim_s": 5.455,
+      "speedup_vs_v2": 1.141,
+      "max_pitch_deg": 2.237,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B8_v2_dtmax_2ms": {
+      "wall_s": 12.709,
+      "sec_per_sim_s": 6.355,
+      "speedup_vs_v2": 0.979,
+      "max_pitch_deg": 1.177,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B9_v2_rkm_1e4": {
+      "wall_s": 35.225,
+      "sec_per_sim_s": 17.613,
+      "speedup_vs_v2": 0.353,
+      "max_pitch_deg": 1.176,
+      "aborted": false,
+      "abort_reason": ""
+    },
+    "B10_v2_acc_1e3": {
+      "wall_s": 9.127,
+      "sec_per_sim_s": 4.563,
+      "speedup_vs_v2": 1.364,
+      "max_pitch_deg": 1.179,
+      "aborted": false,
+      "abort_reason": ""
+    }
+  },
+  "part_c_polypath_probe": {
+    "n_active_muscles": 96,
+    "dof_span_min": 1,
+    "dof_span_median": 9,
+    "dof_span_max": 20,
+    "dof_span_gt6": 66,
+    "top5_muscles": [
+      [
+        20,
+        "trap_cl_L"
+      ],
+      [
+        20,
+        "trap_cl"
+      ],
+      [
+        20,
+        "stern_mast_L"
+      ],
+      [
+        20,
+        "stern_mast"
+      ],
+      [
+        20,
+        "splen_cap_sklthx_L"
+      ]
+    ],
+    "fitter_success": false,
+    "fitter_error": "std::exception in 'void OpenSim::PolynomialPathFitter::run()': SimTK Exception thrown at Force_LinearBushing.cpp:393:\n  Error detected by Simbody method Force::LinearBushing::setDissipatedEnergy(): The initial value for the dissipated energy must be nonnegative but an attempt was made to set it to nan.\n  (Required condition 'energy >= 0' was not met.)\n"
+  }
+}

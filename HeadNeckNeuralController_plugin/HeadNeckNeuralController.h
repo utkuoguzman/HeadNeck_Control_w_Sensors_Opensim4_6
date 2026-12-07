@@ -399,6 +399,36 @@ public:
     OpenSim_DECLARE_PROPERTY(d_retic_postural, double,
         "PRF/MRF reticulospinal intersegmental viscous postural damping scale [s] multiplying K_disc,d (default: 0.0)");
 
+    // --- 8C. Literature-Bounded Inter-Block Neural Delays & Pathway Lead-Compensation Strengths ---
+    OpenSim_DECLARE_PROPERTY(tau_2a_vn, double,
+        "Primary irregular vestibular afferent delay to MVN/LVN [s] (default: 0.0020; human lit: 0.0015-0.0045)");
+    OpenSim_DECLARE_PROPERTY(tau_2b_cb, double,
+        "Vestibular mossy-fiber afferent delay to cerebellum rFN/Mahony [s] (default: 0.0030; human lit: 0.0020-0.0060)");
+    OpenSim_DECLARE_PROPERTY(tau_3b_cun, double,
+        "Cuneate/ECN proprioceptive ascending delay to cerebellum [s] (default: 0.0030; human lit: 0.0025-0.0080)");
+    OpenSim_DECLARE_PROPERTY(tau_4a_unc, double,
+        "Uncinate fasciculus cerebellar rFN-to-VN delay [s] (default: 0.0015; human lit: 0.0010-0.0040)");
+    OpenSim_DECLARE_PROPERTY(tau_4b_thal, double,
+        "Cerebello-thalamo-cortical delay rFN-to-M1 [s] (default: 0.0130; human lit: 0.0100-0.0180)");
+    OpenSim_DECLARE_PROPERTY(tau_5_mvst, double,
+        "Medial vestibulospinal tract delay VN-to-cervical cord [s] (default: 0.0025; human lit: 0.0020-0.0120)");
+    OpenSim_DECLARE_PROPERTY(tau_spindle_ia, double,
+        "Muscle spindle Group Ia afferent delay to spinal cord [s] (default: 0.0010; human lit: 0.0010-0.0080)");
+    OpenSim_DECLARE_PROPERTY(tau_spindle_ii, double,
+        "Muscle spindle Group II afferent delay to cuneate/spinal cord [s] (default: 0.0025; human lit: 0.0020-0.0150)");
+    OpenSim_DECLARE_PROPERTY(tau_7a_alpha, double,
+        "Ventral root A-alpha motor axon conduction delay to NMJ [s] (default: 0.0025; human lit: 0.0020-0.0045)");
+    OpenSim_DECLARE_PROPERTY(tau_emd_s, double,
+        "Neuromuscular electromechanical delay (NMJ + E-C coupling + slack) added to tau_7a_alpha [s] (default: 0.0; human lit: 0.008-0.022)");
+    OpenSim_DECLARE_PROPERTY(alpha_lead_vestib, double,
+        "Proper lead-compensation fraction in [0, 1.2] on vestibular afferent tracts 2a/2b (default: 1.0)");
+    OpenSim_DECLARE_PROPERTY(alpha_lead_mvst, double,
+        "Proper lead-compensation fraction in [0, 1.2] on MVST brainstem-to-cord tract 5 (default: 1.0)");
+    OpenSim_DECLARE_PROPERTY(alpha_lead_cb, double,
+        "Proper lead-compensation fraction in [0, 1.2] on cerebellar/cuneate/cortical/spinovest tracts (default: 1.0)");
+    OpenSim_DECLARE_PROPERTY(alpha_lead_motor, double,
+        "Proper lead-compensation fraction in [0, 1.2] on spinal motor excitation & muscle-activation pre-compensation (default: 1.0)");
+
     // --- 9. Galvanic Vestibular Stimulation (GVS) Peripheral Afferent Model (Kwan 2019 + Allred 2024 + Forbes 2023) ---
     OpenSim_DECLARE_PROPERTY(gvs_reid_pitch_offset_deg, double,
         "Optional Reid's plane nose-up pitch offset relative to skull ISB frame [deg] (default: 0.0 for natural-motion bit-compatibility; ~7.0 for Reid alignment)");
@@ -999,7 +1029,7 @@ protected:
     mutable std::vector<double> lead_u_curr;
     mutable std::vector<double> lead_tau_p;
     mutable bool lead_u0_initialized = false;
-    double evalProperLead(int slot, double u_val, double tau_d, const SimTK::State& state, double pole_override = -1.0) const;
+    double evalProperLead(int slot, double u_val, double tau_d, const SimTK::State& state, double pole_override = -1.0, double alpha_lead = 1.0) const;
 
     void initializeGeometryAndBaseline(const SimTK::State& state) const;
     void evaluateReferenceMileusnicSpindle(

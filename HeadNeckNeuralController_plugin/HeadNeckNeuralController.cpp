@@ -493,6 +493,21 @@ HeadNeckNeuralController::HeadNeckNeuralController() {
     constructProperty_retic_ccr_compliant_share(0.0);
     constructProperty_d_retic_postural(0.0);
 
+    constructProperty_tau_2a_vn(0.0020);
+    constructProperty_tau_2b_cb(0.0030);
+    constructProperty_tau_3b_cun(0.0030);
+    constructProperty_tau_4a_unc(0.0015);
+    constructProperty_tau_4b_thal(0.0130);
+    constructProperty_tau_5_mvst(0.0025);
+    constructProperty_tau_spindle_ia(0.0010);
+    constructProperty_tau_spindle_ii(0.0025);
+    constructProperty_tau_7a_alpha(0.0025);
+    constructProperty_tau_emd_s(0.0);
+    constructProperty_alpha_lead_vestib(1.0);
+    constructProperty_alpha_lead_mvst(1.0);
+    constructProperty_alpha_lead_cb(1.0);
+    constructProperty_alpha_lead_motor(1.0);
+
     constructProperty_gvs_reid_pitch_offset_deg(0.0);
     constructProperty_gvs_posterior_canal_gain(1.38);
     constructProperty_gvs_human_shunt_scale(0.14);
@@ -3152,11 +3167,13 @@ void HeadNeckNeuralController::evalKinematicDecoderFromGF(
 }
 
 double HeadNeckNeuralController::evalProperLead(
-    int slot, double u_val, double tau_d, const SimTK::State& state, double pole_override) const {
+    int slot, double u_val, double tau_d, const SimTK::State& state, double pole_override, double alpha_lead) const {
     const double raw_pole   = (pole_override > 0.0) ? pole_override : get_tau_lead_pole();
     const double pole_floor = std::clamp(raw_pole, 0.0020, 0.2000);
-    const double tau_p      = std::max(pole_floor, 0.50 * tau_d);
-    const double d_lead     = (tau_d + tau_p) / tau_p;
+    const double a_ld       = std::clamp(alpha_lead, 0.0, 1.2);
+    const double tau_d_comp = a_ld * tau_d;
+    const double tau_p      = std::max(pole_floor, 0.50 * tau_d_comp);
+    const double d_lead     = (tau_d_comp + tau_p) / tau_p;
     if (slot >= 0 && slot < static_cast<int>(lead_u_curr.size())) {
         if (!lead_u0_initialized || state.getTime() <= 1e-9) {
             lead_u0[slot] = u_val;
@@ -3617,8 +3634,8 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
     }
 
     // 4. Spindle Fusimotor, Parallel Reference Cancellation, and Coordinate-Free d-DOF Decoder
-    const double tau_spindle_ia_delay = 0.0010;
-    const double tau_spindle_ii_delay = 0.0025;
+    const double tau_spindle_ia_delay = std::clamp(get_tau_spindle_ia(), 0.0005, 0.0250);
+    const double tau_spindle_ii_delay = std::clamp(get_tau_spindle_ii(), 0.0005, 0.0350);
     const double tau_agamma_delay     = 0.0025;
 
     double q_obs = state_variable_observer_quaternion[0]->getValue(state);
@@ -3807,13 +3824,15 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
     }
 
     // 5. Cerebellar SE2(3) Mahony Observer on SO(3) x R^6
-    const double tau_2b_cb   = 0.0030;
-    const double tau_3b_cun  = 0.0030;
-    const double tau_4b_thal = 0.0130;
-    const double tau_1a_tilt = 0.0090;
-    const double tau_1b_can  = 0.0100;
-    const double tau_2a_vn   = 0.0020;
-    const double tau_4a_unc  = 0.0015;
+    const double tau_2a_vn    = std::clamp(get_tau_2a_vn(),    0.0005, 0.0200);
+    const double tau_2b_cb    = std::clamp(get_tau_2b_cb(),    0.0005, 0.0200);
+    const double tau_3b_cun   = std::clamp(get_tau_3b_cun(),   0.0005, 0.0250);
+    const double tau_4a_unc   = std::clamp(get_tau_4a_unc(),   0.0005, 0.0150);
+    const double tau_4b_thal  = std::clamp(get_tau_4b_thal(),  0.0020, 0.0400);
+    const double tau_7a_alpha = std::clamp(get_tau_7a_alpha(), 0.0005, 0.0150);
+    const double tau_emd_s    = std::clamp(get_tau_emd_s(),    0.0000, 0.0400);
+    const double tau_1a_tilt  = std::max(0.0020, 0.0090 + (tau_2b_cb - 0.0030) + (tau_7a_alpha - 0.0025) + tau_emd_s);
+    const double tau_1b_can   = std::max(0.0020, 0.0100 + (tau_2a_vn - 0.0020) - (tau_4a_unc - 0.0015) + (tau_7a_alpha - 0.0025) + tau_emd_s);
 
     DelayedData del_2b = getDelayedData(state.getTime(), tau_2b_cb);
     DelayedData del_3b = getDelayedData(state.getTime(), tau_3b_cun);
@@ -4736,19 +4755,24 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
     dbg_last_oto_irr_head  = oto_irr_H;
 
     // 2. Anatomical Inter-Block Delays & Lead Compensators
-    const double tau_1a_tilt   = 0.0090;
-    const double tau_1b_can    = 0.0100;
-    const double tau_1c_cst    = 0.0145;
-    const double tau_2a_vn     = 0.0020;
-    const double tau_2b_cb     = 0.0030;
-    const double tau_ia_del    = 0.0010;
-    const double tau_ii_del    = 0.0025;
-    const double tau_3b_cun    = 0.0030;
-    const double tau_4a_unc    = 0.0015;
-    const double tau_4b_thal   = 0.0130;
-    const double tau_5_mvst    = 0.0025;
-    const double tau_7a_alpha  = 0.0025;
-    const double tau_7b_gamma  = 0.0025;
+    const double tau_2a_vn    = std::clamp(get_tau_2a_vn(),    0.0005, 0.0200);
+    const double tau_2b_cb    = std::clamp(get_tau_2b_cb(),    0.0005, 0.0200);
+    const double tau_ia_del   = std::clamp(get_tau_spindle_ia(), 0.0005, 0.0250);
+    const double tau_ii_del   = std::clamp(get_tau_spindle_ii(), 0.0005, 0.0350);
+    const double tau_3b_cun   = std::clamp(get_tau_3b_cun(),   0.0005, 0.0250);
+    const double tau_4a_unc   = std::clamp(get_tau_4a_unc(),   0.0005, 0.0150);
+    const double tau_4b_thal  = std::clamp(get_tau_4b_thal(),  0.0020, 0.0400);
+    const double tau_5_mvst   = std::clamp(get_tau_5_mvst(),   0.0005, 0.0250);
+    const double tau_7a_alpha = std::clamp(get_tau_7a_alpha(), 0.0005, 0.0150);
+    const double tau_emd_s    = std::clamp(get_tau_emd_s(),    0.0000, 0.0400);
+    const double tau_7b_gamma = 0.0025;
+    const double tau_1a_tilt  = std::max(0.0020, 0.0090 + (tau_2b_cb - 0.0030) + (tau_7a_alpha - 0.0025) + tau_emd_s);
+    const double tau_1b_can   = std::max(0.0020, 0.0100 + (tau_2a_vn - 0.0020) - (tau_4a_unc - 0.0015) + (tau_7a_alpha - 0.0025) + tau_emd_s);
+    const double tau_1c_cst   = 0.0145;
+    const double alpha_vestib = std::clamp(get_alpha_lead_vestib(), 0.0, 1.2);
+    const double alpha_mvst   = std::clamp(get_alpha_lead_mvst(),   0.0, 1.2);
+    const double alpha_cb     = std::clamp(get_alpha_lead_cb(),     0.0, 1.2);
+    const double alpha_motor  = std::clamp(get_alpha_lead_motor(),  0.0, 1.2);
 
     double urgency_ctrl  = get_urgency();
     if (get_enable_eye_head_synergy() && fix_eyes_gate_out && fix_conj_rot_out) {
@@ -4949,20 +4973,20 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
     }
     const SimTK::Vec3 trans_acc_plan = mulBlendedJsta(b_sh_c, J_c1_d, J_com_d, qdd_plan_tot, d_cap);
     for (int i = 0; i < 3; ++i) {
-        canal_irr_2a[i] = evalProperLead(0  + i, irr_omega_A[i],         tau_2a_vn,   state, tau_lead_eff);
-        oto_irr_2a[i]   = evalProperLead(3  + i, oto_irr_H[i],           tau_2a_vn,   state, tau_lead_eff);
-        canal_luen_2b[i]= evalProperLead(6  + i, fused_canal_H[i],       tau_2b_cb,   state, tau_lead_eff);
-        oto_luen_2b[i]  = evalProperLead(12 + i, oto_luen_H[i],          tau_2b_cb,   state, tau_lead_eff);
-        est_ori_4a[i]   = evalProperLead(36 + i, xi_head_now[i],         tau_4a_unc,  state, tau_lead_eff);
-        est_ori_4b[i]   = evalProperLead(39 + i, xi_head_now[i],         tau_4b_thal, state, tau_lead_eff);
-        mah_om_4b[i]    = evalProperLead(42 + i, mahony_omega_cached[i], tau_4b_thal, state, tau_lead_eff);
-        traj_rot_1a[i]  = evalProperLead(45 + i, traj_xi[i],             tau_1a_tilt, state, tau_lead_eff);
-        traj_vel_1b[i]  = evalProperLead(48 + i, traj_om[i],             tau_1b_can,  state, tau_lead_eff);
-        traj_acc_1b[i]  = evalProperLead(51 + i, traj_al[i],             tau_1b_can,  state, tau_lead_eff);
-        vol_tau_1c[i]   = evalProperLead(54 + i, vol_y[i],               tau_1c_cst,  state, tau_lead_eff);
-        traj_rot_1c[i]  = evalProperLead(57 + i, e_eng_ctrl * xi_neck_des_c[i], tau_1c_cst, state, tau_lead_eff);
-        traj_vel_1c[i]  = evalProperLead(60 + i, e_eng_ctrl * om_neck_des_c[i], tau_1c_cst, state, tau_lead_eff);
-        traj_tacc_1b[i] = evalProperLead(71 + i, trans_acc_plan[i],      tau_1b_can,  state, tau_lead_eff);
+        canal_irr_2a[i] = evalProperLead(0  + i, irr_omega_A[i],         tau_2a_vn,   state, tau_lead_eff, alpha_vestib);
+        oto_irr_2a[i]   = evalProperLead(3  + i, oto_irr_H[i],           tau_2a_vn,   state, tau_lead_eff, alpha_vestib);
+        canal_luen_2b[i]= evalProperLead(6  + i, fused_canal_H[i],       tau_2b_cb,   state, tau_lead_eff, alpha_vestib);
+        oto_luen_2b[i]  = evalProperLead(12 + i, oto_luen_H[i],          tau_2b_cb,   state, tau_lead_eff, alpha_vestib);
+        est_ori_4a[i]   = evalProperLead(36 + i, xi_head_now[i],         tau_4a_unc,  state, tau_lead_eff, alpha_cb);
+        est_ori_4b[i]   = evalProperLead(39 + i, xi_head_now[i],         tau_4b_thal, state, tau_lead_eff, alpha_cb);
+        mah_om_4b[i]    = evalProperLead(42 + i, mahony_omega_cached[i], tau_4b_thal, state, tau_lead_eff, alpha_cb);
+        traj_rot_1a[i]  = evalProperLead(45 + i, traj_xi[i],             tau_1a_tilt, state, tau_lead_eff, alpha_cb);
+        traj_vel_1b[i]  = evalProperLead(48 + i, traj_om[i],             tau_1b_can,  state, tau_lead_eff, alpha_cb);
+        traj_acc_1b[i]  = evalProperLead(51 + i, traj_al[i],             tau_1b_can,  state, tau_lead_eff, alpha_cb);
+        vol_tau_1c[i]   = evalProperLead(54 + i, vol_y[i],               tau_1c_cst,  state, tau_lead_eff, alpha_cb);
+        traj_rot_1c[i]  = evalProperLead(57 + i, e_eng_ctrl * xi_neck_des_c[i], tau_1c_cst, state, tau_lead_eff, alpha_cb);
+        traj_vel_1c[i]  = evalProperLead(60 + i, e_eng_ctrl * om_neck_des_c[i], tau_1c_cst, state, tau_lead_eff, alpha_cb);
+        traj_tacc_1b[i] = evalProperLead(71 + i, trans_acc_plan[i],      tau_1b_can,  state, tau_lead_eff, alpha_cb);
     }
 
     DelayedData del_1a_c = getDelayedData(t_sim, tau_1a_tilt);
@@ -4988,9 +5012,9 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
 
     SimTK::Vec3 eff_ton_3a, eff_sc_3a, eff_ph_3a;
     for (int i = 0; i < 3; ++i) {
-        eff_ton_3a[i] = evalProperLead(24 + i, c_ton_raw[i],  tau_4a_unc, state, tau_lead_eff);
-        eff_sc_3a[i]  = evalProperLead(27 + i, cb_tv_1b[i],   tau_4a_unc, state, tau_lead_eff);
-        eff_ph_3a[i]  = evalProperLead(30 + i, c_phas_raw[i], tau_4a_unc, state, tau_lead_eff);
+        eff_ton_3a[i] = evalProperLead(24 + i, c_ton_raw[i],  tau_4a_unc, state, tau_lead_eff, alpha_cb);
+        eff_sc_3a[i]  = evalProperLead(27 + i, cb_tv_1b[i],   tau_4a_unc, state, tau_lead_eff, alpha_cb);
+        eff_ph_3a[i]  = evalProperLead(30 + i, c_phas_raw[i], tau_4a_unc, state, tau_lead_eff, alpha_cb);
     }
 
     // Diagnostic readout of phasic_oto_input in frame A (apparent whiplash df_A x u_up_A)
@@ -5190,11 +5214,11 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
         : SimTK::Vec3(0.0);
     for (int i = 0; i < 3; ++i) {
         const double cun_ri = get_enable_decoder() ? state_variable_cuneate_rot[i]->getValue(state) : 0.0;
-        rec.est_neck_rotvec_1a3[i] = evalProperLead(15 + i, cun_ri,                  tau_3b_cun, state, tau_lead_eff);
-        rec.est_neck_omega_1a3[i]  = evalProperLead(18 + i, estimated_neck_omega[i], tau_3b_cun, state, tau_lead_eff);
+        rec.est_neck_rotvec_1a3[i] = evalProperLead(15 + i, cun_ri,                  tau_3b_cun, state, tau_lead_eff, alpha_cb);
+        rec.est_neck_omega_1a3[i]  = evalProperLead(18 + i, estimated_neck_omega[i], tau_3b_cun, state, tau_lead_eff, alpha_cb);
         const double sh_p = get_enable_decoder() ? (sh_gate_c * state_variable_cuneate_shift[i]->getValue(state)) : 0.0;
-        rec.cuneate_shift_3b[i]     = evalProperLead(64 + i, sh_p,          tau_4b_thal, state, tau_lead_eff);
-        rec.cuneate_shift_vel_3b[i] = evalProperLead(67 + i, sh_vel_vec[i], tau_4b_thal, state, tau_lead_eff);
+        rec.cuneate_shift_3b[i]     = evalProperLead(64 + i, sh_p,          tau_4b_thal, state, tau_lead_eff, alpha_cb);
+        rec.cuneate_shift_vel_3b[i] = evalProperLead(67 + i, sh_vel_vec[i], tau_4b_thal, state, tau_lead_eff, alpha_cb);
     }
 
     // 4. Brainstem VCR Covariant Tensor Pencil Wrench on so(3)*
@@ -5280,7 +5304,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
     }
     if (sv_active) {
         for (int i = 0; i < 3; ++i) {
-            rec.spinovest_xi_low[i] = evalProperLead(9 + i, xi_low_c[i], 0.0040, state, tau_lead_eff);
+            rec.spinovest_xi_low[i] = evalProperLead(9 + i, xi_low_c[i], 0.0040, state, tau_lead_eff, alpha_cb);
             rec.spinovest_om_low[i] = om_low_c[i];
         }
     } else {
@@ -5421,7 +5445,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
     port_sc_last_target_rotvec = traj_xi;
 
     for (int i = 0; i < 3; ++i) {
-        rec.brainstem_vcr_torque[i] = evalProperLead(33 + i, tau_vcr_now[i], tau_5_mvst, state, tau_lead_eff);
+        rec.brainstem_vcr_torque[i] = evalProperLead(33 + i, tau_vcr_now[i], tau_5_mvst, state, tau_lead_eff, alpha_mvst);
     }
 
     // 5. Spinal Fiber + Tucker/SVD Synergy Ia Reflex Drive (GL(d)-Invariant Tensor Contraction, normalized per 100 pps)
@@ -6279,7 +6303,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
     const bool use_sz_lead = get_enable_size_principle_recruitment();
 
     for (int mi = 0; mi < M_cap; ++mi) {
-        const double tau_5a_comp = tau_7a_alpha + (use_sz_lead ? cached_tau_act[mi] : 0.0100);
+        const double tau_5a_comp = (tau_7a_alpha + tau_emd_s) + (use_sz_lead ? cached_tau_act[mi] : 0.0100);
         const double u_min = cached_minimum_excitations[mi];
         const double u_qp  = alpha_exc[mi];
         const int bl = NUM_FIXED_LEAD_SLOTS + 5 * mi;
@@ -6322,7 +6346,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
             const double a_now = muscles.get(active_muscle_indices[mi]).getActivation(state);
             exc_raw = std::clamp(a_tilde + k_af * (a_tilde - a_now), u_lo_m, 1.0);
         }
-        const double exc_7a  = std::clamp(evalProperLead(bl + 0, exc_raw, tau_5a_comp, state, tau_lead_eff), u_lo_m, 1.0);
+        const double exc_7a  = std::clamp(evalProperLead(bl + 0, exc_raw, tau_5a_comp, state, tau_lead_eff, alpha_motor), u_lo_m, 1.0);
         rec.spinal_motor_excitations[mi] = exc_7a;
         rec.spinal_alpha_excitations[mi] = u_qp;
 
@@ -6336,7 +6360,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
         last_voluntary_alpha_excitations[mi] = u_plan;
         rec.planned_voluntary_alpha[mi] = u_plan;
 
-        const double u_plan_7b = fus_en ? std::clamp(evalProperLead(bl + 1, u_plan, tau_5b_comp, state, tau_lead_eff), u_min, 1.0) : u_min;
+        const double u_plan_7b = fus_en ? std::clamp(evalProperLead(bl + 1, u_plan, tau_5b_comp, state, tau_lead_eff, alpha_motor), u_min, 1.0) : u_min;
         const double L0_eq = baseline_normalized_fiber_lengths[mi];
         const double eff_sc = std::max(1e-4, cached_optimal_fiber_lengths[mi] * cached_cosine_pennation_angles[mi]);
 
@@ -6351,8 +6375,8 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
         const double L_hat  = fus_en ? std::clamp(L0_eq + dL_kin + dL_ten, 0.2, 2.5) : L0_eq;
         const double Lp_hat = fus_en ? std::clamp(-r_dot_qd / eff_sc, -20.0, 20.0) : 0.0;
 
-        const double L_hat_7b  = fus_en ? std::clamp(evalProperLead(bl + 2, L_hat,  tau_5b_comp, state, tau_lead_eff), 0.2, 2.5)   : L0_eq;
-        const double Lp_hat_7b = fus_en ? std::clamp(evalProperLead(bl + 3, Lp_hat, tau_5b_comp, state, tau_lead_eff), -20.0, 20.0) : 0.0;
+        const double L_hat_7b  = fus_en ? std::clamp(evalProperLead(bl + 2, L_hat,  tau_5b_comp, state, tau_lead_eff, alpha_motor), 0.2, 2.5)   : L0_eq;
+        const double Lp_hat_7b = fus_en ? std::clamp(evalProperLead(bl + 3, Lp_hat, tau_5b_comp, state, tau_lead_eff, alpha_motor), -20.0, 20.0) : 0.0;
 
         const double gs_base = 100.0 * k_gs * u_plan_7b;
         const double fs_base = (gs_base * gs_base) / (gs_base * gs_base + 3600.0);
@@ -6397,19 +6421,28 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
         lead_u0_initialized = true;
     }
 
+    const double tau_7a_total = tau_7a_alpha + tau_emd_s;
+    const double max_phys_delay = std::max({
+        tau_7a_total, tau_7b_gamma, tau_4b_thal, tau_1c_cst, tau_1a_tilt, tau_1b_can,
+        tau_5_mvst, tau_ia_del, tau_ii_del, tau_3b_cun, tau_2b_cb, tau_2a_vn, 0.0150
+    });
+    const bool extended_delays = (max_phys_delay > 0.0151 || tau_emd_s > 1e-6);
+    const double hist_keep_s   = extended_delays ? std::max(0.080, max_phys_delay + 0.030) : 0.025;
+    const size_t hist_pool_cap = extended_delays ? 192u : 64u;
+
     while (!history.empty() && history.back().first >= t_sim) {
-        if (history_pool.size() < 64) history_pool.push_back(std::move(history.back().second));
+        if (history_pool.size() < hist_pool_cap) history_pool.push_back(std::move(history.back().second));
         history.pop_back();
     }
     history.emplace_back(t_sim, std::move(rec));
-    while (!history.empty() && history.front().first < t_sim - 0.025) {
-        if (history_pool.size() < 64) history_pool.push_back(std::move(history.front().second));
+    while (!history.empty() && history.front().first < t_sim - hist_keep_s) {
+        if (history_pool.size() < hist_pool_cap) history_pool.push_back(std::move(history.front().second));
         history.pop_front();
     }
 
     // 9. Ventral Root Efferent Delivery (A-alpha & A-gamma)
     double del_mot_buf[160] = {0.0}, del_gd_buf[160] = {0.0}, del_gs_buf[160] = {0.0};
-    const bool has_7a = sampleDelayedVector(t_sim, tau_7a_alpha, &HistoryRecord::spinal_motor_excitations, del_mot_buf, M_cap);
+    const bool has_7a = sampleDelayedVector(t_sim, tau_7a_total, &HistoryRecord::spinal_motor_excitations, del_mot_buf, M_cap);
     const bool has_7b =
         sampleDelayedVector(t_sim, tau_7b_gamma, &HistoryRecord::spinal_gamma_dyn_commands,  del_gd_buf, M_cap) &&
         sampleDelayedVector(t_sim, tau_7b_gamma, &HistoryRecord::spinal_gamma_stat_commands, del_gs_buf, M_cap);

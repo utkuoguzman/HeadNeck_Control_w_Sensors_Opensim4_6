@@ -33,12 +33,21 @@ echo "[TRUBA V2 SUB2800 DEBUG56] step=${STEP} gens=${GENS} started at $(date) on
 
 case "${STEP}" in
     ab)
+        export KUO20_INTEGRATOR_ACC="${SUB2800_ACC:-1e-3}"
+        export KUO20_INTEGRATOR_DTMAX="${SUB2800_DTMAX:-0.001}"
+        echo "[TRUBA V2 SUB2800 DEBUG56] Integrator: SemiExplicitEuler2 acc=${KUO20_INTEGRATOR_ACC} dt_max=${KUO20_INTEGRATOR_DTMAX}"
         python -u scripts/optimize_5axis_bode_local.py ${COMMON_ARGS} --phase sub2800_ab --workers 56
         ;;
     joint)
+        export KUO20_INTEGRATOR_ACC="${SUB2800_ACC:-1e-3}"
+        export KUO20_INTEGRATOR_DTMAX="${SUB2800_DTMAX:-0.001}"
+        echo "[TRUBA V2 SUB2800 DEBUG56] Integrator: SemiExplicitEuler2 acc=${KUO20_INTEGRATOR_ACC} dt_max=${KUO20_INTEGRATOR_DTMAX}"
         python -u scripts/optimize_5axis_bode_local.py ${COMMON_ARGS} --phase sub2800_joint --workers 56 --gens "${GENS}" ${EXTRA_ARGS}
         ;;
     final)
+        export KUO20_INTEGRATOR_ACC="1e-4"
+        export KUO20_INTEGRATOR_DTMAX="0.001"
+        echo "[TRUBA V2 SUB2800 DEBUG56] Integrator (strict final): SemiExplicitEuler2 acc=${KUO20_INTEGRATOR_ACC} dt_max=${KUO20_INTEGRATOR_DTMAX}"
         python -u scripts/optimize_5axis_bode_local.py ${COMMON_ARGS} --phase sub2800_final --workers 56
         echo "[TRUBA V2 SUB2800 DEBUG56] Exporting clean .mot files & 5x4 Bode/FFT plot..."
         python -u scripts/export_and_plot_5axis_clean_kuo20.py --model-path "${KUO20_MODEL_PATH}" --champion logs/kuo20_v2_5axis_sub2800_champion.json --mot-prefix kuo20_v2_clean --plot-name kuo20_v2_5axis_sub2800_clean_bode.png
