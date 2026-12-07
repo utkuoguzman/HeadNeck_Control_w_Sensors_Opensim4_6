@@ -476,9 +476,14 @@ def test_B45_gvs_waveforms_bode_and_asymmetry() -> BlockReport:
             amps_reg[20.0] > 1.4 * amps_reg[0.5] and amps_irr[20.0] > 1.4 * amps_irr[0.5],
         )
 
-        # 2. Forbes (2023) Cathode > Anode unilateral asymmetry + soft tanh saturation
+        # 2. Forbes (2023) Cathode > Anode unilateral asymmetry + soft tanh bilateral saturation (+5,-5 vs +1,-1 mA)
         uni_peaks: Dict[str, float] = {}
-        for tag, il, ir in [("left_cath", +1.0, 0.0), ("left_anod", -1.0, 0.0), ("high_5mA", +5.0, -5.0)]:
+        for tag, il, ir in [
+            ("left_cath", +1.0, 0.0),
+            ("left_anod", -1.0, 0.0),
+            ("bilat_1mA", +1.0, -1.0),
+            ("high_5mA", +5.0, -5.0),
+        ]:
             m_u, c_u, s_u = build_isolated_model(
                 ctrl_overrides={
                     "enable_vcr": False,
@@ -499,11 +504,11 @@ def test_B45_gvs_waveforms_bode_and_asymmetry() -> BlockReport:
             uni_peaks[tag] = max(r["w"] for r in tr_u)
 
         asym_ratio = uni_peaks["left_cath"] / max(1e-9, uni_peaks["left_anod"])
-        sat_ratio = uni_peaks["high_5mA"] / max(1e-9, 0.5 * (uni_peaks["left_cath"] + uni_peaks["left_anod"]))
+        sat_ratio = uni_peaks["high_5mA"] / max(1e-9, uni_peaks["bilat_1mA"])
         rep.add(
             "B45.2_forbes_cathode_asymmetry_and_saturation",
-            "Cathode/Anode ~ 1.15-1.35 & 5 mA compressed (< 4.2x of 1 mA)",
-            f"cath/anod={asym_ratio:.3f}, 5mA/1mA={sat_ratio:.2f}",
+            "Cathode/Anode ~ 1.15-1.35 & bilateral (+5,-5)/(+1,-1) compressed (< 4.3x)",
+            f"cath/anod={asym_ratio:.3f}, bilat_5mA/1mA={sat_ratio:.2f}",
             1.15 <= asym_ratio <= 1.35 and 3.0 <= sat_ratio < 4.3,
         )
 
@@ -558,11 +563,35 @@ def test_B45_gvs_waveforms_bode_and_asymmetry() -> BlockReport:
             probe_fn=lambda t, st: {"curr": read_out_vec3(c_ms, "dbg_gvs_currents_mA", st), "w": read_out_vec3(c_ms, "dbg_gvs_omega_reg_head", st)},
         )
         peak_ms = max(abs(r["curr"][0]) for r in tr_ms)
+
+        # 4. In-memory / XML OpenSim::Function waveform generator check (gvs_left_function / gvs_right_function)
+        from unit_tests.common import KUO_MODEL_PATH
+        xml_txt = open(KUO_MODEL_PATH, "r", encoding="utf-8").read()
+        fn_block = (
+            '<gvs_left_function><Constant><value>1.4</value></Constant></gvs_left_function>'
+            '<gvs_right_function><Constant><value>-1.4</value></Constant></gvs_right_function>'
+        )
+        xml_fn = xml_txt.replace("<enable_gvs>", fn_block + "<enable_gvs>", 1) if "<enable_gvs>" in xml_txt else xml_txt.replace("</HeadNeckNeuralController>", fn_block + "</HeadNeckNeuralController>", 1)
+        with tempfile.NamedTemporaryFile("w", suffix=".osim", delete=False, encoding="utf-8") as tf_fn:
+            fn_osim = tf_fn.name
+            tf_fn.write(xml_fn)
+        try:
+            m_fn = osim.Model(fn_osim)
+            c_fn = m_fn.updControllerSet().get("VCR_CCR_Controller")
+            osim.PropertyHelper.setValueBool(True, c_fn.updPropertyByName("enable_gvs"))
+            osim.PropertyHelper.setValueString("function", c_fn.updPropertyByName("gvs_waveform_type"))
+            s_fn = m_fn.initSystem()
+            curr_fn = read_out_vec3(c_fn, "dbg_gvs_currents_mA", s_fn)
+            fn_ok = abs(float(curr_fn[0]) - 1.4) < 1e-6 and abs(float(curr_fn[1]) + 1.4) < 1e-6
+        finally:
+            if os.path.exists(fn_osim):
+                os.remove(fn_osim)
+
         rep.add(
-            "B45.3_table_and_multisine_generators",
-            "CSV table peak ~1.2 mA & non-zero virtual velocity; multisine active",
-            f"table_I_peak={peak_tb:.3f} mA (w_max={math.degrees(w_tb):.2f} deg/s), multisine_I_peak={peak_ms:.3f} mA",
-            abs(peak_tb - 1.2) < 0.08 and w_tb > 1e-3 and peak_ms > 0.3,
+            "B45.3_table_multisine_and_function_generators",
+            "CSV table peak ~1.2 mA, multisine active, and OpenSim::Function exact (+1.4/-1.4 mA)",
+            f"table_I_peak={peak_tb:.3f} mA (w_max={math.degrees(w_tb):.2f} deg/s), multisine_I_peak={peak_ms:.3f} mA, fn=({curr_fn[0]:.2f},{curr_fn[1]:.2f})",
+            abs(peak_tb - 1.2) < 0.08 and w_tb > 1e-3 and peak_ms > 0.3 and fn_ok,
         )
     except Exception as exc:
         rep.error = f"{type(exc).__name__}: {exc}"

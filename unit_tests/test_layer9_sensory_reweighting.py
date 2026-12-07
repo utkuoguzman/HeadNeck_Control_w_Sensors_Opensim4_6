@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Layer 9 Functional Unit Test (B36): Continuous rFN Bimodal / Peterka Variance-Ratio Sensory Reweighting.
+"""Layer 9 Functional Unit Test (B35R): Continuous rFN Bimodal / Peterka Variance-Ratio Sensory Reweighting.
 
 Tests (all run in Mode 4 QP-free with champion parameters before any CMA-ES optimization):
-  - B36.1_separation_5_conditions:      5-axis separation (APEO/LatEC/YawMA s_rw < 0.10 vs PitchMA/RollEC s_rw > 0.55)
-  - B36.2_continuous_monotonic_ramp:    Smooth C^2 0 -> 5 deg T1-pivoted ramp (continuous monotonic transition)
-  - B36.3_no_vanishing_parameters:      Strict bounds w_VCR >= 1.0 and w_CCR >= 0.30 across all runs
-  - B36.4_translation_invariance:       APEO head-angle RMS delta < 0.35 deg vs boost=0, soften=0
-  - B36.5_pitchma_rollec_improvement:   Direct diagnostic comparison of PitchMA & RollEC with vs without reweighting
+  - B35R.1_separation_5_conditions:     5-axis separation (APEO/LatEC/YawMA s_rw < 0.10 vs PitchMA/RollEC s_rw > 0.55)
+  - B35R.2_continuous_monotonic_ramp:   Smooth C^2 0 -> 5 deg T1-pivoted ramp (continuous monotonic transition)
+  - B35R.3_no_vanishing_parameters:     Strict bounds w_VCR >= 1.0 and w_CCR >= 0.30 across all runs
+  - B35R.4_translation_invariance:      APEO head-angle RMS delta < 0.35 deg vs boost=0, soften=0
+  - B35R.5_pitchma_rollec_improvement:  Direct diagnostic comparison of PitchMA & RollEC with vs without reweighting
 
 Outputs: logs/layer9_sensory_reweighting.json
 """
@@ -101,7 +101,7 @@ def _run_probe_worker(task: Dict[str, Any]) -> Dict[str, Any]:
     base_params.update(task.get("extra_params", {}))
     soften_frac = float(base_params.get("rfn_ccr_soften_frac", 0.35))
 
-    model = osim.Model(MODEL_20DOF_PATH)
+    model = osim.Model(task.get("model_path") or os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH)
     controller = None
     for i in range(model.getControllerSet().getSize()):
         ctrl = model.updControllerSet().get(i)
@@ -112,8 +112,22 @@ def _run_probe_worker(task: Dict[str, Any]) -> Dict[str, Any]:
     if controller is None:
         raise RuntimeError("HeadNeckNeuralController not found")
 
-    ovr = [(k, str(int(v)) if isinstance(v, bool) or k == "premotor_allocator_mode" else f"{float(v):.12g}") for k, v in base_params.items() if isinstance(v, (int, float, bool))]
+    ovr = [
+        (k, "true" if v is True else ("false" if v is False else (str(int(v)) if k == "premotor_allocator_mode" else f"{float(v):.12g}")))
+        for k, v in base_params.items()
+        if controller.hasProperty(k) and isinstance(v, (int, float, bool))
+    ]
     bool_state, _, _ = apply_cli_overrides_and_inspect(controller, ovr)
+    for _off_prop in (
+        "enable_gvs",
+        "enable_auditory_fusion",
+        "enable_visual_fusion",
+        "enable_eye_afferents",
+        "enable_eye_head_synergy",
+        "enable_gaze_ray_priority",
+    ):
+        if controller.hasProperty(_off_prop):
+            osim.PropertyHelper.setValueBool(False, controller.updPropertyByName(_off_prop))
 
     kd = osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_dyn"))
     ks = osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_stat"))
@@ -318,9 +332,13 @@ def _run_probe_worker(task: Dict[str, Any]) -> Dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Layer 9 Functional Unit Test: Continuous rFN/Peterka Sensory Reweighting")
     ap.add_argument("--champion", default=str(DEFAULT_CHAMP if DEFAULT_CHAMP.exists() else FALLBACK_CHAMP))
+    ap.add_argument("--model-path", default="")
+    ap.add_argument("--out-json", default=str(OUT_JSON))
     ap.add_argument("--workers", type=int, default=9)
     args = ap.parse_args()
 
+    active_model = os.path.abspath(args.model_path) if args.model_path else (os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH)
+    out_json_path = Path(args.out_json)
     champ = json.loads(Path(args.champion).read_text(encoding="utf-8"))
     base_params = dict(champ.get("params", champ))
 
@@ -333,15 +351,15 @@ def main() -> int:
         "rfn_dccr_grav_gain": 0.0, "rfn_dccr_musc_gain": 0.0,
     }
     tasks = [
-        {"tag": "rw_on_APEO",     "mode": "APEO",     "t_end": 7.0, "base_params": base_params},
-        {"tag": "rw_on_LatEC",    "mode": "LatEC",    "t_end": 7.0, "base_params": base_params},
-        {"tag": "rw_on_YawMA",    "mode": "YawMA",    "t_end": 7.0, "base_params": base_params},
-        {"tag": "rw_on_PitchMA",  "mode": "PitchMA",  "t_end": 7.0, "base_params": base_params},
-        {"tag": "rw_on_RollEC",   "mode": "RollEC",   "t_end": 7.0, "base_params": base_params},
-        {"tag": "rw_on_Ramp5",    "mode": "Ramp5deg", "t_end": 4.0, "base_params": base_params},
-        {"tag": "rw_off_APEO",    "mode": "APEO",     "t_end": 7.0, "base_params": base_params, "extra_params": off_ov},
-        {"tag": "rw_off_PitchMA", "mode": "PitchMA",  "t_end": 7.0, "base_params": base_params, "extra_params": off_ov},
-        {"tag": "rw_off_RollEC",  "mode": "RollEC",   "t_end": 7.0, "base_params": base_params, "extra_params": off_ov},
+        {"tag": "rw_on_APEO",     "mode": "APEO",     "t_end": 7.0, "model_path": active_model, "base_params": base_params},
+        {"tag": "rw_on_LatEC",    "mode": "LatEC",    "t_end": 7.0, "model_path": active_model, "base_params": base_params},
+        {"tag": "rw_on_YawMA",    "mode": "YawMA",    "t_end": 7.0, "model_path": active_model, "base_params": base_params},
+        {"tag": "rw_on_PitchMA",  "mode": "PitchMA",  "t_end": 7.0, "model_path": active_model, "base_params": base_params},
+        {"tag": "rw_on_RollEC",   "mode": "RollEC",   "t_end": 7.0, "model_path": active_model, "base_params": base_params},
+        {"tag": "rw_on_Ramp5",    "mode": "Ramp5deg", "t_end": 4.0, "model_path": active_model, "base_params": base_params},
+        {"tag": "rw_off_APEO",    "mode": "APEO",     "t_end": 7.0, "model_path": active_model, "base_params": base_params, "extra_params": off_ov},
+        {"tag": "rw_off_PitchMA", "mode": "PitchMA",  "t_end": 7.0, "model_path": active_model, "base_params": base_params, "extra_params": off_ov},
+        {"tag": "rw_off_RollEC",  "mode": "RollEC",   "t_end": 7.0, "model_path": active_model, "base_params": base_params, "extra_params": off_ov},
     ]
 
     t0 = time.time()
@@ -350,7 +368,7 @@ def main() -> int:
         results = list(pool.map(_run_probe_worker, tasks))
     by_tag = {r["tag"]: r for r in results}
 
-    print("\n=== B36.1: 5-CONDITION SEPARATION (t >= 3.0 s, Mode 4) ===", flush=True)
+    print("\n=== B35R.1: 5-CONDITION SEPARATION (t >= 3.0 s, Mode 4) ===", flush=True)
     print(f"{'Condition':<10} {'E_trunk(deg)':>12} {'E_lin(m/s2)':>12} {'mean_s_rw':>10} {'w_VCR':>8} {'w_CCR':>8} {'Abrt':>6}")
     for md in ("APEO", "LatEC", "YawMA", "PitchMA", "RollEC"):
         r = by_tag[f"rw_on_{md}"]
@@ -384,16 +402,16 @@ def main() -> int:
     r_on, r_off = by_tag["rw_on_RollEC"], by_tag["rw_off_RollEC"]
 
     checks = [
-        {"check_id": "B36.1_separation_5_conditions", "passed": b36_1_ok,
+        {"check_id": "B35R.1_separation_5_conditions", "passed": b36_1_ok,
          "expected": "trans/yaw s_rw<0.10, PitchMA/RollEC s_rw>0.55, ratio>=5.0",
          "actual": f"s_trans_max={s_trans_max:.4f}, s_tilt_min={s_tilt_min:.4f}, ratio={sep_ratio:.2f}x"},
-        {"check_id": "B36.2_continuous_monotonic_ramp", "passed": b36_2_ok,
+        {"check_id": "B35R.2_continuous_monotonic_ramp", "passed": b36_2_ok,
          "expected": "s(<=0.5s)<0.05, s(4s)>0.70, max|ds/dt|<5.0/s",
          "actual": f"s_0.5={s_init:.4f}, s_4.0={s_end:.4f}, max|ds/dt|={max_ds_dt:.3f}/s"},
-        {"check_id": "B36.3_no_vanishing_parameters", "passed": b36_3_ok,
+        {"check_id": "B35R.3_no_vanishing_parameters", "passed": b36_3_ok,
          "expected": "min(w_VCR)>=1.0, min(w_CCR)>=0.30",
          "actual": f"min_w_VCR={min_wv:.3f}, min_w_CCR={min_wc:.3f}"},
-        {"check_id": "B36.4_translation_invariance", "passed": b36_4_ok,
+        {"check_id": "B35R.4_translation_invariance", "passed": b36_4_ok,
          "expected": "APEO p_rms_diff < 0.35 deg",
          "actual": f"apeo_p_rms_diff={apeo_rms_diff:.4f} deg"},
     ]
@@ -403,7 +421,7 @@ def main() -> int:
     for c in checks:
         print(f"  [{'PASS' if c['passed'] else 'FAIL'}] {c['check_id']}: {c['actual']} (req: {c['expected']})")
     print(
-        f"  [DIAG B36.5] PitchMA p_glob_rms: off={p_off['p_glob_rms_post_deg']:.3f} -> on={p_on['p_glob_rms_post_deg']:.3f} deg | "
+        f"  [DIAG B35R.5] PitchMA p_glob_rms: off={p_off['p_glob_rms_post_deg']:.3f} -> on={p_on['p_glob_rms_post_deg']:.3f} deg | "
         f"RollEC r_glob_rms: off={r_off['r_glob_rms_post_deg']:.3f} -> on={r_on['r_glob_rms_post_deg']:.3f} deg"
     )
 
@@ -411,14 +429,14 @@ def main() -> int:
         k: {kk: vv for kk, vv in v.items() if kk not in ("t", "s_rw", "p_glob_deg", "r_glob_deg", "y_glob_deg")}
         for k, v in by_tag.items()
     }
-    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps({
+    out_json_path.parent.mkdir(parents=True, exist_ok=True)
+    out_json_path.write_text(json.dumps({
         "wall_s": round(time.time() - t0, 2),
         "all_passed": all_passed,
         "checks": checks,
         "by_tag": summary_by_tag,
     }, indent=2), encoding="utf-8")
-    print(f"[DONE] Saved {OUT_JSON} (all_passed={all_passed}, wall={time.time() - t0:.1f}s)")
+    print(f"[DONE] Saved {out_json_path} (all_passed={all_passed}, wall={time.time() - t0:.1f}s)")
     return 0 if all_passed else 1
 
 

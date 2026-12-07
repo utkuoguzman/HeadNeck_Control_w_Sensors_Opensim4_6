@@ -47,6 +47,7 @@ EXPECTED_SUBSYSTEM_BOOLS = [
     "enable_fusimotor", "enable_reciprocal_inhibition",
     "enable_antibuckling", "enable_lead_compensators",
     "enable_gto_reflex", "enable_renshaw", "enable_ligament_reflex",
+    "enable_left_vestibular", "enable_right_vestibular",
 ]
 
 

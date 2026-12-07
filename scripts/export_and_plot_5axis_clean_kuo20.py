@@ -177,11 +177,11 @@ def build_t1_pivot_with_settle(
     return {"gndroll": th_sp, "spine_ty": ty_sp, "spine_tz": tz_sp}
 
 
-def _export_one_mode(task: Tuple[str, Dict[str, Any]]) -> Dict[str, Any]:
-    mode, params = task
+def _export_one_mode(task: Tuple[str, Dict[str, Any], str, str]) -> Dict[str, Any]:
+    mode, params, model_path, mot_prefix = task
     t0 = time.time()
     ensure_libraries_loaded()
-    model = osim.Model(MODEL_20DOF_PATH)
+    model = osim.Model(model_path or MODEL_20DOF_PATH)
     controller = None
     for i in range(model.getControllerSet().getSize()):
         ctrl = model.updControllerSet().get(i)
@@ -196,6 +196,16 @@ def _export_one_mode(task: Tuple[str, Dict[str, Any]]) -> Dict[str, Any]:
         if controller.hasProperty(k)
     ]
     apply_cli_overrides_and_inspect(controller, ovr)
+    for _off_prop in (
+        "enable_gvs",
+        "enable_auditory_fusion",
+        "enable_visual_fusion",
+        "enable_eye_afferents",
+        "enable_eye_head_synergy",
+        "enable_gaze_ray_priority",
+    ):
+        if controller.hasProperty(_off_prop):
+            osim.PropertyHelper.setValueBool(False, controller.updPropertyByName(_off_prop))
 
     k_gd = min(max(osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_dyn")), 0.0), 1.0)
     k_gs = min(max(osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_stat")), 0.0), 1.0)
@@ -363,13 +373,13 @@ def _export_one_mode(task: Tuple[str, Dict[str, Any]]) -> Dict[str, Any]:
         rec_frame(t_now, state)
 
     os.makedirs(os.path.join(_ROOT, "state_files"), exist_ok=True)
-    mot_path = os.path.join(_ROOT, "state_files", f"kuo20_clean_{mode}_multisine.mot")
+    mot_path = os.path.join(_ROOT, "state_files", f"{mot_prefix}_{mode}_multisine.mot")
     cols = ["time"] + coord_names
     mot_rows_out = mot_rows[::4]
     if mot_rows and mot_rows_out[-1][0] < mot_rows[-1][0] - 1e-12:
         mot_rows_out.append(mot_rows[-1])
     with open(mot_path, "w", encoding="utf-8") as fm:
-        fm.write(f"kuo20_clean_{mode}_multisine\nversion=1\nnRows={len(mot_rows_out)}\nnColumns={len(cols)}\ninDegrees=yes\nendheader\n")
+        fm.write(f"{mot_prefix}_{mode}_multisine\nversion=1\nnRows={len(mot_rows_out)}\nnColumns={len(cols)}\ninDegrees=yes\nendheader\n")
         fm.write("\t".join(cols) + "\n")
         for row in mot_rows_out:
             fm.write("\t".join(f"{v:.8f}" for v in row) + "\n")
@@ -482,17 +492,20 @@ def _export_one_mode(task: Tuple[str, Dict[str, Any]]) -> Dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--champion", default=DEFAULT_CHAMP)
+    ap.add_argument("--model-path", default="")
+    ap.add_argument("--mot-prefix", default="kuo20_clean")
     ap.add_argument("--artifact-dir", default=(ART_DIR if sys.platform.startswith("win") else ""))
     ap.add_argument("--modes", nargs="+", default=list(ALL_5_MODES))
     ap.add_argument("--plot-name", default="kuo20_5axis_sub5k_clean_bode.png")
     args = ap.parse_args()
 
+    active_model = os.path.abspath(args.model_path) if args.model_path else (os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH)
     modes = tuple(args.modes)
     champ = json.load(open(args.champion, encoding="utf-8"))
     params = dict(champ.get("params", champ))
 
     with ProcessPoolExecutor(max_workers=len(modes)) as pool:
-        results = list(pool.map(_export_one_mode, [(md, params) for md in modes]))
+        results = list(pool.map(_export_one_mode, [(md, params, active_model, args.mot_prefix) for md in modes]))
     by_md = {r["mode"]: r for r in results}
 
     print("\n=== CLEAN 20-DOF 5-AXIS .MOT EXPORT & SETTLING REPORT ===", flush=True)

@@ -62,6 +62,10 @@ def _set_prop(comp: osim.Component, name: str, val: Any) -> None:
         raise TypeError(f"Unsupported property type '{tname}' for '{name}'")
 
 
+def _active_ocular_model_path(model_path: Optional[str] = None) -> str:
+    return os.path.abspath(model_path or os.environ.get("OCULAR_MODEL_PATH") or KUO_MODEL_PATH)
+
+
 def _init_ocular_model(
     lock_neck: bool = True,
     enable_hn_ctrl: bool = True,
@@ -69,10 +73,11 @@ def _init_ocular_model(
     fix_overrides: Optional[Dict[str, Any]] = None,
     hn_overrides: Optional[Dict[str, Any]] = None,
     prescribed_splines: Optional[Dict[str, Tuple[np.ndarray, np.ndarray]]] = None,
+    model_path: Optional[str] = None,
 ) -> Tuple[osim.Model, osim.State, osim.Controller, osim.Controller]:
     ensure_libraries_loaded()
     osim.Logger.setLevelString("Error")
-    model = osim.Model(KUO_MODEL_PATH)
+    model = osim.Model(_active_ocular_model_path(model_path))
     model.setUseVisualizer(False)
 
     fix_ctrl = None
@@ -82,15 +87,20 @@ def _init_ocular_model(
         if c.getConcreteClassName() == "FixationController":
             fix_ctrl = c
             c.set_enabled(bool(enable_fix_ctrl))
-        elif c.getConcreteClassName() == "HeadNeckNeuralController":
+        elif "HeadNeckNeuralController" in c.getConcreteClassName():
             hn_ctrl = c
             c.set_enabled(bool(enable_hn_ctrl))
 
     assert fix_ctrl is not None, "FixationController missing from model"
     assert hn_ctrl is not None, "HeadNeckNeuralController missing from model"
 
+    cs = model.updCoordinateSet()
+    is_20dof = cs.contains("C1_C2_yaw")
+    skip_coords = set(TRUNK_COORDS) | set(EYE_COORDS)
+    neck_names = [cs.get(ci).getName() for ci in range(cs.getSize()) if cs.get(ci).getName() not in skip_coords]
+
     for ec in EYE_COORDS:
-        coord = model.updCoordinateSet().get(ec)
+        coord = cs.get(ec)
         coord.set_locked(False)
         coord.setDefaultValue(0.0)
         coord.setDefaultSpeedValue(0.0)
@@ -99,7 +109,7 @@ def _init_ocular_model(
 
     zero_fn = osim.Constant(0.0)
     for cname in TRUNK_COORDS:
-        c = model.updCoordinateSet().get(cname)
+        c = cs.get(cname)
         c.set_locked(False)
         c.setDefaultLocked(False)
         if prescribed_splines and cname in prescribed_splines:
@@ -111,8 +121,8 @@ def _init_ocular_model(
 
     neck_prescribed_post: List[str] = []
     neck_locked_post: List[str] = []
-    for cname in NECK_COORDS:
-        c = model.updCoordinateSet().get(cname)
+    for cname in neck_names:
+        c = cs.get(cname)
         c.set_locked(False)
         c.setDefaultValue(0.0)
         c.setDefaultSpeedValue(0.0)
@@ -135,7 +145,7 @@ def _init_ocular_model(
                 osim.PropertyHelper.setValueDouble(0.06, m.updPropertyByName("default_activation"))
         else:
             m.set_appliesForce(True)
-            if mname in PER_MUSCLE_72_U0 and m.hasProperty("default_activation"):
+            if (not is_20dof) and (mname in PER_MUSCLE_72_U0) and m.hasProperty("default_activation"):
                 osim.PropertyHelper.setValueDouble(float(PER_MUSCLE_72_U0[mname]), m.updPropertyByName("default_activation"))
 
     if fix_overrides:
@@ -148,14 +158,14 @@ def _init_ocular_model(
     model.finalizeConnections()
     state = model.initSystem()
 
-    if ("yaw1" not in neck_prescribed_post) and ("yaw1" not in neck_locked_post):
-        model.updCoordinateSet().get("yaw1").setIsPrescribed(state, False)
+    if cs.contains("yaw1") and ("yaw1" not in neck_prescribed_post) and ("yaw1" not in neck_locked_post):
+        cs.get("yaw1").setIsPrescribed(state, False)
     for cn in neck_locked_post:
-        c_lk = model.updCoordinateSet().get(cn)
+        c_lk = cs.get(cn)
         c_lk.setIsPrescribed(state, False)
         c_lk.setLocked(state, True)
     for cn in neck_prescribed_post:
-        model.updCoordinateSet().get(cn).setIsPrescribed(state, True)
+        cs.get(cn).setIsPrescribed(state, True)
 
     model.realizePosition(state)
     skull = model.getBodySet().get("skull")
@@ -163,8 +173,9 @@ def _init_ocular_model(
     for idx in range(4):
         model.setStateVariableValue(state, f"{CTRL_PATH}/obs_q{idx}", q_sk.get(idx))
 
-    k_gdyn = float((hn_overrides or {}).get("K_gamma_dyn", 0.857744))
-    k_gstat = float((hn_overrides or {}).get("K_gamma_stat", 0.69312344))
+    fus_on = hn_ctrl.getPropertyByName("enable_fusimotor").toString().strip().lower() == "true"
+    k_gdyn = min(max(float(osim.PropertyHelper.getValueDouble(hn_ctrl.getPropertyByName("K_gamma_dyn"))), 0.0), 1.0) if fus_on else 0.0
+    k_gstat = min(max(float(osim.PropertyHelper.getValueDouble(hn_ctrl.getPropertyByName("K_gamma_stat"))), 0.0), 1.0) if fus_on else 0.0
     for i in range(muscles.getSize()):
         m = muscles.get(i)
         nm = m.getName()
@@ -172,7 +183,10 @@ def _init_ocular_model(
             m.setAppliesForce(state, True)
             m.setActivation(state, 0.06)
             continue
-        a0 = float(PER_MUSCLE_72_U0.get(nm, 0.030))
+        if is_20dof and m.hasProperty("default_activation"):
+            a0 = float(osim.PropertyHelper.getValueDouble(m.getPropertyByName("default_activation")))
+        else:
+            a0 = float(PER_MUSCLE_72_U0.get(nm, 0.030))
         m.setActivation(state, a0)
         gd0 = 100.0 * k_gdyn * (0.25 + 0.75 * a0)
         gs0 = 100.0 * k_gstat * a0
@@ -494,18 +508,22 @@ def test_B38_avor_tvor_cor_reflexes() -> BlockReport:
         )
 
         # 3. Clinical Cervico-Ocular Reflex (COR): Trunk rotates +12 deg @ 1 Hz while skull is held space-fixed
-        #    (gndyaw = +theta(t), yaw1 = -theta(t)/2, yaw2 = -theta(t)/2 => skull omega_world ~ 0, neck spindles active!)
         ts_cor = np.linspace(0.0, 1.5, 1501)
         th_cor = np.clip(ts_cor / 0.25, 0.0, 1.0) * math.radians(12.0) * np.sin(2.0 * math.pi * 1.0 * ts_cor)
+        is_20_cor = "20dof" in _active_ocular_model_path().lower()
+        cor_splines = {"gndyaw": (ts_cor, th_cor)}
+        if is_20_cor:
+            cor_splines["C1_C2_yaw"] = (ts_cor, -0.5 * th_cor)
+            for lcn in ("C2_C3_yaw", "C3_C4_yaw", "C4_C5_yaw", "C5_C6_yaw", "C6_C7_yaw", "C7_T1_yaw"):
+                cor_splines[lcn] = (ts_cor, (-0.5 / 6.0) * th_cor)
+        else:
+            cor_splines["yaw1"] = (ts_cor, -0.5 * th_cor)
+            cor_splines["yaw2"] = (ts_cor, -0.5 * th_cor)
         cor_peak_dps: Dict[str, float] = {}
         for tag, k_cor in [("cor_on", 0.35), ("cor_off", 0.0)]:
             model, state, fix_ctrl, _ = _init_ocular_model(
                 lock_neck=True,
-                prescribed_splines={
-                    "gndyaw": (ts_cor, th_cor),
-                    "yaw1": (ts_cor, -0.5 * th_cor),
-                    "yaw2": (ts_cor, -0.5 * th_cor),
-                },
+                prescribed_splines=cor_splines,
                 fix_overrides={
                     "eyes_open": False,
                     "K_avor": 0.98,

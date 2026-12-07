@@ -54,7 +54,7 @@ from scripts.run_roll_yaw_baseline import (
 )
 from scripts.tune_roll_and_yaw import build_c2_zero_offset_spline_yaw
 
-MODEL_20DOF_PATH = os.path.join(_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Kuo20DOF.osim")
+MODEL_20DOF_PATH = os.environ.get("KUO20_MODEL_PATH") or os.path.join(_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Kuo20DOF.osim")
 ART_DIR = r"C:\Users\User\.gemini\antigravity\brain\89fb8d56-9d12-4051-a256-02497ef8d6ae"
 OUT_JSON = os.path.join(_ROOT, "logs", "kuo20dof_hyoid72_bode_summary.json")
 OUT_PNG = os.path.join(_ROOT, "results", "kuo20dof_hyoid72_bode_comparison.png")
@@ -149,7 +149,8 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     t0 = time.time()
     ensure_libraries_loaded()
 
-    model = osim.Model(MODEL_20DOF_PATH)
+    active_model_path = os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH
+    model = osim.Model(active_model_path)
     controller = None
     for i in range(model.getControllerSet().getSize()):
         ctrl = model.updControllerSet().get(i)
@@ -161,6 +162,19 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         raise RuntimeError("HeadNeckNeuralController not found in Kuo20DOF model")
 
     bool_state, false_booleans, bool_banner = apply_cli_overrides_and_inspect(controller, overrides)
+
+    # Hard neck-only isolation: keep GVS, auditory, visual fusion, and eye-head synergy OFF
+    for _off_prop in (
+        "enable_gvs",
+        "enable_auditory_fusion",
+        "enable_visual_fusion",
+        "enable_eye_afferents",
+        "enable_eye_head_synergy",
+        "enable_gaze_ray_priority",
+    ):
+        if controller.hasProperty(_off_prop):
+            osim.PropertyHelper.setValueBool(False, controller.updPropertyByName(_off_prop))
+            bool_state[_off_prop] = False
 
     k_gamma_dyn_raw = osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_dyn"))
     k_gamma_stat_raw = osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_stat"))
@@ -347,6 +361,17 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     state.setTime(0.0)
     manager.initialize(state)
 
+    live_streamer = None
+    if os.environ.get("KUO20_LIVE_VIEW") == "1":
+        from scripts.live_sim_viewer import LiveSimStreamer
+        live_streamer = LiveSimStreamer(
+            model, controller,
+            run_name=f"{tag}_{mode}",
+            model_path=active_model_path,
+            port=int(os.environ.get("KUO20_LIVE_PORT", "8765")),
+        )
+        live_streamer.push(state, force=True)
+
     coord_tx = model.getCoordinateSet().get("spine_tx")
     coord_tz = model.getCoordinateSet().get("spine_tz")
     coord_gndpitch = model.getCoordinateSet().get("gndpitch")
@@ -376,6 +401,9 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
             abort_time_s = float(current_time)
             abort_reason = str(e).splitlines()[0]
             break
+
+        if live_streamer is not None:
+            live_streamer.push(state)
 
         R_sp = _mat33_np(spine.getTransformInGround(state).R())
         R_sk = _mat33_np(skull.getTransformInGround(state).R())
@@ -427,6 +455,10 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
                 abort_reason = f"t={current_time:.2f}s p={p_deg:+.2f} r={r_deg:+.2f} y={y_rel_deg:+.2f}"
                 break
 
+    if live_streamer is not None:
+        live_streamer.push(state, force=True)
+        live_streamer.close()
+
     t_arr = np.array(t_list, dtype=float)
     p_arr = _unwrap_deg(np.array(p_list, dtype=float)) if len(p_list) else np.array([], dtype=float)
     r_arr = _unwrap_deg(np.array(r_list, dtype=float)) if len(r_list) else np.array([], dtype=float)
@@ -465,6 +497,8 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     hf_peak_hz = 0.0
     hf_peak_amp_degs = 0.0
     hf_gt8p5_rms_degs = 0.0
+    sig_vel_rms_degs = 0.0
+    hf_gt8p5_rel_pct = 100.0
     hf_gt8p5_early3s_degs = 0.0
     hf_gt8p5_last3s_degs = 0.0
     hf_gt8p5_end_peak_degs = 0.0
@@ -542,6 +576,7 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         vel_harm = np.gradient(sim_harm_fit, t_fit)
         vel_ref = np.gradient(ref_fit, t_fit)
         vel_resid = vel_actual - vel_harm
+        sig_vel_rms_degs = float(np.sqrt(np.mean(vel_harm ** 2)))
         hf_noise_rms = float(np.sqrt(np.mean(vel_resid ** 2)))
         corr_vel = float(np.corrcoef(vel_actual, vel_ref)[0, 1]) if np.std(vel_actual) > 1e-6 else 0.0
 
@@ -559,6 +594,7 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         v_gt8p5 = np.fft.irfft(V_gt8p5, n=len(vel_resid))
         n_win3 = min(len(v_gt8p5), max(1, int(round(3.0 / step))))
         hf_gt8p5_rms_degs = float(np.sqrt(np.mean(v_gt8p5 ** 2)))
+        hf_gt8p5_rel_pct = 100.0 * hf_gt8p5_rms_degs / max(sig_vel_rms_degs, 0.5)
         hf_gt8p5_early3s_degs = float(np.sqrt(np.mean(v_gt8p5[:n_win3] ** 2)))
         hf_gt8p5_last3s_degs = float(np.sqrt(np.mean(v_gt8p5[-n_win3:] ** 2)))
         hf_gt8p5_end_peak_degs = float(np.max(np.abs(v_gt8p5[-n_win3:])))
@@ -623,6 +659,8 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         "hf_peak_hz": round(hf_peak_hz, 3),
         "hf_peak_amp_degs": round(hf_peak_amp_degs, 3),
         "hf_gt8p5_rms_degs": round(hf_gt8p5_rms_degs, 3),
+        "sig_vel_rms_degs": round(sig_vel_rms_degs, 3),
+        "hf_gt8p5_rel_pct": round(hf_gt8p5_rel_pct, 2),
         "hf_gt8p5_early3s_degs": round(hf_gt8p5_early3s_degs, 3),
         "hf_gt8p5_last3s_degs": round(hf_gt8p5_last3s_degs, 3),
         "hf_gt8p5_end_peak_degs": round(hf_gt8p5_end_peak_degs, 3),
@@ -714,6 +752,25 @@ def build_comparison_figure(payload: Dict[str, Any]) -> None:
 
 
 def main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--live-view", action="store_true", help="Stream a single local Bode mode live to localhost viewer")
+    ap.add_argument("--mode", default="APEO", choices=("APEO", "LatEC", "YawMA", "PitchMA", "RollEC", "RollEC_T1"))
+    ap.add_argument("--model-path", default=None)
+    ap.add_argument("--live-port", type=int, default=8765)
+    args = ap.parse_args()
+
+    if args.live_view:
+        from scripts.live_sim_viewer import ensure_viewer_server
+        if args.model_path:
+            os.environ["KUO20_MODEL_PATH"] = os.path.abspath(args.model_path)
+        os.environ["KUO20_LIVE_VIEW"] = "1"
+        os.environ["KUO20_LIVE_PORT"] = str(args.live_port)
+        ensure_viewer_server(port=args.live_port, open_browser=True)
+        res = run_kuo20_axis_worker(("live", args.mode, []))
+        print(f"[LIVE BODE {args.mode}] score={res['total_score']:.2f} aborted={res['aborted']} wall={res['wall_s']}s", flush=True)
+        return 0
+
     t_wall0 = time.time()
     os.makedirs(os.path.dirname(OUT_JSON), exist_ok=True)
 

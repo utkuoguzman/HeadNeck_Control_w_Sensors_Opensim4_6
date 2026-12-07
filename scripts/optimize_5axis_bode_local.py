@@ -51,17 +51,17 @@ CHAMP_OUT = os.path.join(_ROOT, "logs", "kuo20_5axis_clean_sub5k_champion.json")
 class TensorBasisMapper:
     """Exact bijection between 3-axis eigen-gains [Roll(X), Yaw(Y), Pitch(Z)] and tensor weights."""
 
-    def __init__(self, basis_4x3: Optional[np.ndarray] = None) -> None:
+    def __init__(self, basis_4x3: Optional[np.ndarray] = None, model_path: Optional[str] = None) -> None:
         if basis_4x3 is None:
-            basis_4x3 = self.measure_live_basis()
+            basis_4x3 = self.measure_live_basis(model_path=model_path)
         # M rows = [Roll(X), Yaw(Y), Pitch(Z)], cols = [I3, Kg3, Kdisc3, Gmu3]
         self.M = np.asarray(basis_4x3, dtype=float)
         assert self.M.shape == (3, 4)
 
     @staticmethod
-    def measure_live_basis() -> np.ndarray:
+    def measure_live_basis(model_path: Optional[str] = None) -> np.ndarray:
         ensure_libraries_loaded()
-        m = osim.Model(MODEL_20DOF_PATH)
+        m = osim.Model(model_path or os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH)
         for ec in (
             "r_eye_add_abd", "r_eye_sup_inf", "r_eye_inc_exc",
             "l_eye_add_abd", "l_eye_sup_inf", "l_eye_inc_exc",
@@ -74,11 +74,25 @@ class TensorBasisMapper:
             c.set_locked(False)
             c.setDefaultIsPrescribed(True)
             c.setPrescribedFunction(zf)
+        for ctrl_idx in range(m.getControllerSet().getSize()):
+            c_it = m.updControllerSet().get(ctrl_idx)
+            if c_it.getConcreteClassName() == "FixationController":
+                c_it.set_enabled(False)
         ctrl = next(
             m.updControllerSet().get(i)
             for i in range(m.getControllerSet().getSize())
             if m.getControllerSet().get(i).getConcreteClassName() == "HeadNeckNeuralController"
         )
+        for _off_prop in (
+            "enable_gvs",
+            "enable_auditory_fusion",
+            "enable_visual_fusion",
+            "enable_eye_afferents",
+            "enable_eye_head_synergy",
+            "enable_gaze_ray_priority",
+        ):
+            if ctrl.hasProperty(_off_prop):
+                osim.PropertyHelper.setValueBool(False, ctrl.updPropertyByName(_off_prop))
         st = m.initSystem()
         m.realizeDynamics(st)
         m.computeStateVariableDerivatives(st)
@@ -480,10 +494,12 @@ def score_candidate(
     modes: Tuple[str, ...],
     target_hinge: float = 4500.0,
     hf_thresh: float = 0.8,
+    hf_rel_thresh_pct: float = 6.0,
 ) -> Tuple[float, Dict[str, float]]:
     totals = {}
     hfs = {}
     end_hfs = {}
+    hf_rels = {}
     aborted = False
     for md in modes:
         r = by_mode[md]
@@ -491,6 +507,12 @@ def score_candidate(
         totals[md] = float(r["total_score"])
         hfs[md] = float(r.get("hf_gt8p5_rms_degs", r["hf_noise_rms"]))
         end_hfs[md] = float(r.get("hf_gt8p5_last3s_degs", hfs[md]))
+        hf_rels[md] = float(
+            r.get(
+                "hf_gt8p5_rel_pct",
+                100.0 * hfs[md] / max(float(r.get("sig_vel_rms_degs", 10.0)), 0.5),
+            )
+        )
     vals = list(totals.values())
     s_sum = float(sum(vals))
     s_max = float(max(vals))
@@ -499,6 +521,8 @@ def score_candidate(
             250.0 * sum(max(0.0, h - hf_thresh) ** 2 for h in hfs.values())
             + 40.0 * sum(h ** 2 for h in hfs.values())
             + 120.0 * sum(max(0.0, eh - hf_thresh) ** 2 for eh in end_hfs.values())
+            + 35.0 * sum(max(0.0, rel - hf_rel_thresh_pct) ** 2 for rel in hf_rels.values())
+            + 4.0 * sum(rel ** 2 for rel in hf_rels.values())
         )
         hinge = sum(12.0 * max(0.0, v - target_hinge) + 0.004 * (max(0.0, v - target_hinge) ** 2) for v in vals)
     else:
@@ -509,7 +533,13 @@ def score_candidate(
         )
         hinge = sum(8.0 * max(0.0, v - target_hinge) + 0.002 * (max(0.0, v - target_hinge) ** 2) for v in vals)
     obj = s_sum + 2.0 * s_max + hf_pen + hinge + (500000.0 if aborted else 0.0)
-    return obj, {"sum": s_sum, "max": s_max, "hf_max": max(hfs.values()), "end_hf_max": max(end_hfs.values())}
+    return obj, {
+        "sum": s_sum,
+        "max": s_max,
+        "hf_max": max(hfs.values()),
+        "end_hf_max": max(end_hfs.values()),
+        "hf_rel_max": max(hf_rels.values()),
+    }
 
 
 def format_mode_line(tag: str, by_mode: Dict[str, Any], modes: Tuple[str, ...], obj: float) -> str:
@@ -519,9 +549,10 @@ def format_mode_line(tag: str, by_mode: Dict[str, Any], modes: Tuple[str, ...], 
         hf = r.get("hf_gt8p5_rms_degs", r["hf_noise_rms"])
         hf_e = r.get("hf_gt8p5_early3s_degs", 0.0)
         hf_l = r.get("hf_gt8p5_last3s_degs", 0.0)
+        hf_rel = r.get("hf_gt8p5_rel_pct", 100.0 * hf / max(float(r.get("sig_vel_rms_degs", 10.0)), 0.5))
         xt = r.get("pitch_crosstalk_penalty", 0.0)
         parts.append(
-            f"{md}={r['total_score']:.0f}(G={r['gain_loss_pts']:.0f}/P={r['phase_loss_pts']:.0f}/XT={xt:.0f}/hf8={hf:.2f}[{hf_e:.2f}->{hf_l:.2f}])"
+            f"{md}={r['total_score']:.0f}(G={r['gain_loss_pts']:.0f}/P={r['phase_loss_pts']:.0f}/XT={xt:.0f}/hf8={hf:.2f}({hf_rel:.0f}%)[{hf_e:.2f}->{hf_l:.2f}])"
         )
     return f"  {tag:16s} | obj={obj:9.1f} | " + " | ".join(parts)
 
@@ -713,7 +744,12 @@ def _serialize_eig(eig: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def save_state(params: Dict[str, Any], summary: Dict[str, Any], mapper: TensorBasisMapper) -> None:
+def save_state(
+    params: Dict[str, Any],
+    summary: Dict[str, Any],
+    mapper: TensorBasisMapper,
+    state_out: str = STATE_OUT,
+) -> None:
     eig = mapper.read_eigen_from_params(params)
     payload = {
         "basis_4x3_Roll_Yaw_Pitch": mapper.M.tolist(),
@@ -721,11 +757,17 @@ def save_state(params: Dict[str, Any], summary: Dict[str, Any], mapper: TensorBa
         "summary": summary,
         "params": params,
     }
-    os.makedirs(os.path.dirname(STATE_OUT), exist_ok=True)
-    _atomic_write_json(STATE_OUT, payload)
+    os.makedirs(os.path.dirname(state_out), exist_ok=True)
+    _atomic_write_json(state_out, payload)
 
 
-def save_champion(params: Dict[str, Any], final_res: Dict[str, Any], mapper: TensorBasisMapper, pert_dur_s: Any) -> None:
+def save_champion(
+    params: Dict[str, Any],
+    final_res: Dict[str, Any],
+    mapper: TensorBasisMapper,
+    pert_dur_s: Any,
+    champ_out: str = CHAMP_OUT,
+) -> None:
     eig = mapper.read_eigen_from_params(params)
     if str(pert_dur_s).lower() == "auto":
         tdur = 20.8
@@ -734,22 +776,30 @@ def save_champion(params: Dict[str, Any], final_res: Dict[str, Any], mapper: Ten
     else:
         tdur = float(pert_dur_s)
     champ_payload = {
-        "model": "HYOID_HeadNeckNeural_Model_Kuo20DOF.osim",
+        "model": os.path.basename(os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH),
         "pert_duration_s": pert_dur_s,
         "target_time_s": round(0.8 + tdur, 2),
         "effective_eigen_gains": _serialize_eig(eig),
         "modes": {md: {k: v for k, v in final_res[md].items() if k != "traces"} for md in ALL_5_MODES if md in final_res},
         "params": params,
     }
-    os.makedirs(os.path.dirname(CHAMP_OUT), exist_ok=True)
-    _atomic_write_json(CHAMP_OUT, champ_payload)
-    print(f"[SAVED] {CHAMP_OUT}", flush=True)
+    os.makedirs(os.path.dirname(champ_out), exist_ok=True)
+    _atomic_write_json(champ_out, champ_payload)
+    print(f"[SAVED] {champ_out}", flush=True)
 
 
-def load_starting_params(fresh_seed: bool = False) -> Dict[str, Any]:
-    if not fresh_seed and os.path.exists(STATE_OUT):
-        d = json.load(open(STATE_OUT, encoding="utf-8"))
-        print(f"[INIT] Resuming params from {STATE_OUT}", flush=True)
+def load_starting_params(
+    fresh_seed: bool = False,
+    seed_json: str = "",
+    state_out: str = STATE_OUT,
+) -> Dict[str, Any]:
+    if not fresh_seed and os.path.exists(state_out):
+        d = json.load(open(state_out, encoding="utf-8"))
+        print(f"[INIT] Resuming params from {state_out}", flush=True)
+        p = dict(d["params"])
+    elif seed_json and os.path.exists(seed_json):
+        d = json.load(open(seed_json, encoding="utf-8"))
+        print(f"[INIT] Loaded seed params from {seed_json}", flush=True)
         p = dict(d["params"])
     else:
         cand_paths = [
@@ -763,15 +813,21 @@ def load_starting_params(fresh_seed: bool = False) -> Dict[str, Any]:
         d = json.load(open(src, encoding="utf-8"))
         print(f"[INIT] Loaded seed params from {src}", flush=True)
         p = dict(d["params"])
-    # Enforce Layer-9 rFN sensory reweighting invariants and explicit clean defaults
+    # Enforce Layer-9 rFN sensory reweighting invariants and neck-only isolation defaults
     p["premotor_allocator_mode"] = 4
     p.setdefault("tau_premotor_ode", 0.005)
     p.setdefault("gamma_premotor_ode", 3.0)
     p.setdefault("tau_gf_ode", 0.005)
-    p["rfn_tilt_sigma_rad"] = 0.022
-    p["rfn_lin_acc_weight"] = 0.0012
+    p["rfn_tilt_sigma_rad"] = 0.019
+    p["rfn_lin_acc_weight"] = 0.00085
     p["rfn_reweight_tau_s"] = 0.45
     p["tau_oto_acc_filt"] = 0.0040
+    p["enable_gvs"] = False
+    p["enable_auditory_fusion"] = False
+    p["enable_visual_fusion"] = False
+    p["enable_eye_afferents"] = False
+    p["enable_eye_head_synergy"] = False
+    p["enable_gaze_ray_priority"] = False
     p.setdefault("rfn_vcr_boost_gain", 0.0)
     p["rfn_ccr_soften_frac"] = float(np.clip(p.get("rfn_ccr_soften_frac", 0.05), 0.0, 0.55))
     p.setdefault("rfn_canal_lead_add_s", 0.15)
@@ -1030,31 +1086,41 @@ def run_joint_5axis_polish(
     return params, j_res
 
 
-def _sub2800_trans_block(params: Dict[str, Any], mapper: TensorBasisMapper):
-    """26D literature-validated baseline + HF vestibular/cervicocollic parameters with tailored sigmas."""
+def _sub2800_trans_block(params: Dict[str, Any], mapper: TensorBasisMapper, enable_v2_tracts: bool = False):
+    """27D (or 33D w/ v2 tracts) baseline + HF vestibular/cervicocollic parameters with tailored sigmas."""
     eig = mapper.read_eigen_from_params(params)
     scalar_spec = [
         ("p_ton",               4.0,   28.0,  1.8),
-        ("p_phas",              0.25,   3.5,  0.22),
+        ("p_phas",              0.08,   3.5,  0.22),
         ("z_phas",              0.0,    0.08, 0.007),
-        ("c_oto_schur",         4.0,   28.0,  1.8),
+        ("c_oto_schur",         4.0,   45.0,  2.5),
         ("tau_oto_schur",       0.50,   2.8,  0.18),
-        ("kappa_obliq_ccr",     0.5,    4.0,  0.26),
-        ("kappa_buckle",        0.18,   2.0,  0.13),
-        ("tau_lead_pole",       0.015,  0.060, 0.0032),
+        ("kappa_obliq_ccr",     0.0,    4.0,  0.28),
+        ("kappa_buckle",        0.35,   2.0,  0.10),
+        ("tau_lead_pole",       0.015,  0.095, 0.0050),
+        ("tau_premotor_ode",    0.005,  0.028, 0.0020),
         ("c_inert_sc",          0.0,    0.85, 0.06),
         ("z_sc",                0.0,    0.12, 0.009),
-        ("z_ccr",               0.010,  0.18, 0.012),
+        ("z_ccr",               0.002,  0.18, 0.012),
         ("vcr_compliant_share", 0.0,    0.25, 0.018),
     ]
+    if enable_v2_tracts:
+        scalar_spec += [
+            ("k_spinovest_pos",           0.0,    2.5,  0.16),
+            ("d_spinovest_vel",           0.0,   12.0,  0.75),
+            ("c_spinovest_rfn",           0.0,    0.12, 0.009),
+            ("retic_ccr_compliant_share", 0.0,    0.85, 0.06),
+            ("d_retic_postural",          0.0,    0.08, 0.006),
+            ("k_size_principle",          0.0,    0.75, 0.055),
+        ]
     spec = [
         (float(np.clip(eig["K_ton"][0],       1.0,  7.0)),  1.0,  7.0,  0.45),
         (float(np.clip(eig["K_ton"][1],       1.0,  7.0)),  1.0,  7.0,  0.45),
         (float(np.clip(eig["K_ton"][2],       3.0, 14.0)),  3.0, 14.0,  0.80),
         (float(np.clip(eig["Ki_ton_xz"][1],   0.0,  9.0)),  0.0,  9.0,  0.70),
         (float(np.clip(eig["D_sc"][0],        0.20, 2.4)),  0.20, 2.4,  0.16),
-        (float(np.clip(eig["D_sc"][1],        0.15, 2.4)),  0.15, 2.4,  0.15),
-        (float(np.clip(eig["D_sc"][2],        0.12, 2.4)),  0.12, 2.4,  0.15),
+        (float(np.clip(eig["D_sc"][1],        0.01, 2.4)),  0.01, 2.4,  0.12),
+        (float(np.clip(eig["D_sc"][2],        0.02, 2.4)),  0.02, 2.4,  0.12),
         (float(np.clip(eig["p_sc_yaw"],       0.35, 3.0)),  0.35, 3.0,  0.20),
         (float(np.clip(eig["dp_sc_xz"][1],    1.0, 15.0)),  1.0, 15.0,  1.0),
         (float(np.clip(eig["K_phas"][0],      1.0, 26.0)),  1.0, 26.0,  1.8),
@@ -1074,7 +1140,7 @@ def _sub2800_trans_block(params: Dict[str, Any], mapper: TensorBasisMapper):
             d_sc=x[4:7], p_sc_yaw=x[7], dp_sc_xz=[be["dp_sc_xz"][0], x[8]],
             k_phas_xz=x[9:11], k_ccr=x[11:14],
         )
-        for nm, val in zip(s_keys, x[14:26]):
+        for nm, val in zip(s_keys, x[14:14 + len(s_keys)]):
             p[nm] = float(val)
 
     return spec, apply_fn
@@ -1086,14 +1152,14 @@ def _sub2800_tilt_block(params: Dict[str, Any], mapper: TensorBasisMapper):
     scalar_spec = [
         ("rfn_vcr_boost_gain",   0.0, 2.5,  0.18),
         ("rfn_ccr_soften_frac",  0.0, 0.55, 0.042),
-        ("rfn_canal_lead_add_s", 0.0, 0.35, 0.028),
+        ("rfn_canal_lead_add_s", 0.0, 0.22, 0.018),
         ("rfn_psc_boost_gain",   0.0, 2.5,  0.20),
     ]
     spec = [
         (float(np.clip(eig["K_ton_rw_xz"][0],  0.0, 12.0)),  0.0, 12.0, 0.85),
         (float(np.clip(eig["K_ton_rw_xz"][1],  0.5, 30.0)),  0.5, 30.0, 2.0),
         (float(np.clip(eig["D_sc_rw_xz"][0],   0.0,  2.5)),  0.0,  2.5, 0.18),
-        (float(np.clip(eig["D_sc_rw_xz"][1],   0.5,  6.0)),  0.5,  6.0, 0.42),
+        (float(np.clip(eig["D_sc_rw_xz"][1],   0.5,  4.8)),  0.5,  4.8, 0.30),
         (float(np.clip(eig["K_ccr_rw_xz"][0],  6.0, 50.0)),  6.0, 50.0, 3.0),
         (float(np.clip(eig["K_ccr_rw_xz"][1],  0.5, 24.0)),  0.5, 24.0, 1.7),
         (float(np.clip(eig["D_ccr_rw_xz"][0],  0.5,  6.5)),  0.5,  6.5, 0.45),
@@ -1127,25 +1193,34 @@ def run_sub2800_curriculum(
     step: str = "all",
     joint_gens: int = 5,
     reset_es: bool = False,
+    enable_v2_tracts: bool = False,
+    state_out: str = STATE_OUT,
+    champ_out: str = CHAMP_OUT,
+    es_ckpt: str = SUB2800_ES_CKPT,
 ) -> Dict[str, Any]:
-    """Checkpointed 3-stage curriculum targeting <2800 across all 5 axes with HF<=2.2 deg/s."""
-    sc_sub = lambda bm, mds: score_candidate(bm, mds, target_hinge=2600.0, hf_thresh=2.2)
+    """Checkpointed 3-stage curriculum targeting <2800 across all 5 axes with HF<=0.85 deg/s."""
+    sc_sub = lambda bm, mds: score_candidate(bm, mds, target_hinge=2600.0, hf_thresh=0.85)
     pop_a = max(12, int(workers) // 3)
     pop_b = max(18, int(workers) // 2)
     pop_c = max(11, int(workers) // 5)
 
     if step in ("all", "ab"):
-        if os.path.exists(SUB2800_ES_CKPT):
-            os.remove(SUB2800_ES_CKPT)
-            print(f"[SUB2800_AB] Cleared stale ES checkpoint {SUB2800_ES_CKPT}", flush=True)
+        if os.path.exists(es_ckpt):
+            os.remove(es_ckpt)
+            print(f"[SUB2800_AB] Cleared stale ES checkpoint {es_ckpt}", flush=True)
 
-        # Stage A: 26D translational/yaw HF & phase parameters ("auto")
-        spec_a, apply_a = _sub2800_trans_block(params, mapper)
+        # Stage A: translational/yaw HF & phase parameters ("auto")
+        spec_a, apply_a = _sub2800_trans_block(params, mapper, enable_v2_tracts=enable_v2_tracts)
+        seed_a = None
+        if enable_v2_tracts:
+            x0_zero_tracts = np.array([s[0] for s in spec_a], dtype=float)
+            x0_zero_tracts[-6:] = 0.0
+            seed_a = [x0_zero_tracts]
         params, _, _ = run_plane_cma(
             pool, mapper, params, spec_a, ("APEO", "LatEC", "YawMA"), apply_a,
-            max_gens=3, popsize=pop_a, pert_dur="auto", sigma_mult=1.0,
+            max_gens=3, popsize=pop_a, seed_samples=seed_a, pert_dur="auto", sigma_mult=1.0,
             phase_label="SUB2800_TRANS", score_fn=sc_sub,
-            save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_trans": {m: bres[m]["total_score"] for m in ("APEO", "LatEC", "YawMA") if m in bres}}), save_state(bp, state_summary, mapper)),
+            save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_trans": {m: bres[m]["total_score"] for m in ("APEO", "LatEC", "YawMA") if m in bres}}), save_state(bp, state_summary, mapper, state_out=state_out)),
             early_stop_fn=lambda bres: all((m in bres and (not bres[m]["aborted"]) and bres[m]["total_score"] < 2500.0 and float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) < 2.2) for m in ("APEO", "LatEC", "YawMA")),
         )
 
@@ -1155,7 +1230,7 @@ def run_sub2800_curriculum(
             pool, mapper, params, spec_b, ("PitchMA", "RollEC"), apply_b,
             max_gens=3, popsize=pop_b, pert_dur="auto", sigma_mult=1.0,
             phase_label="SUB2800_TILT", score_fn=sc_sub,
-            save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_tilt": {m: bres[m]["total_score"] for m in ("PitchMA", "RollEC") if m in bres}}), save_state(bp, state_summary, mapper)),
+            save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_tilt": {m: bres[m]["total_score"] for m in ("PitchMA", "RollEC") if m in bres}}), save_state(bp, state_summary, mapper, state_out=state_out)),
             early_stop_fn=lambda bres: all((m in bres and (not bres[m]["aborted"]) and bres[m]["total_score"] < 2400.0 and float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) < 2.2) for m in ("PitchMA", "RollEC")),
         )
 
@@ -1166,11 +1241,11 @@ def run_sub2800_curriculum(
             print(f"\n[SUB2800_AB 5-MODE SNAPSHOT] ({time.time()-t0:.1f}s):", flush=True)
             print(format_mode_line("ab_5mode", ab_res, ALL_5_MODES, obj), flush=True)
             state_summary["sub2800_ab"] = {m: ab_res[m]["total_score"] for m in ALL_5_MODES if m in ab_res}
-            save_state(params, state_summary, mapper)
-            save_champion(params, ab_res, mapper, "auto")
+            save_state(params, state_summary, mapper, state_out=state_out)
+            save_champion(params, ab_res, mapper, "auto", champ_out=champ_out)
             return params
 
-    # Stage C: Joint 38D 5-axis minimax polish ("auto")
+    # Stage C: Joint 5-axis minimax polish ("auto")
     def _run_joint_c(
         cur_params: Dict[str, Any],
         dur_arg: Any,
@@ -1179,7 +1254,7 @@ def run_sub2800_curriculum(
         lbl: str,
         es_ckpt_path: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        sa, aa = _sub2800_trans_block(cur_params, mapper)
+        sa, aa = _sub2800_trans_block(cur_params, mapper, enable_v2_tracts=enable_v2_tracts)
         sb, ab = _sub2800_tilt_block(cur_params, mapper)
         spec_c = sa + sb
 
@@ -1189,15 +1264,16 @@ def run_sub2800_curriculum(
 
         def _on_save_c(bp, bres, _o, _g):
             state_summary[lbl.lower()] = {m: bres[m]["total_score"] for m in ALL_5_MODES if m in bres}
-            save_state(bp, state_summary, mapper)
+            save_state(bp, state_summary, mapper, state_out=state_out)
             if all(m in bres for m in ALL_5_MODES):
-                save_champion(bp, bres, mapper, dur_arg)
+                save_champion(bp, bres, mapper, dur_arg, champ_out=champ_out)
 
         def _done_c(bres) -> bool:
             return (
                 all((m in bres and (not bres[m]["aborted"])) for m in ALL_5_MODES)
                 and max(bres[m]["total_score"] for m in ALL_5_MODES) < 2700.0
-                and max(float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) for m in ALL_5_MODES) < 2.35
+                and max(float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) for m in ALL_5_MODES) < 1.00
+                and max(float(bres[m].get("hf_gt8p5_rel_pct", 100.0)) for m in ALL_5_MODES) < 8.0
             )
 
         out_p, out_res, _ = run_plane_cma(
@@ -1209,12 +1285,12 @@ def run_sub2800_curriculum(
         return out_p, out_res
 
     if step in ("all", "joint"):
-        if reset_es and os.path.exists(SUB2800_ES_CKPT):
-            os.remove(SUB2800_ES_CKPT)
-            print(f"[SUB2800_JOINT] Reset ES checkpoint {SUB2800_ES_CKPT}", flush=True)
+        if reset_es and os.path.exists(es_ckpt):
+            os.remove(es_ckpt)
+            print(f"[SUB2800_JOINT] Reset ES checkpoint {es_ckpt}", flush=True)
         g_run = 20 if step == "all" else int(joint_gens)
         params, _ = _run_joint_c(
-            params, "auto", g_run, 0.50, "SUB2800_JOINT", es_ckpt_path=SUB2800_ES_CKPT
+            params, "auto", g_run, 0.45, "SUB2800_JOINT", es_ckpt_path=es_ckpt
         )
         if step == "joint":
             return params
@@ -1233,11 +1309,11 @@ def run_sub2800_curriculum(
             or max(final_res[m]["total_score"] for m in ALL_5_MODES) >= 2790.0
         ):
             print("[STAGE D] Uniform 20.8s polish triggered (target < 2790 on all 5 modes)...", flush=True)
-            params, final_res = _run_joint_c(params, 20.8, 3, 0.35, "FINAL20P8_SUB2800")
+            params, final_res = _run_joint_c(params, 20.8, 3, 0.32, "FINAL20P8_SUB2800")
 
         state_summary["sub2800_final"] = {m: final_res[m]["total_score"] for m in ALL_5_MODES if m in final_res}
-        save_state(params, state_summary, mapper)
-        save_champion(params, final_res, mapper, 20.8)
+        save_state(params, state_summary, mapper, state_out=state_out)
+        save_champion(params, final_res, mapper, 20.8, champ_out=champ_out)
 
     return params
 
@@ -1258,20 +1334,51 @@ def main() -> int:
     ap.add_argument("--slurm-ipc-dir", default="")
     ap.add_argument("--fresh", action="store_true")
     ap.add_argument("--skip-wave0", action="store_true")
+    ap.add_argument("--model-path", default="")
+    ap.add_argument("--seed-json", default="")
+    ap.add_argument("--state-out", default=STATE_OUT)
+    ap.add_argument("--champ-out", default=CHAMP_OUT)
+    ap.add_argument("--es-ckpt", default=SUB2800_ES_CKPT)
+    ap.add_argument("--v2-tracts", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+
+    state_out = os.path.abspath(args.state_out)
+    champ_out = os.path.abspath(args.champ_out)
+    es_ckpt = os.path.abspath(args.es_ckpt)
+    seed_json = os.path.abspath(args.seed_json) if args.seed_json else ""
+
+    if args.model_path:
+        os.environ["KUO20_MODEL_PATH"] = os.path.abspath(args.model_path)
 
     rank = int(os.environ.get("SLURM_PROCID", "0"))
     world_size = int(os.environ.get("SLURM_NTASKS", "1"))
     if args.slurm_ipc_dir and rank > 0:
         return slurm_worker_loop(args.slurm_ipc_dir, rank, world_size)
 
-    mapper = TensorBasisMapper()
-    print("[BASIS] Live 20-DOF [I3, Kg3, Kdisc3, Gmu3] for [Roll(X), Yaw(Y), Pitch(Z)]:", flush=True)
+    active_model = os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH
+    mapper = TensorBasisMapper(model_path=active_model)
+    print(f"[BASIS] Live 20-DOF ({os.path.basename(active_model)}) [I3, Kg3, Kdisc3, Gmu3] for [Roll(X), Yaw(Y), Pitch(Z)]:", flush=True)
     for row_nm, row in zip(("Roll(X) ", "Yaw(Y)  ", "Pitch(Z)"), mapper.M):
         print(f"  {row_nm}: [{row[0]:.4f}, {row[1]:.4f}, {row[2]:.4f}, {row[3]:.4f}]", flush=True)
 
     use_fresh_seed = bool(args.fresh or (args.phase == "search_all" and not args.skip_wave0))
-    params = load_starting_params(fresh_seed=use_fresh_seed)
+    params = load_starting_params(fresh_seed=use_fresh_seed, seed_json=seed_json, state_out=state_out)
+    if args.v2_tracts:
+        params["enable_size_principle_recruitment"] = True
+        params["enable_retic_dynamics"] = True
+        params.setdefault("k_size_principle", 0.25)
+        params.setdefault("k_spinovest_pos", 0.15)
+        params.setdefault("d_spinovest_vel", 1.20)
+        params.setdefault("c_spinovest_rfn", 0.015)
+        params.setdefault("retic_ccr_compliant_share", 0.15)
+        params.setdefault("d_retic_postural", 0.008)
+
+    if args.dry_run:
+        sa_d, _ = _sub2800_trans_block(params, mapper, enable_v2_tracts=args.v2_tracts)
+        sb_d, _ = _sub2800_tilt_block(params, mapper)
+        print(f"[DRY_RUN] model={active_model} v2_tracts={args.v2_tracts} trans_dim={len(sa_d)} tilt_dim={len(sb_d)} joint_dim={len(sa_d)+len(sb_d)}", flush=True)
+        return 0
     eig0 = mapper.read_eigen_from_params(params)
     print(
         f"[SEED EIGEN] K_ton={np.round(eig0['K_ton'],2)} D_sc={np.round(eig0['D_sc'],3)} "
@@ -1280,8 +1387,8 @@ def main() -> int:
     )
 
     state_summary: Dict[str, Any] = {}
-    if not use_fresh_seed and os.path.exists(STATE_OUT):
-        state_summary = dict(json.load(open(STATE_OUT, encoding="utf-8")).get("summary", {}))
+    if not use_fresh_seed and os.path.exists(state_out):
+        state_summary = dict(json.load(open(state_out, encoding="utf-8")).get("summary", {}))
 
     pool: Any = IpcBatchPool(args.slurm_ipc_dir, world_size) if args.slurm_ipc_dir else int(args.workers)
     script_t0 = time.time()
@@ -1361,6 +1468,10 @@ def main() -> int:
                 step=sub_step,
                 joint_gens=args.gens,
                 reset_es=args.reset_es,
+                enable_v2_tracts=args.v2_tracts,
+                state_out=state_out,
+                champ_out=champ_out,
+                es_ckpt=es_ckpt,
             )
     finally:
         if hasattr(pool, "close"):

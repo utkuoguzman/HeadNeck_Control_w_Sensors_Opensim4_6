@@ -3,6 +3,7 @@
 
 #include <OpenSim/OpenSim.h>
 #include <OpenSim/Common/Function.h>
+#include "BrainstemSpinalNuclei.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -376,6 +377,28 @@ public:
     OpenSim_DECLARE_PROPERTY(enable_premotor_diagnostics, bool,
         "Compute ground-truth A_hat/P_hat verification metrics against Simbody (default: false)");
 
+    // --- 8B. Size-Principle Histology, Ascending Spinovestibular (C5-T1) & Reticulospinal (PRF/MRF) Tracts ---
+    OpenSim_DECLARE_PROPERTY(enable_size_principle_recruitment, bool,
+        "Enable Henneman size-principle slow/fast motor recruitment and per-muscle activation time constant sync (default: false)");
+    OpenSim_DECLARE_PROPERTY(k_size_principle, double,
+        "Dimensionless Henneman slow-vs-fast recruitment modulation strength in [0, 1] (default: 0.35)");
+    OpenSim_DECLARE_PROPERTY(k_spinovest_pos, double,
+        "Lower-cervical (C5-T1) ascending spinovestibular stiffness multiple on K_disc,3 feeding MVN/LVN (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(d_spinovest_vel, double,
+        "Lower-cervical (C5-T1) ascending spinovestibular damping rate [rad/s] on I_3 feeding MVN/LVN (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(c_spinovest_rfn, double,
+        "Lower-cervical base-shear velocity weight [s] feeding rFN sensory reweighting envelope (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(tau_spinovest_filt, double,
+        "Medullary spinovestibular ascending low-pass filter time constant [s] (default: 0.015)");
+    OpenSim_DECLARE_PROPERTY(enable_retic_dynamics, bool,
+        "Filter reticulospinal anti-buckling tone through 1st-order PRF/MRF nucleus state (default: false)");
+    OpenSim_DECLARE_PROPERTY(tau_retic_ode, double,
+        "PRF/MRF reticulospinal tone transition time constant [s] (default: 0.045)");
+    OpenSim_DECLARE_PROPERTY(retic_ccr_compliant_share, double,
+        "Fraction in [0, 1] of 3D CCR wrench routed through compliant chain mode K_disc * P_comp * K_disc,3^-1 (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(d_retic_postural, double,
+        "PRF/MRF reticulospinal intersegmental viscous postural damping scale [s] multiplying K_disc,d (default: 0.0)");
+
     // --- 9. Galvanic Vestibular Stimulation (GVS) Peripheral Afferent Model (Kwan 2019 + Allred 2024 + Forbes 2023) ---
     OpenSim_DECLARE_PROPERTY(gvs_reid_pitch_offset_deg, double,
         "Optional Reid's plane nose-up pitch offset relative to skull ISB frame [deg] (default: 0.0 for natural-motion bit-compatibility; ~7.0 for Reid alignment)");
@@ -423,6 +446,20 @@ public:
         "Optional in-memory OpenSim::Function providing I_left_mA(t)");
     OpenSim_DECLARE_OPTIONAL_PROPERTY(gvs_right_function, Function,
         "Optional in-memory OpenSim::Function providing I_right_mA(t)");
+    OpenSim_DECLARE_PROPERTY(gvs_irr_to_reg_norm, double,
+        "Irregular-to-regular rotational firing-rate normalization scaling GVS irregular canal injection (default: 0.35)");
+    OpenSim_DECLARE_PROPERTY(vor_dimorphic_irr_share, double,
+        "Optional dimorphic irregular afferent convergence weight in [0, 0.5] blended into fused_vestibular_omega_head (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(gvs_vs_dump_rate, double,
+        "Nodulus/uvula central velocity-storage dump/habituation rate [1/s] active when enable_gvs=true (default: 0.70)");
+    OpenSim_DECLARE_PROPERTY(w_prop_mahony, double,
+        "Proprioceptive FK Mahony innovation weight (default: 1.0; set 0.0 for blind rotary-chair protocols)");
+    OpenSim_DECLARE_PROPERTY(enable_auditory_fusion, bool,
+        "Fuse stationary world-speaker auditory orientation anchor into Mahony attitude observer (default: false for 0 ULP parity)");
+    OpenSim_DECLARE_PROPERTY(w_auditory_mahony, double,
+        "Mahony auditory world-anchor innovation weight (default: 0.45)");
+    OpenSim_DECLARE_PROPERTY(auditory_conflict_sigma, double,
+        "Bayesian auditory-vestibular conflict scale [rad] down-weighting moving-speaker disagreement (default: 0.30)");
 
     HeadNeckNeuralController();
 
@@ -465,9 +502,20 @@ public:
     OpenSim_DECLARE_OUTPUT(dbg_premotor_relu_overlap, double, getDbgPremotorReluOverlap, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_visual_conflict_weight, double, getDbgVisualConflictWeight, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_visual_omega_innov_head, SimTK::Vec3, getDbgVisualOmegaInnovHead, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_auditory_conflict_weight, double, getDbgAuditoryConflictWeight, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_auditory_att_err_head, SimTK::Vec3, getDbgAuditoryAttErrHead, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_auditory_locked_anchor_world, SimTK::Vec3, getDbgAuditoryLockedAnchorWorld, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_gvs_currents_mA, SimTK::Vec3, getDbgGvsCurrentsMA, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(dbg_gvs_omega_reg_head, SimTK::Vec3, getDbgGvsOmegaRegHead, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(dbg_gvs_omega_irr_head, SimTK::Vec3, getDbgGvsOmegaIrrHead, SimTK::Stage::Velocity);
+
+    // --- 9-Nucleus Port Telemetry Outputs for 1-by-1 NEST Replacement ---
+    OpenSim_DECLARE_OUTPUT(port_inc_torque, SimTK::Vec3, getPortIncTorque, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_mvn_lvn_torque, SimTK::Vec3, getPortMvnLvnTorque, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_spinovest_torque, SimTK::Vec3, getPortSpinovestTorque, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_prf_mrf_torque, SimTK::Vec3, getPortPrfMrfTorque, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_bg_ppn_gates, SimTK::Vec3, getPortBgPpnGates, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_sc_target_rotvec, SimTK::Vec3, getPortScTargetRotvec, SimTK::Stage::Dynamics);
 
     SimTK::Vec3 getVestibularAngularVelocity(const SimTK::State& state) const;
     SimTK::Vec3 getFusedVestibularOmegaHead(const SimTK::State& state) const;
@@ -507,9 +555,18 @@ public:
     double getDbgPremotorReluOverlap(const SimTK::State&) const { return dbg_last_premotor_relu_overlap; }
     double getDbgVisualConflictWeight(const SimTK::State&) const { return dbg_last_visual_conflict_weight; }
     SimTK::Vec3 getDbgVisualOmegaInnovHead(const SimTK::State&) const { return dbg_last_visual_omega_innov_H; }
+    double getDbgAuditoryConflictWeight(const SimTK::State&) const { return dbg_last_auditory_conflict_weight; }
+    SimTK::Vec3 getDbgAuditoryAttErrHead(const SimTK::State&) const { return dbg_last_auditory_att_err_H; }
+    SimTK::Vec3 getDbgAuditoryLockedAnchorWorld(const SimTK::State&) const { return aud_anchor_W_locked; }
     SimTK::Vec3 getDbgGvsCurrentsMA(const SimTK::State& state) const;
     SimTK::Vec3 getDbgGvsOmegaRegHead(const SimTK::State& state) const;
     SimTK::Vec3 getDbgGvsOmegaIrrHead(const SimTK::State& state) const;
+    SimTK::Vec3 getPortIncTorque(const SimTK::State&) const { return port_inc_last_torque; }
+    SimTK::Vec3 getPortMvnLvnTorque(const SimTK::State&) const { return port_mvn_lvn_last_torque; }
+    SimTK::Vec3 getPortSpinovestTorque(const SimTK::State&) const { return port_spinovest_last_torque; }
+    SimTK::Vec3 getPortPrfMrfTorque(const SimTK::State&) const { return port_prf_mrf_last_torque; }
+    SimTK::Vec3 getPortBgPpnGates(const SimTK::State&) const { return port_bg_ppn_last_gates; }
+    SimTK::Vec3 getPortScTargetRotvec(const SimTK::State&) const { return port_sc_last_target_rotvec; }
 
     void computeControls(const SimTK::State& state, SimTK::Vector& controls) const override;
     void computeStateVariableDerivatives(const SimTK::State& state) const override;
@@ -571,6 +628,8 @@ protected:
         std::vector<double> traj_q_null_1c;                   // Branch 1C (14.5 ms): planned d-DOF nullspace S-bend q_null*
         std::vector<double> traj_qd_null_1c;                  // Branch 1C (14.5 ms): planned d-DOF nullspace S-bend qd_null*
         SimTK::Vec3 brainstem_vcr_torque{0.0};                // Path 5 (2.5 ms MVST): brainstem 3D VCR wrench in frame A
+        SimTK::Vec3 spinovest_xi_low{0.0};                    // Spinovestibular (C5-T1): delayed lower-cervical attitude deflection
+        SimTK::Vec3 spinovest_om_low{0.0};                    // Spinovestibular (C5-T1): delayed lower-cervical angular velocity
         std::vector<double> raw_spindle_ia_rate;
         std::vector<double> raw_spindle_ii_rate;
         std::vector<double> spinal_ccr_drive;
@@ -611,6 +670,7 @@ protected:
     mutable std::vector<double> neck_dipole_sign;             // +1 upper cervical, -1 lower cervical (purely from joint station height)
 
     mutable SimTK::Matrix J_omega_d;                          // 3 x d angular Jacobian mapping qdot -> omega_neck in frame A
+    mutable SimTK::Matrix J_omega_low_d;                      // 3 x d lower-cervical (dipole_sign < 0) Jacobian for Spinovestibular tract
     mutable SimTK::Matrix J_omega_pinv;                       // d x 3 kinematic right pseudoinverse J_w^T * (J_w * J_w^T)^-1
     mutable SimTK::Matrix J_c1_d;                             // 3 x d linear Jacobian of skull origin relative to trunk
     mutable SimTK::Matrix J_com_d;                            // 3 x d linear Jacobian of skull COM relative to trunk
@@ -705,6 +765,12 @@ protected:
     mutable const OpenSim::Output<double>* fix_inv_depth_out = nullptr;
     mutable const OpenSim::Output<double>* fix_sacc_gate_out = nullptr;
     mutable const OpenSim::Output<double>* fix_eyes_gate_out = nullptr;
+    // Dynamically discovered Stage::Velocity outputs from BinauralAuditorySensor (zero link dependency)
+    mutable const OpenSim::Output<SimTK::Vec3>* aud_dir_head_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* aud_anchor_world_out = nullptr;
+    mutable const OpenSim::Output<double>* aud_certainty_out = nullptr;
+    mutable bool aud_anchor_locked = false;
+    mutable SimTK::Vec3 aud_anchor_W_locked{1.0, 0.0, 0.0};
     mutable const StateVariable* state_variable_synergy_xi[3] = {nullptr};
 
     void updateDecoderAndSynergies(const SimTK::Matrix& J_curr) const;
@@ -809,6 +875,8 @@ protected:
     mutable const StateVariable* state_variable_phasic_state[3] = {nullptr};
     mutable const StateVariable* state_variable_phasic_vel[3] = {nullptr};
     mutable const StateVariable* state_variable_cb_grav_adapt[3] = {nullptr};
+    mutable const StateVariable* state_variable_spinovest_vel[3] = {nullptr};
+    mutable const StateVariable* state_variable_retic_tone = nullptr;
 
     mutable const StateVariable* state_variable_gvs_adp[2] = {nullptr, nullptr};
     mutable const StateVariable* state_variable_gvs_reg[2][2] = {{nullptr, nullptr}, {nullptr, nullptr}};
@@ -849,6 +917,9 @@ protected:
     mutable std::vector<double> cached_optimal_fiber_lengths;
     mutable std::vector<double> cached_tendon_slack_lengths;
     mutable std::vector<double> cached_cosine_pennation_angles;
+    mutable std::vector<double> cached_tau_act;
+    mutable std::vector<double> cached_tau_deact;
+    mutable std::vector<double> cached_slow_twitch_frac;
     mutable std::vector<double> baseline_normalized_fiber_lengths;
     mutable std::vector<double> baseline_reference_ia_rates;
     mutable std::vector<double> baseline_reference_ii_rates;
@@ -898,6 +969,26 @@ protected:
     mutable double dbg_last_premotor_relu_overlap = 0.0;
     mutable double dbg_last_visual_conflict_weight = 0.0;
     mutable SimTK::Vec3 dbg_last_visual_omega_innov_H{0.0};
+    mutable double dbg_last_auditory_conflict_weight = 0.0;
+    mutable SimTK::Vec3 dbg_last_auditory_att_err_H{0.0};
+    mutable NucleiPorts::InferiorColliculusAuditoryPort port_ic_auditory_state;
+
+    // 9-Nucleus Explicit Port Buffers & NEST Telemetry Snapshots
+    mutable NucleiPorts::SpinovestibularC5T1Port    port_spinovest_state;
+    mutable NucleiPorts::CerebellarRfnEcnPort       port_cb_rfn_state;
+    mutable NucleiPorts::InterstitialNucleusCajalPort port_inc_state;
+    mutable NucleiPorts::VestibularNucleiMvnLvnPort port_mvn_lvn_state;
+    mutable NucleiPorts::SuperiorColliculusGazePort port_sc_state;
+    mutable NucleiPorts::BasalGangliaPpnPort        port_bg_ppn_state;
+    mutable NucleiPorts::ReticularFormationPrfMrfPort port_prf_mrf_state;
+    mutable NucleiPorts::SpinalLaminaViiiCcrPort    port_lam8_ccr_state;
+    mutable NucleiPorts::SpinalLaminaViiIxPoolPort  port_lam7_9_state;
+    mutable SimTK::Vec3 port_inc_last_torque{0.0};
+    mutable SimTK::Vec3 port_mvn_lvn_last_torque{0.0};
+    mutable SimTK::Vec3 port_spinovest_last_torque{0.0};
+    mutable SimTK::Vec3 port_prf_mrf_last_torque{0.0};
+    mutable SimTK::Vec3 port_bg_ppn_last_gates{0.0};
+    mutable SimTK::Vec3 port_sc_last_target_rotvec{0.0};
 
     mutable bool is_initialized = false;
     mutable double last_jacobian_update_time = -1.0;

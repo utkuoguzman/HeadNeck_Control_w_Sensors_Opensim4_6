@@ -1,0 +1,17 @@
+Europe PMC Open-Access Literature Retrieval License & Terms Record
+Retrieved via: literature-search-europepmc
+Timestamp: 2026-12-06T22:32:00+03:00
+Terms of Use: https://europepmc.org/
+Note: Individual article licenses (e.g., CC BY / CC0) apply per paper and must be verified before redistribution.
+
+Retrieved Open-Access Articles Used for Neck Model Anatomical & Biomechanical TDD Ranges:
+1. PMC6023174 - Mortensen JD, Vasavada AN, Merryweather AS (2018), PLoS ONE 13(6): e0199912
+   URL: https://europepmc.org/article/PMC/PMC6023174
+2. PMC5214544 - Cazzola D, Holsgrove TP, Preatoni E, Gill HS, Trewartha G (2017), PLoS ONE 12(1): e0169329
+   URL: https://europepmc.org/article/PMC/PMC5214544
+3. PMC6508870 - Silvestros P, Preatoni E, Gill HS, Gheduzzi S, Hernandez BA, Holsgrove TP, Cazzola D (2019), PLoS ONE 14(5): e0216663
+   URL: https://europepmc.org/article/PMC/PMC6508870
+4. PMC6986765 - Zheng L, Jahn J, Vasavada AN (2020), PLoS ONE 15(2): e0219954
+   URL: https://europepmc.org/article/PMC/PMC6986765
+5. PMC9092493 - Arshad R, Moglo K, Razzaq A, et al. (2022), Front. Bioeng. Biotechnol.
+   URL: https://europepmc.org/article/PMC/PMC9092493
