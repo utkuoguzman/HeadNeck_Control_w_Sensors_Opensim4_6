@@ -16,7 +16,7 @@
    Consolidates all freshly verified benchmarks on `HYOID_HeadNeckNeural_Model_KuoLigaments.osim` (**ALL 19 subsystems `true`, Zero-RPY**): **Mahony $\mathrm{SE}_2(3)$ Observer**, **All-Under-5,000 3-Axis Bode (`APEO` / `LatEC` / `YawMA`)**, **18.0 s Voluntary 3D Attitude Tracking**, **C1 Horizontal Shift Command**, **Zheng `2g/3g` Frontal Sled Urgency Sweep**, and **`33/33` TDD Phases 1–3**.
 2. 🖼️ **[ORD 2026 Print Poster (`docs/open_research_day_2026_poster.html`)](docs/open_research_day_2026_poster.html)**  
    Exact `90 × 110 cm` (`1800 × 2200 px`) self-contained conference poster updated with the Coordinate-Free Tensor-Network architecture, `< 5,000` 3-Axis Bode plots, Voluntary 3D, C1 Shift, `2g/3g` Sled, Mahony KPIs, and Phases 1–3 highlights.
-3. 🖥️ **[Interactive Neuromotor Block Explorer (`neuromotor_block_explorer.html`)](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/main/neuromotor_block_explorer.html)** *(synced with [`docs/neuromotor_block_explorer.html`](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/main/docs/neuromotor_block_explorer.html))*  
+3. 🖥️ **[Interactive Neuromotor Block Explorer (`docs/neuromotor_block_explorer.html`)](https://raw.githack.com/utkuoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/main/docs/neuromotor_block_explorer.html)**  
    Interactive Simulink-style diagrams, sagittal brain region highlighting, KaTeX equations, `[Derivation]` proofs, and coordinate-free pseudocode across all subsystems—including `Sub7: Binocular Vision & Oculomotor` (`118` documented blocks total)—and all axonal delay branches.
 4. 📘 **[Engineering, Neurophysiological & Geometric Control Design Rationale (`docs/neuromotor_control_architecture_c4.md`)](docs/neuromotor_control_architecture_c4.md)**  
    Detailed derivation of the Zero-Ground-Truth rule, 5-delay decomposition, Per-Sensor Luenberger Observers, `SO(3)/SE_2(3)` covariant tensor formulation (`§12`), **Phases 1–3** (`§13`: 20-DOF Kuo, 4-Priority OSC, 12D LIP Adaptive RLS), and the engineering audit (`§14`).
@@ -44,10 +44,9 @@ Under the **`coordinate_free`** architecture:
 ```text
 HeadNeck_Control_w_Sensors_Opensim4_6/
 ├── coordinate_free_master_report.html          # Master 9-tab self-contained benchmark report
-├── neuromotor_block_explorer.html              # Interactive Simulink diagram & equation explorer
 ├── docs/
 │   ├── open_research_day_2026_poster.html      # 90×110 cm print-ready poster (updated)
-│   ├── neuromotor_block_explorer.html          # Synced explorer HTML
+│   ├── neuromotor_block_explorer.html          # Interactive Simulink diagram & equation explorer
 │   ├── neuromotor_control_architecture_c4.md   # Architecture rationale, Phases 1-3 & audit (§1-§14)
 │   ├── must_have_publication_analyses.md       # Ablation, EMG, OOD & EO/EC visual-depth protocols
 │   └── nest_future_spiking_phenomena.md        # Deferred Tier-C SNN plasticity & OpenSim-NEST bridge
