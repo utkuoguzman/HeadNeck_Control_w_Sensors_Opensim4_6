@@ -93,16 +93,18 @@ def init_kuo20_model(
     desired_trans_vec=(0.0, 0.0, 0.0),
     prescribed_coords: Optional[Dict[str, Any]] = None,
     ctrl_overrides: Optional[Dict[str, float]] = None,
+    model_path: Optional[str] = None,
 ):
     """Initialize 20-DOF HYOID-96 model with optional champion overrides."""
     ensure_libraries_loaded()
-    model = osim.Model(KUO20_MODEL_PATH)
+    active_model_path = model_path or os.environ.get("KUO20_MODEL_PATH") or KUO20_MODEL_PATH
+    model = osim.Model(active_model_path)
     controller = None
     for i in range(model.getControllerSet().getSize()):
         ctrl = model.updControllerSet().get(i)
         if ctrl.getConcreteClassName() == "FixationController":
             ctrl.set_enabled(False)
-        elif ctrl.getConcreteClassName() == "HeadNeckNeuralController":
+        elif "HeadNeckNeuralController" in ctrl.getConcreteClassName():
             controller = ctrl
     if controller is None:
         raise RuntimeError("HeadNeckNeuralController not found in Kuo20DOF model")
@@ -238,13 +240,30 @@ def _read_attitude_and_vel_deg(model, state, skull, spine, R_ts0):
     return p_deg, r_deg, y_deg, vp, vr, vy
 
 
+def _maybe_make_streamer(spec: dict, model, controller, default_name: str):
+    if not spec.get("live_view"):
+        return None
+    from scripts.live_sim_viewer import LiveSimStreamer
+    return LiveSimStreamer(
+        model,
+        controller,
+        run_name=spec.get("live_run_name") or default_name,
+        model_path=spec.get("model_path"),
+        port=int(spec.get("live_port", 8765)),
+    )
+
+
 def run_voluntary_worker(spec: dict) -> dict:
     t0 = time.time()
     model, controller, state, manager, R_ts0 = init_kuo20_model(
         urgency=0.0, w_translation=0.0,
         desired_rot_vec=(0.0, 0.0, 0.0), desired_trans_vec=(0.0, 0.0, 0.0),
         ctrl_overrides=spec.get("ctrl_overrides"),
+        model_path=spec.get("model_path"),
     )
+    streamer = _maybe_make_streamer(spec, model, controller, "voluntary")
+    if streamer is not None:
+        streamer.push(state, force=True)
     skull = model.getBodySet().get("skull")
     spine = model.getBodySet().get("spine")
     cs = model.getCoordinateSet()
@@ -291,6 +310,8 @@ def run_voluntary_worker(spec: dict) -> dict:
             abort_reason = f"Aborted at t={t_next:.3f}s (phase {curr_id}): {str(e).splitlines()[0]}"
             break
         t_now = t_next
+        if streamer is not None:
+            streamer.push(state)
 
         p_deg, r_deg, y_deg, vp, vr, vy = _read_attitude_and_vel_deg(model, state, skull, spine, R_ts0)
         rx = math.degrees(model.getStateVariableValue(state, f"{CTRL_PATH}/traj_rot_x"))
@@ -326,6 +347,10 @@ def run_voluntary_worker(spec: dict) -> dict:
         tr["r_up"].append(r_up); tr["r_low"].append(r_low)
         tr["y_up"].append(y_up); tr["y_low"].append(y_low)
         tr["max_act"].append(m_act)
+
+    if streamer is not None:
+        streamer.push(state, force=True)
+        streamer.close()
 
     t_np = np.array(tr["t"])
     summaries = []
@@ -389,7 +414,11 @@ def run_shift_worker(spec: dict) -> dict:
         urgency=0.0, w_translation=1.0,
         desired_rot_vec=(0.0, 0.0, 0.0), desired_trans_vec=(0.0, 0.0, 0.0),
         ctrl_overrides=spec.get("ctrl_overrides"),
+        model_path=spec.get("model_path"),
     )
+    streamer = _maybe_make_streamer(spec, model, controller, spec.get("id", "shift"))
+    if streamer is not None:
+        streamer.push(state, force=True)
     c1 = model.getBodySet().get("cerv1")
     sp = model.getBodySet().get("spine")
     sk = model.getBodySet().get("skull")
@@ -430,6 +459,8 @@ def run_shift_worker(spec: dict) -> dict:
             abort_reason = str(e).splitlines()[0]
             break
         t_now = t_next
+        if streamer is not None:
+            streamer.push(state)
 
         pc, ps = c1.getTransformInGround(state).p(), sp.getTransformInGround(state).p()
         ap_cm = 100.0 * (float(pc.get(0) - ps.get(0)) - dx0)
@@ -450,6 +481,10 @@ def run_shift_worker(spec: dict) -> dict:
         tr["p_up"].append(p_up); tr["p_low"].append(p_low); tr["r_low"].append(r_low)
         tr["r_upper_c23"].append(math.degrees(float(c_c2_r.getValue(state))))
         tr["r_lower_c56"].append(math.degrees(float(c_c6_r.getValue(state))))
+
+    if streamer is not None:
+        streamer.push(state, force=True)
+        streamer.close()
 
     return {
         "kind": "shift",
@@ -487,7 +522,11 @@ def run_sled_worker(spec: dict) -> dict:
         desired_rot_vec=(0.0, 0.0, 0.0), desired_trans_vec=(0.0, 0.0, 0.0),
         prescribed_coords={"spine_tx": sp_sled},
         ctrl_overrides=spec.get("ctrl_overrides"),
+        model_path=spec.get("model_path"),
     )
+    streamer = _maybe_make_streamer(spec, model, controller, f"sled_{int(g_level)}g_u{int(round(urgency*10))}")
+    if streamer is not None:
+        streamer.push(state, force=True)
     skull = model.getBodySet().get("skull")
     spine = model.getBodySet().get("spine")
     cs = model.getCoordinateSet()
@@ -516,6 +555,8 @@ def run_sled_worker(spec: dict) -> dict:
             abort_reason = str(e).splitlines()[0]
             break
         t_now = t_next
+        if streamer is not None:
+            streamer.push(state)
         a_sled, _, _ = eval_haversine_sled_kinematics(t_now, g_level, sign_x=-1.0)
         p_deg, _, _, _, _, _ = _read_attitude_and_vel_deg(model, state, skull, spine, R_ts0)
         p_up = math.degrees(float(c_c0c1_p.getValue(state)))
@@ -542,6 +583,9 @@ def run_sled_worker(spec: dict) -> dict:
     t_ms = np.array(tr["t_ms"])
     flex = np.array(tr["flex_deg"])
     imp_mask = t_ms >= 0.0
+    if streamer is not None:
+        streamer.push(state, force=True)
+        streamer.close()
     pk_idx = int(np.argmax(flex[imp_mask])) if np.any(imp_mask) else 0
     t_peak_ms = float(t_ms[imp_mask][pk_idx]) if np.any(imp_mask) else 0.0
     return {
@@ -840,6 +884,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--champion-json", default=None, help="Optional champion JSON to overlay onto .osim")
     ap.add_argument("--suffix", default="", help="Optional output filename suffix (e.g. _ph2)")
+    ap.add_argument("--model-path", default=None, help="Optional .osim override path")
+    ap.add_argument("--live-view", action="store_true", help="Stream live 3D simulation to localhost viewer")
+    ap.add_argument("--live-port", type=int, default=8765)
+    ap.add_argument("--live-mode", choices=("voluntary", "sled_3g", "sled_2g", "shift_ap"), default="sled_3g")
     args = ap.parse_args()
 
     ctrl_overrides = None
@@ -847,6 +895,20 @@ def main() -> int:
         with open(args.champion_json, "r", encoding="utf-8") as f:
             raw = json.load(f)
         ctrl_overrides = {k: float(v) for k, v in raw.get("params", raw).items()}
+
+    if args.live_view:
+        from scripts.live_sim_viewer import ensure_viewer_server
+        ensure_viewer_server(port=args.live_port, open_browser=True)
+        if args.live_mode == "voluntary":
+            run_voluntary_worker({"ctrl_overrides": ctrl_overrides, "model_path": args.model_path, "live_view": True, "live_port": args.live_port})
+        elif args.live_mode == "shift_ap":
+            sp = dict(SHIFT_CASES[0]); sp["ctrl_overrides"] = ctrl_overrides; sp["model_path"] = args.model_path
+            sp["live_view"] = True; sp["live_port"] = args.live_port
+            run_shift_worker(sp)
+        else:
+            g_lvl = 3.0 if args.live_mode == "sled_3g" else 2.0
+            run_sled_worker({"g_level": g_lvl, "urgency": 0.0, "ctrl_overrides": ctrl_overrides, "model_path": args.model_path, "live_view": True, "live_port": args.live_port})
+        return 0
 
     t_wall0 = time.time()
     jobs: List[Dict[str, Any]] = [{"kind": "voluntary", "ctrl_overrides": ctrl_overrides}]

@@ -10,6 +10,7 @@ set(SOURCE_FILES
 
 set(HEADER_FILES 
     HeadNeckNeuralController.h
+    BrainstemSpinalNuclei.h
     RegisterTypes_osimHeadNeckNeural.h
 )
 

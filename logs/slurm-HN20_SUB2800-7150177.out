@@ -1,0 +1,56 @@
+[TRUBA SUB2800 DEBUG56] step=joint gens=5 started at Sun Dec  6 07:21:35 PM +03 2026 on orfoz171 cpus=56
+[Fixation Controller] Initialized 3-DOF Virtual Work tracking for Eyes.
+[BASIS] Live 20-DOF [I3, Kg3, Kdisc3, Gmu3] for [Roll(X), Yaw(Y), Pitch(Z)]:
+  Roll(X) : [0.1030, 5.5783, 1.2465, 3.4181]
+  Yaw(Y)  : [0.0188, 0.0000, 0.5196, 0.9655]
+  Pitch(Z): [0.1059, 5.2075, 1.3345, 2.3968]
+[INIT] Resuming params from /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_local_opt_state.json
+[SEED EIGEN] K_ton=[3.92 4.48 4.43] D_sc=[0.612 0.203 0.04 ] K_ccr=[0.14 0.23 0.14] K_ton_rw=[1.88 1.16] K_ccr_rw=[31.98  0.9 ]
+[SUB2800_JOINT] Resumed CMA-ES checkpoint /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/sub2800_joint_es.pkl (gens_done=14, best_obj=155464.0)
+    resumed_best   | obj= 155464.0 | APEO=4263(G=1657/P=2529/XT=0/hf8=0.60(2%)[0.67->0.59]) | LatEC=2909(G=1089/P=1089/XT=568/hf8=0.42(1%)[0.48->0.45]) | YawMA=4459(G=523/P=3169/XT=739/hf8=0.17(1%)[0.18->0.17]) | PitchMA=4382(G=3064/P=1201/XT=3/hf8=0.43(7%)[0.33->0.52]) | RollEC=3812(G=1827/P=333/XT=542/hf8=0.93(9%)[1.15->1.15])
+    [batch 14/55 (25%) @ 835.6s]
+    [batch 28/55 (50%) @ 1043.2s]
+    [batch 42/55 (75%) @ 1247.7s]
+    [P88 reached (48/55) in 1338.7s -> straggler deadline +535.5s]
+    [batch 50/55 (90%) @ 1340.2s]
+    [batch 55/55 (100%) @ 1346.7s]
+[SUB2800_JOINT gen 15 (chunk 01/5)] 1346.8s | gen_best=167953.7 | global_best=155464.0
+    global_best    | obj= 155464.0 | APEO=4263(G=1657/P=2529/XT=0/hf8=0.60(2%)[0.67->0.59]) | LatEC=2909(G=1089/P=1089/XT=568/hf8=0.42(1%)[0.48->0.45]) | YawMA=4459(G=523/P=3169/XT=739/hf8=0.17(1%)[0.18->0.17]) | PitchMA=4382(G=3064/P=1201/XT=3/hf8=0.43(7%)[0.33->0.52]) | RollEC=3812(G=1827/P=333/XT=542/hf8=0.93(9%)[1.15->1.15])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+    [batch 14/55 (25%) @ 851.6s]
+    [batch 28/55 (50%) @ 1041.2s]
+    [batch 42/55 (75%) @ 1250.7s]
+    [P88 reached (48/55) in 1342.2s -> straggler deadline +536.9s]
+    [batch 50/55 (90%) @ 1346.7s]
+    [batch 55/55 (100%) @ 1368.7s]
+[SUB2800_JOINT gen 16 (chunk 02/5)] 1368.8s | gen_best=158924.5 | global_best=155464.0
+    global_best    | obj= 155464.0 | APEO=4263(G=1657/P=2529/XT=0/hf8=0.60(2%)[0.67->0.59]) | LatEC=2909(G=1089/P=1089/XT=568/hf8=0.42(1%)[0.48->0.45]) | YawMA=4459(G=523/P=3169/XT=739/hf8=0.17(1%)[0.18->0.17]) | PitchMA=4382(G=3064/P=1201/XT=3/hf8=0.43(7%)[0.33->0.52]) | RollEC=3812(G=1827/P=333/XT=542/hf8=0.93(9%)[1.15->1.15])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+    [batch 14/55 (25%) @ 853.1s]
+    [batch 29/55 (50%) @ 1044.7s]
+    [batch 42/55 (75%) @ 1253.7s]
+    [P88 reached (48/55) in 1344.2s -> straggler deadline +537.7s]
+    [batch 50/55 (90%) @ 1347.2s]
+    [batch 55/55 (100%) @ 1362.2s]
+[SUB2800_JOINT gen 17 (chunk 03/5)] 1362.3s | gen_best=166548.2 | global_best=155464.0
+    global_best    | obj= 155464.0 | APEO=4263(G=1657/P=2529/XT=0/hf8=0.60(2%)[0.67->0.59]) | LatEC=2909(G=1089/P=1089/XT=568/hf8=0.42(1%)[0.48->0.45]) | YawMA=4459(G=523/P=3169/XT=739/hf8=0.17(1%)[0.18->0.17]) | PitchMA=4382(G=3064/P=1201/XT=3/hf8=0.43(7%)[0.33->0.52]) | RollEC=3812(G=1827/P=333/XT=542/hf8=0.93(9%)[1.15->1.15])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+    [batch 14/55 (25%) @ 863.1s]
+    [batch 28/55 (50%) @ 1047.2s]
+    [batch 42/55 (75%) @ 1250.7s]
+    [P88 reached (48/55) in 1342.7s -> straggler deadline +537.1s]
+    [batch 50/55 (90%) @ 1353.2s]
+    [batch 55/55 (100%) @ 1371.2s]
+[SUB2800_JOINT gen 18 (chunk 04/5)] 1371.4s | gen_best=160132.8 | global_best=155464.0
+    global_best    | obj= 155464.0 | APEO=4263(G=1657/P=2529/XT=0/hf8=0.60(2%)[0.67->0.59]) | LatEC=2909(G=1089/P=1089/XT=568/hf8=0.42(1%)[0.48->0.45]) | YawMA=4459(G=523/P=3169/XT=739/hf8=0.17(1%)[0.18->0.17]) | PitchMA=4382(G=3064/P=1201/XT=3/hf8=0.43(7%)[0.33->0.52]) | RollEC=3812(G=1827/P=333/XT=542/hf8=0.93(9%)[1.15->1.15])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+    [batch 14/55 (25%) @ 883.7s]
+    [batch 28/55 (50%) @ 1054.2s]
+    [batch 42/55 (75%) @ 1259.7s]
+    [P88 reached (48/55) in 1356.2s -> straggler deadline +542.5s]
+    [batch 50/55 (90%) @ 1366.7s]
+    [batch 55/55 (100%) @ 1376.3s]
+[SUB2800_JOINT gen 19 (chunk 05/5)] 1376.4s | gen_best=168301.0 | global_best=155464.0
+    global_best    | obj= 155464.0 | APEO=4263(G=1657/P=2529/XT=0/hf8=0.60(2%)[0.67->0.59]) | LatEC=2909(G=1089/P=1089/XT=568/hf8=0.42(1%)[0.48->0.45]) | YawMA=4459(G=523/P=3169/XT=739/hf8=0.17(1%)[0.18->0.17]) | PitchMA=4382(G=3064/P=1201/XT=3/hf8=0.43(7%)[0.33->0.52]) | RollEC=3812(G=1827/P=333/XT=542/hf8=0.93(9%)[1.15->1.15])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+[TRUBA SUB2800 DEBUG56] step=joint DONE at Sun Dec  6 09:15:30 PM +03 2026

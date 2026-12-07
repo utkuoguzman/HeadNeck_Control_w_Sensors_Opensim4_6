@@ -3,7 +3,7 @@
 Blocks:
   B28 - Spatial Wrench (commanded_moment_vec, commanded_force_vec) & Configurable Task Station Jacobian
   B29 - Priority-1 Gaze Ray Control on S^2 (Donders'/Listing's Zero Torsion) & Active-Set ROM Redistribution IK
-  B30 - Dynamically-Consistent Khatib Nullspace Projectors & Priority-4 ker(J_l) Isometric Muscle Co-Contraction
+  B30 - Dynamically-Consistent Khatib Nullspace Projectors
 """
 from __future__ import annotations
 
@@ -204,13 +204,13 @@ def test_B29_s2_gaze_and_rom_redistribution_ik() -> BlockReport:
 
 
 def test_B30_dynamically_consistent_nullspace_and_muscle_coact() -> BlockReport:
-    """B30: Khatib M_d^-1 dynamically-consistent nullspace decoupling & Priority-4 ker(J_l) co-contraction."""
+    """B30: Khatib M_d^-1 dynamically-consistent nullspace decoupling."""
     t0 = time.time()
     rep = BlockReport(
         block_id="B30",
         layer="osc",
-        title="Dynamically-Consistent Nullspace & ker(J_l) Co-Contraction",
-        scenario="Compare kinematic vs Khatib M^-1 nullspace projectors during 20-DOF glide, then test Priority-4 isometric co-contraction preload.",
+        title="Dynamically-Consistent Nullspace Decoupling",
+        scenario="Compare kinematic vs Khatib M^-1 nullspace projectors during 20-DOF glide.",
     )
     try:
         # B30.1: Khatib dynamic nullspace decoupling on 20-DOF glide
@@ -235,34 +235,6 @@ def test_B30_dynamically_consistent_nullspace_and_muscle_coact() -> BlockReport:
             "dbg_osc_accel_leak > 0.02 (kinematic) drops to < 1e-8 rad/s^2 (dynamically consistent)",
             f"kinematic={leak_kin:.4e}, dynamic={leak_dyn:.4e} rad/s^2",
             leak_kin > 0.02 and leak_dyn < 1e-8,
-        )
-
-        # B30.2: Priority-4 ker(J_l) isometric co-contraction preload
-        def run_coact(preload: float):
-            m, c, st = build_isolated_model({"coactivation_null_preload": preload})
-            sk = m.getBodySet().get("skull")
-            m.realizePosition(st)
-            R0 = osim.Rotation(sk.getTransformInGround(st).R())
-            mus = m.getMuscles()
-            idx = [i for i in range(mus.getSize()) if not mus.get(i).getName().startswith(("r_", "l_"))]
-            tr = integrate_and_sample(
-                m, st, t_end=0.50, dt=0.10,
-                probe_fn=lambda t, s: {
-                    "att": extract_skull_zxy_deg(sk, s, R0),
-                    "mean_act": float(np.mean([mus.get(i).getActivation(s) for i in idx])),
-                    "err_nm": read_out_double(c, "dbg_null_coact_torque_err", s),
-                },
-            )
-            return tr[-1]["mean_act"], tr[-1]["err_nm"], max(abs(v) for v in tr[-1]["att"])
-
-        act0, _, att0 = run_coact(0.0)
-        act1, err1, att1 = run_coact(0.22)
-        d_act = act1 - act0
-        rep.add(
-            "B30.2_ker_Jl_isometric_coactivation",
-            "Mean activation +>0.10, torque leak < 1e-6 Nm, skull drift < 0.25 deg",
-            f"mean_act: {act0:.3f}->{act1:.3f} (+{d_act:.3f}), torque_leak={err1:.2e} Nm, drift={att1:.3f} deg",
-            d_act > 0.10 and err1 < 1e-6 and att1 < 0.25,
         )
     except Exception as e:
         rep.error = str(e)

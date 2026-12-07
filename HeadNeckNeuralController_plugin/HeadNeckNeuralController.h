@@ -2,6 +2,8 @@
 #define OPENSIM_HEAD_NECK_NEURAL_CONTROLLER_H_
 
 #include <OpenSim/OpenSim.h>
+#include <OpenSim/Common/Function.h>
+#include "BrainstemSpinalNuclei.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -156,6 +158,40 @@ public:
         "Somatogravic Hill-4 horizontal linear acceleration half-power scale a0 [m/s^2] (0=off; default: 10.0)");
     OpenSim_DECLARE_PROPERTY(oto_reweight_tau_s, double,
         "Somatogravic horizontal acceleration envelope recovery time constant [s] (default: 0.18)");
+    OpenSim_DECLARE_PROPERTY(tau_oto_acc_filt, double,
+        "Continuous state-space skull velocity washout time constant [s] for otolith linear acceleration sensing (default: 0.0040)");
+    OpenSim_DECLARE_PROPERTY(rfn_reweight_tau_s, double,
+        "Continuous rFN/Peterka sensory reweighting envelope release time constant [s] (default: 0.60)");
+    OpenSim_DECLARE_PROPERTY(rfn_tilt_sigma_rad, double,
+        "Continuous rFN bimodal trunk-in-space tilt threshold [rad] (default: 0.022)");
+    OpenSim_DECLARE_PROPERTY(rfn_lin_acc_weight, double,
+        "Peterka linear-acceleration variance weight against trunk tilt [(rad/(m/s^2))^2] (default: 0.0012)");
+    OpenSim_DECLARE_PROPERTY(rfn_vcr_boost_gain, double,
+        "Continuous VCR tonic verticality boost factor under trunk tilt (default: 2.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_ccr_soften_frac, double,
+        "Continuous CCR head-on-trunk softening fraction under trunk tilt (default: 0.35)");
+    OpenSim_DECLARE_PROPERTY(rfn_canal_lead_add_s, double,
+        "Continuous rFN/Peterka semicircular canal velocity-lead boost during support tilt [s] (default: 0.30)");
+    OpenSim_DECLARE_PROPERTY(rfn_psc_boost_gain, double,
+        "Continuous rFN/Peterka semicircular canal washout pole boost factor during support tilt (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_ccr_damp_boost, double,
+        "Continuous rFN/Peterka dynamic cervical velocity damping boost during support tilt [s] (default: 1.20)");
+    OpenSim_DECLARE_PROPERTY(rfn_kton_grav_gain, double,
+        "Continuous rFN tilt-evoked tonic VCR stiffness weight on gravitational toppling tensor Kg3 (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_kton_musc_gain, double,
+        "Continuous rFN tilt-evoked tonic VCR stiffness weight on horizontal muscular capacity tensor Gmu_horiz (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_dsc_grav_gain, double,
+        "Continuous rFN tilt-evoked semicircular canal damping weight on Kg3 [s] (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_dsc_musc_gain, double,
+        "Continuous rFN tilt-evoked semicircular canal damping weight on Gmu_horiz [s] (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_ccr_grav_gain, double,
+        "Continuous rFN tilt-evoked cervical co-contraction stiffness weight on Kg3 (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_ccr_musc_gain, double,
+        "Continuous rFN tilt-evoked cervical co-contraction stiffness weight on Gmu_horiz (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_dccr_grav_gain, double,
+        "Continuous rFN tilt-evoked cervical velocity damping weight on Kg3 [s] (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_dccr_musc_gain, double,
+        "Continuous rFN tilt-evoked cervical velocity damping weight on Gmu_horiz [s] (default: 0.0)");
     OpenSim_DECLARE_PROPERTY(phasic_oto_tanh_mps2, double,
         "C^infty utricular hair-bundle tangential shear tanh ceiling [m/s^2] before macular lead (0=off; default: 16.0)");
     OpenSim_DECLARE_PROPERTY(phasic_oto_sat_mps2, double,
@@ -279,6 +315,12 @@ public:
     OpenSim_DECLARE_PROPERTY(enable_task_integral, bool, "Switch enabling Cortical SE(3) integral action (default: true)");
     OpenSim_DECLARE_PROPERTY(enable_decoder, bool, "Switch enabling proprioceptive Jacobian state decoder (default: true)");
     OpenSim_DECLARE_PROPERTY(enable_mahony, bool, "Switch enabling cerebellar SE2(3) Mahony observer (default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_left_vestibular, bool,
+        "Switch enabling left-ear peripheral 8th-nerve vestibular & GVS afferent transmission (false = complete left vestibular lesion; default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_right_vestibular, bool,
+        "Switch enabling right-ear peripheral 8th-nerve vestibular & GVS afferent transmission (false = complete right vestibular lesion; default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_gvs, bool,
+        "Master switch enabling Galvanic Vestibular Stimulation (GVS) peripheral current injection; false strictly zeroes all GVS paths (default: false)");
     OpenSim_DECLARE_PROPERTY(enable_efference_cancellation, bool, "Switch enabling spindle & vestibular efference cancellation (default: true)");
     OpenSim_DECLARE_PROPERTY(enable_fusimotor, bool, "Switch enabling two-stage dynamic/static fusimotor drive (default: true)");
     OpenSim_DECLARE_PROPERTY(enable_reciprocal_inhibition, bool, "Switch enabling Sherrington reciprocal inhibition (default: true)");
@@ -320,10 +362,6 @@ public:
         "Desired unit sightline direction on S^2 in anatomical trunk triad (default: (1,0,0))");
     OpenSim_DECLARE_PROPERTY(use_dynamically_consistent_osc, bool,
         "Use Khatib M_d^-1 dynamically-consistent Priority-1 nullspace projector N_1^T (default: false)");
-    OpenSim_DECLARE_PROPERTY(coactivation_null_preload, double,
-        "Priority-4 ker(J_l) isometric SRS co-contraction preload weight in [0, 0.85] (default: 0.0)");
-    OpenSim_DECLARE_PROPERTY(c_ff_disc_trunk, double,
-        "Cerebellar internal-model disc-stiffness feedforward gain during active trunk counter-rotation (default: 0.0)");
     OpenSim_DECLARE_PROPERTY(premotor_allocator_mode, int,
         "Muscle allocator: 0=Exact Bounded QP, 1=Pure-ReLU E/I Rate-RNN (live A(q)), 2=Pure-ReLU Static-Weight E/I Rate-RNN (fixed A0), 3=Real-Time Alpha-Pool Activation-Closed Pure-ReLU E/I Rate-RNN (fixed A0), 4=Proprioceptive ReLU Gain-Field E/I Rate-RNN (spindle-inferred A_hat(q), P_hat(q)) (default: 4)");
     OpenSim_DECLARE_PROPERTY(tau_premotor_ode, double,
@@ -338,6 +376,90 @@ public:
         "Matrix-free P-NCG multi-DOF active-set pure-ReLU feedforward passes in premotor allocator (0=diagonal/legacy, 1..12=P-NCG passes; default: 2)");
     OpenSim_DECLARE_PROPERTY(enable_premotor_diagnostics, bool,
         "Compute ground-truth A_hat/P_hat verification metrics against Simbody (default: false)");
+
+    // --- 8B. Size-Principle Histology, Ascending Spinovestibular (C5-T1) & Reticulospinal (PRF/MRF) Tracts ---
+    OpenSim_DECLARE_PROPERTY(enable_size_principle_recruitment, bool,
+        "Enable Henneman size-principle slow/fast motor recruitment and per-muscle activation time constant sync (default: false)");
+    OpenSim_DECLARE_PROPERTY(k_size_principle, double,
+        "Dimensionless Henneman slow-vs-fast recruitment modulation strength in [0, 1] (default: 0.35)");
+    OpenSim_DECLARE_PROPERTY(k_spinovest_pos, double,
+        "Lower-cervical (C5-T1) ascending spinovestibular stiffness multiple on K_disc,3 feeding MVN/LVN (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(d_spinovest_vel, double,
+        "Lower-cervical (C5-T1) ascending spinovestibular damping rate [rad/s] on I_3 feeding MVN/LVN (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(c_spinovest_rfn, double,
+        "Lower-cervical base-shear velocity weight [s] feeding rFN sensory reweighting envelope (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(tau_spinovest_filt, double,
+        "Medullary spinovestibular ascending low-pass filter time constant [s] (default: 0.015)");
+    OpenSim_DECLARE_PROPERTY(enable_retic_dynamics, bool,
+        "Filter reticulospinal anti-buckling tone through 1st-order PRF/MRF nucleus state (default: false)");
+    OpenSim_DECLARE_PROPERTY(tau_retic_ode, double,
+        "PRF/MRF reticulospinal tone transition time constant [s] (default: 0.045)");
+    OpenSim_DECLARE_PROPERTY(retic_ccr_compliant_share, double,
+        "Fraction in [0, 1] of 3D CCR wrench routed through compliant chain mode K_disc * P_comp * K_disc,3^-1 (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(d_retic_postural, double,
+        "PRF/MRF reticulospinal intersegmental viscous postural damping scale [s] multiplying K_disc,d (default: 0.0)");
+
+    // --- 9. Galvanic Vestibular Stimulation (GVS) Peripheral Afferent Model (Kwan 2019 + Allred 2024 + Forbes 2023) ---
+    OpenSim_DECLARE_PROPERTY(gvs_reid_pitch_offset_deg, double,
+        "Optional Reid's plane nose-up pitch offset relative to skull ISB frame [deg] (default: 0.0 for natural-motion bit-compatibility; ~7.0 for Reid alignment)");
+    OpenSim_DECLARE_PROPERTY(gvs_posterior_canal_gain, double,
+        "Day et al. (2011) posterior semicircular canal relative GVS sensitivity G_p (default: 1.38)");
+    OpenSim_DECLARE_PROPERTY(gvs_human_shunt_scale, double,
+        "Macaque-to-human mastoid current shunt calibration factor k_human (~2.5 deg/s/mA peak, ~1.0 deg/s/mA DC bipolar; default: 0.14)");
+    OpenSim_DECLARE_PROPERTY(gvs_cathode_asymmetry, double,
+        "Forbes et al. (2023) cathodal excitation vs anodal inhibition sensitivity asymmetry alpha in [0, 0.5] (default: 0.12)");
+    OpenSim_DECLARE_PROPERTY(gvs_saturation_mA, double,
+        "Smooth tanh high-current afferent saturation ceiling I_max [mA] (<=0 disables saturation; default: 5.0)");
+    OpenSim_DECLARE_PROPERTY(gvs_adapt_pole_rad_s, double,
+        "Allred et al. (2024) sub-0.1 Hz neural GVS adaptation pole p_adp [rad/s] (~4s time constant; <=0 disables adaptation; default: 0.25)");
+    OpenSim_DECLARE_PROPERTY(gvs_adapt_zero_rad_s, double,
+        "Allred et al. (2024) sub-0.1 Hz neural GVS adaptation zero z_adp [rad/s] (~40% DC plateau at 0.10/0.25; default: 0.10)");
+    OpenSim_DECLARE_PROPERTY(gvs_fast_pole_rad_s, double,
+        "Explicit-integrator fast pole clamp [rad/s] replacing Kwan's ~2600-2740 rad/s pole while preserving DC/midband gain (default: 1000.0)");
+    OpenSim_DECLARE_PROPERTY(gvs_otolith_residual_gain, double,
+        "Optional residual interaural utricular specific-force sensitivity [m/s^2 per mA] (default: 0.0 = pure canal GVS)");
+    OpenSim_DECLARE_PROPERTY(gvs_waveform_type, std::string,
+        "GVS stimulus generator mode: 'step' | 'sine' | 'multisine' | 'table' | 'function' (default: 'step')");
+    OpenSim_DECLARE_PROPERTY(gvs_I_left_mA, double,
+        "Left mastoid GVS current amplitude/polarity [mA] (+ = cathodal excitation, - = anodal inhibition; default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(gvs_I_right_mA, double,
+        "Right mastoid GVS current amplitude/polarity [mA] (+ = cathodal excitation, - = anodal inhibition; default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(gvs_t_onset, double,
+        "GVS stimulus onset time [s] (default: 0.20)");
+    OpenSim_DECLARE_PROPERTY(gvs_t_ramp, double,
+        "Raised-cosine ramp-on / ramp-off duration [s] (default: 0.10)");
+    OpenSim_DECLARE_PROPERTY(gvs_duration, double,
+        "GVS plateau/active duration [s] after onset (<=0 holds indefinitely; default: -1.0)");
+    OpenSim_DECLARE_PROPERTY(gvs_sine_freq_hz, double,
+        "Sinusoidal GVS frequency [Hz] when gvs_waveform_type='sine' (default: 1.0)");
+    OpenSim_DECLARE_PROPERTY(gvs_sine_phase_rad, double,
+        "Sinusoidal GVS initial phase [rad] when gvs_waveform_type='sine' (default: 0.0)");
+    OpenSim_DECLARE_LIST_PROPERTY(gvs_multisine_freqs_hz, double,
+        "Component frequencies [Hz] when gvs_waveform_type='multisine'");
+    OpenSim_DECLARE_LIST_PROPERTY(gvs_multisine_amps, double,
+        "Optional per-component relative weights when gvs_waveform_type='multisine' (empty = uniform 1/sqrt(N))");
+    OpenSim_DECLARE_LIST_PROPERTY(gvs_multisine_phases_rad, double,
+        "Optional per-component phases [rad] when gvs_waveform_type='multisine' (empty = deterministic Schroeder phases)");
+    OpenSim_DECLARE_PROPERTY(gvs_table_file, std::string,
+        "Path to .csv or .sto time-series file for gvs_waveform_type='table' (columns: time, I_left_mA, I_right_mA or time, I_mA)");
+    OpenSim_DECLARE_OPTIONAL_PROPERTY(gvs_left_function, Function,
+        "Optional in-memory OpenSim::Function providing I_left_mA(t)");
+    OpenSim_DECLARE_OPTIONAL_PROPERTY(gvs_right_function, Function,
+        "Optional in-memory OpenSim::Function providing I_right_mA(t)");
+    OpenSim_DECLARE_PROPERTY(gvs_irr_to_reg_norm, double,
+        "Irregular-to-regular rotational firing-rate normalization scaling GVS irregular canal injection (default: 0.35)");
+    OpenSim_DECLARE_PROPERTY(vor_dimorphic_irr_share, double,
+        "Optional dimorphic irregular afferent convergence weight in [0, 0.5] blended into fused_vestibular_omega_head (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(gvs_vs_dump_rate, double,
+        "Nodulus/uvula central velocity-storage dump/habituation rate [1/s] active when enable_gvs=true (default: 0.70)");
+    OpenSim_DECLARE_PROPERTY(w_prop_mahony, double,
+        "Proprioceptive FK Mahony innovation weight (default: 1.0; set 0.0 for blind rotary-chair protocols)");
+    OpenSim_DECLARE_PROPERTY(enable_auditory_fusion, bool,
+        "Fuse stationary world-speaker auditory orientation anchor into Mahony attitude observer (default: false for 0 ULP parity)");
+    OpenSim_DECLARE_PROPERTY(w_auditory_mahony, double,
+        "Mahony auditory world-anchor innovation weight (default: 0.45)");
+    OpenSim_DECLARE_PROPERTY(auditory_conflict_sigma, double,
+        "Bayesian auditory-vestibular conflict scale [rad] down-weighting moving-speaker disagreement (default: 0.30)");
 
     HeadNeckNeuralController();
 
@@ -364,8 +486,10 @@ public:
     OpenSim_DECLARE_OUTPUT(dbg_canal_irr_head, SimTK::Vec3, getDbgCanalIrrHead, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_vol_shift_wrench, SimTK::Vec3, getDbgVolShiftWrench, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_osc_accel_leak, double, getDbgOscAccelLeak, SimTK::Stage::Dynamics);
-    OpenSim_DECLARE_OUTPUT(dbg_null_coact_torque_err, double, getDbgNullCoactTorqueErr, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_w_oto_rw, double, getDbgWOtoRw, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_rfn_tilt_env, double, getDbgRfnTiltEnv, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_peterka_s_rw, double, getDbgPeterkaSRw, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_peterka_vcr_scale, double, getDbgPeterkaVcrScale, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_vol_gate, double, getDbgVolGate, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_tensor_inertia_diag, SimTK::Vec3, getDbgInertiaDiag, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(dbg_tensor_kgrav_diag, SimTK::Vec3, getDbgKgravDiag, SimTK::Stage::Velocity);
@@ -378,6 +502,20 @@ public:
     OpenSim_DECLARE_OUTPUT(dbg_premotor_relu_overlap, double, getDbgPremotorReluOverlap, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_visual_conflict_weight, double, getDbgVisualConflictWeight, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(dbg_visual_omega_innov_head, SimTK::Vec3, getDbgVisualOmegaInnovHead, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_auditory_conflict_weight, double, getDbgAuditoryConflictWeight, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_auditory_att_err_head, SimTK::Vec3, getDbgAuditoryAttErrHead, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_auditory_locked_anchor_world, SimTK::Vec3, getDbgAuditoryLockedAnchorWorld, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(dbg_gvs_currents_mA, SimTK::Vec3, getDbgGvsCurrentsMA, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(dbg_gvs_omega_reg_head, SimTK::Vec3, getDbgGvsOmegaRegHead, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(dbg_gvs_omega_irr_head, SimTK::Vec3, getDbgGvsOmegaIrrHead, SimTK::Stage::Velocity);
+
+    // --- 9-Nucleus Port Telemetry Outputs for 1-by-1 NEST Replacement ---
+    OpenSim_DECLARE_OUTPUT(port_inc_torque, SimTK::Vec3, getPortIncTorque, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_mvn_lvn_torque, SimTK::Vec3, getPortMvnLvnTorque, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_spinovest_torque, SimTK::Vec3, getPortSpinovestTorque, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_prf_mrf_torque, SimTK::Vec3, getPortPrfMrfTorque, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_bg_ppn_gates, SimTK::Vec3, getPortBgPpnGates, SimTK::Stage::Dynamics);
+    OpenSim_DECLARE_OUTPUT(port_sc_target_rotvec, SimTK::Vec3, getPortScTargetRotvec, SimTK::Stage::Dynamics);
 
     SimTK::Vec3 getVestibularAngularVelocity(const SimTK::State& state) const;
     SimTK::Vec3 getFusedVestibularOmegaHead(const SimTK::State& state) const;
@@ -401,8 +539,10 @@ public:
     SimTK::Vec3 getDbgCanalIrrHead(const SimTK::State&) const { return dbg_last_canal_irr_head; }
     SimTK::Vec3 getDbgVolShiftWrench(const SimTK::State&) const { return dbg_last_vol_shift_wrench; }
     double getDbgOscAccelLeak(const SimTK::State&) const { return dbg_last_osc_accel_leak; }
-    double getDbgNullCoactTorqueErr(const SimTK::State&) const { return dbg_last_null_coact_torque_err; }
     double getDbgWOtoRw(const SimTK::State&) const { return dbg_last_w_oto_rw; }
+    double getDbgRfnTiltEnv(const SimTK::State&) const { return dbg_last_rfn_tilt_env; }
+    double getDbgPeterkaSRw(const SimTK::State&) const { return dbg_last_peterka_s_rw; }
+    double getDbgPeterkaVcrScale(const SimTK::State&) const { return dbg_last_peterka_vcr_scale; }
     double getDbgVolGate(const SimTK::State&) const { return dbg_last_vol_gate; }
     SimTK::Vec3 getDbgInertiaDiag(const SimTK::State&) const { return SimTK::Vec3(tensor_I3(0,0), tensor_I3(1,1), tensor_I3(2,2)); }
     SimTK::Vec3 getDbgKgravDiag(const SimTK::State&) const { return SimTK::Vec3(tensor_Kg3(0,0), tensor_Kg3(1,1), tensor_Kg3(2,2)); }
@@ -415,6 +555,18 @@ public:
     double getDbgPremotorReluOverlap(const SimTK::State&) const { return dbg_last_premotor_relu_overlap; }
     double getDbgVisualConflictWeight(const SimTK::State&) const { return dbg_last_visual_conflict_weight; }
     SimTK::Vec3 getDbgVisualOmegaInnovHead(const SimTK::State&) const { return dbg_last_visual_omega_innov_H; }
+    double getDbgAuditoryConflictWeight(const SimTK::State&) const { return dbg_last_auditory_conflict_weight; }
+    SimTK::Vec3 getDbgAuditoryAttErrHead(const SimTK::State&) const { return dbg_last_auditory_att_err_H; }
+    SimTK::Vec3 getDbgAuditoryLockedAnchorWorld(const SimTK::State&) const { return aud_anchor_W_locked; }
+    SimTK::Vec3 getDbgGvsCurrentsMA(const SimTK::State& state) const;
+    SimTK::Vec3 getDbgGvsOmegaRegHead(const SimTK::State& state) const;
+    SimTK::Vec3 getDbgGvsOmegaIrrHead(const SimTK::State& state) const;
+    SimTK::Vec3 getPortIncTorque(const SimTK::State&) const { return port_inc_last_torque; }
+    SimTK::Vec3 getPortMvnLvnTorque(const SimTK::State&) const { return port_mvn_lvn_last_torque; }
+    SimTK::Vec3 getPortSpinovestTorque(const SimTK::State&) const { return port_spinovest_last_torque; }
+    SimTK::Vec3 getPortPrfMrfTorque(const SimTK::State&) const { return port_prf_mrf_last_torque; }
+    SimTK::Vec3 getPortBgPpnGates(const SimTK::State&) const { return port_bg_ppn_last_gates; }
+    SimTK::Vec3 getPortScTargetRotvec(const SimTK::State&) const { return port_sc_last_target_rotvec; }
 
     void computeControls(const SimTK::State& state, SimTK::Vector& controls) const override;
     void computeStateVariableDerivatives(const SimTK::State& state) const override;
@@ -476,6 +628,8 @@ protected:
         std::vector<double> traj_q_null_1c;                   // Branch 1C (14.5 ms): planned d-DOF nullspace S-bend q_null*
         std::vector<double> traj_qd_null_1c;                  // Branch 1C (14.5 ms): planned d-DOF nullspace S-bend qd_null*
         SimTK::Vec3 brainstem_vcr_torque{0.0};                // Path 5 (2.5 ms MVST): brainstem 3D VCR wrench in frame A
+        SimTK::Vec3 spinovest_xi_low{0.0};                    // Spinovestibular (C5-T1): delayed lower-cervical attitude deflection
+        SimTK::Vec3 spinovest_om_low{0.0};                    // Spinovestibular (C5-T1): delayed lower-cervical angular velocity
         std::vector<double> raw_spindle_ia_rate;
         std::vector<double> raw_spindle_ii_rate;
         std::vector<double> spinal_ccr_drive;
@@ -516,6 +670,7 @@ protected:
     mutable std::vector<double> neck_dipole_sign;             // +1 upper cervical, -1 lower cervical (purely from joint station height)
 
     mutable SimTK::Matrix J_omega_d;                          // 3 x d angular Jacobian mapping qdot -> omega_neck in frame A
+    mutable SimTK::Matrix J_omega_low_d;                      // 3 x d lower-cervical (dipole_sign < 0) Jacobian for Spinovestibular tract
     mutable SimTK::Matrix J_omega_pinv;                       // d x 3 kinematic right pseudoinverse J_w^T * (J_w * J_w^T)^-1
     mutable SimTK::Matrix J_c1_d;                             // 3 x d linear Jacobian of skull origin relative to trunk
     mutable SimTK::Matrix J_com_d;                            // 3 x d linear Jacobian of skull COM relative to trunk
@@ -560,10 +715,6 @@ protected:
     mutable std::vector<double> scratch_A_qp;                 // Preallocated M*d capacity-weighted moment arms for QP
     mutable std::vector<double> cached_A0_premotor;           // Fixed rest M*d capacity-weighted moment arms for Static-Weight E/I Rate-RNN
     mutable std::vector<double> cached_P0_premotor;           // Fixed rest d*d Gramian inverse (A0*A0^T + rho*I)^-1 for Premotor Rate-RNN
-    mutable std::vector<double> cached_premotor_alpha_pos;    // d: G_neg / G_pos clamped to [0, 2.0]
-    mutable std::vector<double> cached_premotor_alpha_neg;    // d: G_pos / G_neg clamped to [0, 2.0]
-    mutable std::vector<double> cached_premotor_lam_b_pos;    // d: bilateral headroom threshold for ff > 0
-    mutable std::vector<double> cached_premotor_lam_b_neg;    // d: bilateral headroom threshold for ff < 0
     static constexpr int NUM_GF_PROTOS = 26;                  // 6 cardinal axes + 12 edge diagonals + 8 octant corners on S^2
     mutable SimTK::Vec3 gf_unit_dirs[NUM_GF_PROTOS];
     mutable double gf_thetas[NUM_GF_PROTOS] = {0.0};
@@ -572,9 +723,14 @@ protected:
     mutable std::vector<double> gf_P[NUM_GF_PROTOS];
     mutable SimTK::Matrix W_chain_inv_d;                        // d x d inverse of (Kdisc + eps_musc_metric * Gmu)
     mutable std::vector<double> gf_J_omega[NUM_GF_PROTOS];      // 3*d geometric Jacobian J_omega(q_k) in trunk frame
+    mutable std::vector<double> gf_Pi_null[NUM_GF_PROTOS];      // d*d kinematic nullspace projector Pi_null(q_k)
+    mutable std::vector<double> gf_N_dyn[NUM_GF_PROTOS];        // d*d Khatib dynamic nullspace projector N_dyn(q_k)
     mutable std::vector<double> gf_dq[NUM_GF_PROTOS];           // d compliant prototype displacement dq_k
     mutable std::vector<double> scratch_A_gf;
     mutable std::vector<double> scratch_P_gf;
+    mutable std::vector<double> cached_D0_kin;
+    mutable std::vector<double> gf_D_kin[NUM_GF_PROTOS];
+    mutable std::vector<double> scratch_D_kin_gf;
     mutable SimTK::Vector scratch_m_ctrl;                     // Preallocated muscle control vector for addInControls
     mutable SimTK::Matrix exact_moment_arm_cache;             // d x M exact OpenSim moment arms cached at large angles
     mutable double last_exact_jacobian_time = -1.0;
@@ -609,6 +765,12 @@ protected:
     mutable const OpenSim::Output<double>* fix_inv_depth_out = nullptr;
     mutable const OpenSim::Output<double>* fix_sacc_gate_out = nullptr;
     mutable const OpenSim::Output<double>* fix_eyes_gate_out = nullptr;
+    // Dynamically discovered Stage::Velocity outputs from BinauralAuditorySensor (zero link dependency)
+    mutable const OpenSim::Output<SimTK::Vec3>* aud_dir_head_out = nullptr;
+    mutable const OpenSim::Output<SimTK::Vec3>* aud_anchor_world_out = nullptr;
+    mutable const OpenSim::Output<double>* aud_certainty_out = nullptr;
+    mutable bool aud_anchor_locked = false;
+    mutable SimTK::Vec3 aud_anchor_W_locked{1.0, 0.0, 0.0};
     mutable const StateVariable* state_variable_synergy_xi[3] = {nullptr};
 
     void updateDecoderAndSynergies(const SimTK::Matrix& J_curr) const;
@@ -639,6 +801,11 @@ protected:
         double* out_Pi_null,
         double* out_N_dyn,
         double& out_w0_gf) const;
+    void evalKinematicDecoderFromGF(
+        const SimTK::State& state,
+        int d_cap,
+        int M_cap,
+        double* out_D_kin) const;
 
     // --- Muscle, Spindle, GTO, Renshaw, Ligament & State Caches ---
     mutable std::vector<int> active_muscle_indices;
@@ -670,6 +837,10 @@ protected:
     mutable const StateVariable* state_variable_vs_omega[3] = {nullptr};
     mutable const StateVariable* state_variable_highg_acc_env = nullptr;
     mutable const StateVariable* state_variable_oto_reweight_env = nullptr;
+    mutable const StateVariable* state_variable_oto_vel_track[3] = {nullptr};
+    mutable const StateVariable* state_variable_rfn_tilt_env = nullptr;
+    mutable const StateVariable* state_variable_rfn_lin_env  = nullptr;
+    mutable const StateVariable* state_variable_rfn_tilt_vec[3] = {nullptr};
     mutable const StateVariable* state_variable_drive_cov[7] = {nullptr};
     mutable const StateVariable* state_variable_cuneate_rot[3] = {nullptr};
     mutable const StateVariable* state_variable_bkl_null[32] = {nullptr};
@@ -704,11 +875,37 @@ protected:
     mutable const StateVariable* state_variable_phasic_state[3] = {nullptr};
     mutable const StateVariable* state_variable_phasic_vel[3] = {nullptr};
     mutable const StateVariable* state_variable_cb_grav_adapt[3] = {nullptr};
+    mutable const StateVariable* state_variable_spinovest_vel[3] = {nullptr};
+    mutable const StateVariable* state_variable_retic_tone = nullptr;
 
-    SimTK::Mat33 right_canal_projection_matrix;
-    SimTK::Mat33 left_canal_projection_matrix;
-    SimTK::Mat33 right_canal_inverse_matrix;
-    SimTK::Mat33 left_canal_inverse_matrix;
+    mutable const StateVariable* state_variable_gvs_adp[2] = {nullptr, nullptr};
+    mutable const StateVariable* state_variable_gvs_reg[2][2] = {{nullptr, nullptr}, {nullptr, nullptr}};
+    mutable const StateVariable* state_variable_gvs_irr[2][2] = {{nullptr, nullptr}, {nullptr, nullptr}};
+
+    struct GvsTableCache {
+        std::string loaded_path;
+        bool valid = false;
+        bool two_channel = false;
+        std::vector<double> t;
+        std::vector<double> i_left;
+        std::vector<double> i_right;
+    };
+    mutable GvsTableCache gvs_table_cache;
+
+    mutable SimTK::Mat33 right_canal_projection_matrix;
+    mutable SimTK::Mat33 left_canal_projection_matrix;
+    mutable SimTK::Mat33 right_canal_inverse_matrix;
+    mutable SimTK::Mat33 left_canal_inverse_matrix;
+
+    void rebuildCanalProjectionMatrices() const;
+    void evaluateGvsRawCurrents(double t, double& out_I_left_mA, double& out_I_right_mA) const;
+    double shapeGvsEarCurrent(double I_raw_mA) const;
+    void evaluateGvsEarOutputs(const SimTK::State& state, int ear, double I_tilde_mA, double& out_y_reg_spks, double& out_y_irr_spks,
+                               double* d_adp = nullptr, double* d_reg_s1 = nullptr, double* d_reg_s2 = nullptr,
+                               double* d_irr_s1 = nullptr, double* d_irr_s2 = nullptr) const;
+    void evaluateBilateralCanalAfferents(const SimTK::State& state, double reg_out[6], double irr_out[6],
+                                         bool compute_irregular, bool use_snoise, double noise_time, double s_scale,
+                                         bool set_canal_derivatives = false) const;
 
     mutable std::vector<const OpenSim::Output<double>*> cached_primary_afferent_outputs;
     mutable std::vector<const OpenSim::Output<double>*> cached_secondary_afferent_outputs;
@@ -720,6 +917,9 @@ protected:
     mutable std::vector<double> cached_optimal_fiber_lengths;
     mutable std::vector<double> cached_tendon_slack_lengths;
     mutable std::vector<double> cached_cosine_pennation_angles;
+    mutable std::vector<double> cached_tau_act;
+    mutable std::vector<double> cached_tau_deact;
+    mutable std::vector<double> cached_slow_twitch_frac;
     mutable std::vector<double> baseline_normalized_fiber_lengths;
     mutable std::vector<double> baseline_reference_ia_rates;
     mutable std::vector<double> baseline_reference_ii_rates;
@@ -757,8 +957,10 @@ protected:
     mutable SimTK::Vec3 dbg_last_canal_irr_head{0.0};
     mutable SimTK::Vec3 dbg_last_vol_shift_wrench{0.0};
     mutable double dbg_last_osc_accel_leak = 0.0;
-    mutable double dbg_last_null_coact_torque_err = 0.0;
     mutable double dbg_last_w_oto_rw = 1.0;
+    mutable double dbg_last_rfn_tilt_env = 0.0;
+    mutable double dbg_last_peterka_s_rw = 0.0;
+    mutable double dbg_last_peterka_vcr_scale = 1.0;
     mutable double dbg_last_vol_gate = 0.0;
     mutable double dbg_last_premotor_a_frob_err = 0.0;
     mutable double dbg_last_premotor_p_ortho_err = 0.0;
@@ -767,6 +969,26 @@ protected:
     mutable double dbg_last_premotor_relu_overlap = 0.0;
     mutable double dbg_last_visual_conflict_weight = 0.0;
     mutable SimTK::Vec3 dbg_last_visual_omega_innov_H{0.0};
+    mutable double dbg_last_auditory_conflict_weight = 0.0;
+    mutable SimTK::Vec3 dbg_last_auditory_att_err_H{0.0};
+    mutable NucleiPorts::InferiorColliculusAuditoryPort port_ic_auditory_state;
+
+    // 9-Nucleus Explicit Port Buffers & NEST Telemetry Snapshots
+    mutable NucleiPorts::SpinovestibularC5T1Port    port_spinovest_state;
+    mutable NucleiPorts::CerebellarRfnEcnPort       port_cb_rfn_state;
+    mutable NucleiPorts::InterstitialNucleusCajalPort port_inc_state;
+    mutable NucleiPorts::VestibularNucleiMvnLvnPort port_mvn_lvn_state;
+    mutable NucleiPorts::SuperiorColliculusGazePort port_sc_state;
+    mutable NucleiPorts::BasalGangliaPpnPort        port_bg_ppn_state;
+    mutable NucleiPorts::ReticularFormationPrfMrfPort port_prf_mrf_state;
+    mutable NucleiPorts::SpinalLaminaViiiCcrPort    port_lam8_ccr_state;
+    mutable NucleiPorts::SpinalLaminaViiIxPoolPort  port_lam7_9_state;
+    mutable SimTK::Vec3 port_inc_last_torque{0.0};
+    mutable SimTK::Vec3 port_mvn_lvn_last_torque{0.0};
+    mutable SimTK::Vec3 port_spinovest_last_torque{0.0};
+    mutable SimTK::Vec3 port_prf_mrf_last_torque{0.0};
+    mutable SimTK::Vec3 port_bg_ppn_last_gates{0.0};
+    mutable SimTK::Vec3 port_sc_last_target_rotvec{0.0};
 
     mutable bool is_initialized = false;
     mutable double last_jacobian_update_time = -1.0;
@@ -909,6 +1131,7 @@ protected:
         const double sig = s_scale * std::hypot(base_sd * active_env, rel_sd * rate);
         rate = std::max(0.0, rate + sig * noise_bank.eval(t_sec, ch_offset + mus_idx));
     }
+    SimTK::Vec3 computeRfnTrunkTiltVec(const SimTK::State& state, const SimTK::Rotation& R_est_HW) const;
     void applyMotorNoise(double& exc, int mus_idx, int n_mus, double t_sec, double m_scale) const {
         if (m_scale <= 0.0) return;
         const double fmax_m = (mus_idx >= 0 && mus_idx < static_cast<int>(cached_maximum_isometric_forces.size()))

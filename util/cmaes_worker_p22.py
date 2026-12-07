@@ -158,6 +158,11 @@ def ensure_libraries_loaded():
         _load_plugin_cross_platform("proprioception_plugin", "osimMillard12EqWithAff")
         _load_plugin_cross_platform("HeadNeckNeuralController_plugin", "osimHeadNeckNeural")
         _load_plugin_cross_platform("FixationController_plugin", "osimFixation")
+        # Load auditory plugin when built (desktop & acoustic simulations)
+        aud_dll = os.path.join(os.getcwd(), "auditory_plugin", "build", "Release", "osimAuditory.dll")
+        aud_so = os.path.join(os.getcwd(), "auditory_plugin", "build", "libosimAuditory.so")
+        if os.path.exists(aud_dll) or os.path.exists(aud_so):
+            _load_plugin_cross_platform("auditory_plugin", "osimAuditory")
         _LIBRARIES_LOADED = True
 
 

@@ -1393,6 +1393,7 @@ void FixationController::computeControls(const SimTK::State& state, SimTK::Vecto
             }
             u_cmd = std::clamp(u_cmd, ec.u_min[m], 1.0);
 
+            scratch_m_ctrl = 0.0;
             scratch_m_ctrl[0] = u_cmd;
             ec.muscles[m]->addInControls(scratch_m_ctrl, controls);
         }

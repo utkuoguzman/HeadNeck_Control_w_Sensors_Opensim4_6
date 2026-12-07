@@ -1,0 +1,82 @@
+[TRUBA SUB2800 DEBUG56] step=final gens=4 started at Sun Dec  6 11:10:20 PM +03 2026 on orfoz171 cpus=56
+[Fixation Controller] Initialized 3-DOF Virtual Work tracking for Eyes.
+[BASIS] Live 20-DOF [I3, Kg3, Kdisc3, Gmu3] for [Roll(X), Yaw(Y), Pitch(Z)]:
+  Roll(X) : [0.1030, 5.5783, 1.2465, 3.4181]
+  Yaw(Y)  : [0.0188, 0.0000, 0.5196, 0.9655]
+  Pitch(Z): [0.1059, 5.2075, 1.3345, 2.3968]
+[INIT] Resuming params from /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_local_opt_state.json
+[SEED EIGEN] K_ton=[4.05 4.4  4.37] D_sc=[0.44  0.252 0.041] K_ccr=[0.43 0.24 0.12] K_ton_rw=[1.58 0.52] K_ccr_rw=[32.93  1.91]
+    [batch 2/5 (25%) @ 630.4s]
+    [batch 3/5 (50%) @ 704.9s]
+    [batch 4/5 (75%) @ 791.4s]
+    [P88 reached (4/5) in 791.4s -> straggler deadline +316.6s]
+    [batch 5/5 (90%) @ 814.9s]
+    [batch 5/5 (100%) @ 814.9s]
+
+[FINAL CANONICAL 20.8s (target_time=21.6s)] (815.0s):
+  final_20p8s      | obj= 127686.5 | APEO=4182(G=1560/P=2549/XT=0/hf8=0.58(2%)[0.62->0.56]) | LatEC=2831(G=1018/P=1061/XT=569/hf8=0.38(1%)[0.42->0.40]) | YawMA=4629(G=765/P=3204/XT=621/hf8=0.16(1%)[0.17->0.17]) | PitchMA=3228(G=2115/P=1010/XT=5/hf8=0.53(8%)[0.60->0.44]) | RollEC=3639(G=1677/P=355/XT=514/hf8=0.94(9%)[1.14->1.12])
+[STAGE D] Uniform 20.8s polish triggered (target < 2790 on all 5 modes)...
+    [batch 2/5 (25%) @ 632.9s]
+    [batch 3/5 (50%) @ 718.4s]
+    [batch 4/5 (75%) @ 751.4s]
+    [P88 reached (4/5) in 751.4s -> straggler deadline +300.6s]
+    [batch 5/5 (90%) @ 808.4s]
+    [batch 5/5 (100%) @ 808.4s]
+[FINAL20P8_SUB2800] Initial batch (1 cands x 5 modes) in 808.5s:
+  FINAL20P8_SUB2800_init_0 | obj= 131948.1 | APEO=4183(G=1560/P=2549/XT=0/hf8=0.58(2%)[0.62->0.56]) | LatEC=2831(G=1018/P=1061/XT=569/hf8=0.38(1%)[0.42->0.40]) | YawMA=4629(G=766/P=3204/XT=620/hf8=0.16(1%)[0.17->0.17]) | PitchMA=3464(G=2351/P=1000/XT=5/hf8=0.53(8%)[0.45->0.36]) | RollEC=3627(G=1666/P=352/XT=515/hf8=0.95(9%)[1.13->1.15])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+    [batch 14/55 (25%) @ 1215.3s]
+    [batch 28/55 (50%) @ 1372.3s]
+    [batch 42/55 (75%) @ 1456.8s]
+    [P88 reached (48/55) in 1470.3s -> straggler deadline +588.1s]
+    [batch 50/55 (90%) @ 1475.3s]
+    [batch 55/55 (100%) @ 1491.8s]
+[FINAL20P8_SUB2800 gen 01 (chunk 01/3)] 1491.9s | gen_best=134149.4 | global_best=131948.1
+    global_best    | obj= 131948.1 | APEO=4183(G=1560/P=2549/XT=0/hf8=0.58(2%)[0.62->0.56]) | LatEC=2831(G=1018/P=1061/XT=569/hf8=0.38(1%)[0.42->0.40]) | YawMA=4629(G=766/P=3204/XT=620/hf8=0.16(1%)[0.17->0.17]) | PitchMA=3464(G=2351/P=1000/XT=5/hf8=0.53(8%)[0.45->0.36]) | RollEC=3627(G=1666/P=352/XT=515/hf8=0.95(9%)[1.13->1.15])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+    [batch 14/55 (25%) @ 1236.3s]
+    [batch 28/55 (50%) @ 1365.3s]
+    [batch 42/55 (75%) @ 1453.3s]
+    [P88 reached (48/55) in 1484.3s -> straggler deadline +593.7s]
+    [batch 51/55 (90%) @ 1492.8s]
+    [batch 55/55 (100%) @ 1498.8s]
+[FINAL20P8_SUB2800 gen 02 (chunk 02/3)] 1499.0s | gen_best=123911.8 | global_best=123911.8
+    global_best    | obj= 123911.8 | APEO=4161(G=1532/P=2556/XT=0/hf8=0.59(2%)[0.64->0.57]) | LatEC=2925(G=943/P=1084/XT=675/hf8=0.40(1%)[0.45->0.42]) | YawMA=4380(G=708/P=3017/XT=621/hf8=0.17(1%)[0.18->0.19]) | PitchMA=3268(G=2149/P=1001/XT=4/hf8=0.59(9%)[0.60->0.43]) | RollEC=3731(G=1642/P=357/XT=583/hf8=0.94(9%)[1.13->1.16])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+    [batch 14/55 (25%) @ 1209.8s]
+    [batch 28/55 (50%) @ 1349.3s]
+    [batch 42/55 (75%) @ 1455.8s]
+    [P88 reached (48/55) in 1466.8s -> straggler deadline +586.7s]
+    [batch 50/55 (90%) @ 1468.8s]
+    [batch 55/55 (100%) @ 1484.3s]
+[FINAL20P8_SUB2800 gen 03 (chunk 03/3)] 1484.5s | gen_best=134323.2 | global_best=123911.8
+    global_best    | obj= 123911.8 | APEO=4161(G=1532/P=2556/XT=0/hf8=0.59(2%)[0.64->0.57]) | LatEC=2925(G=943/P=1084/XT=675/hf8=0.40(1%)[0.45->0.42]) | YawMA=4380(G=708/P=3017/XT=621/hf8=0.17(1%)[0.18->0.19]) | PitchMA=3268(G=2149/P=1001/XT=4/hf8=0.59(9%)[0.60->0.43]) | RollEC=3731(G=1642/P=357/XT=583/hf8=0.94(9%)[1.13->1.16])
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+[SAVED] /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/kuo20_5axis_clean_sub5k_champion.json
+[TRUBA SUB2800 DEBUG56] Exporting clean .mot files & 5x4 Bode/FFT plot...
+
+=== CLEAN 20-DOF 5-AXIS .MOT EXPORT & SETTLING REPORT ===
+  APEO    : total= 4161.5 (classic= 4087.8 G=1532.0/P=2555.8/XT=0.0) | hf>8.5Hz=0.587 [0.641->0.566] deg/s | post_settle_vel=1.543 deg/s | kuo20_clean_APEO_multisine.mot
+  LatEC   : total= 2924.9 (classic= 2027.3 G=943.2/P=1084.1/XT=674.9) | hf>8.5Hz=0.398 [0.447->0.425] deg/s | post_settle_vel=0.943 deg/s | kuo20_clean_LatEC_multisine.mot
+  YawMA   : total= 4380.6 (classic= 3724.3 G=708.0/P=3016.4/XT=621.7) | hf>8.5Hz=0.170 [0.184->0.185] deg/s | post_settle_vel=1.971 deg/s | kuo20_clean_YawMA_multisine.mot
+  PitchMA : total= 3430.8 (classic= 3316.3 G=2260.3/P=1056.0/XT=5.5) | hf>8.5Hz=0.501 [0.518->0.408] deg/s | post_settle_vel=1.318 deg/s | kuo20_clean_PitchMA_multisine.mot
+  RollEC  : total= 3751.6 (classic= 2031.3 G=1669.5/P=361.8/XT=580.8) | hf>8.5Hz=0.940 [1.131->1.129] deg/s | post_settle_vel=1.715 deg/s | kuo20_clean_RollEC_multisine.mot
+[PLOT] Saved /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/results/kuo20_5axis_sub5k_clean_bode.png
+[TRUBA SUB2800 DEBUG56] Running Layer 9 sensory reweighting unit test...
+[LAYER 9] Launching 9 Mode-4 sensory reweighting verification runs (9 workers)...
+
+=== B36.1: 5-CONDITION SEPARATION (t >= 3.0 s, Mode 4) ===
+Condition  E_trunk(deg)  E_lin(m/s2)  mean_s_rw    w_VCR    w_CCR   Abrt
+APEO              0.552        1.812     0.0019    1.000    1.000  False
+LatEC             0.683        1.073     0.0088    1.000    1.000  False
+YawMA             0.233        0.150     0.0011    1.000    1.000  False
+PitchMA           2.225        0.291     0.8138    1.015    0.972  False
+RollEC            2.459        1.025     0.5057    1.010    0.983  False
+
+=== CHECK SUMMARY ===
+  [FAIL] B36.1_separation_5_conditions: s_trans_max=0.0088, s_tilt_min=0.5057, ratio=57.47x (req: trans/yaw s_rw<0.10, PitchMA/RollEC s_rw>0.55, ratio>=5.0)
+  [PASS] B36.2_continuous_monotonic_ramp: s_0.5=0.0000, s_4.0=0.9941, max|ds/dt|=1.082/s (req: s(<=0.5s)<0.05, s(4s)>0.70, max|ds/dt|<5.0/s)
+  [PASS] B36.3_no_vanishing_parameters: min_w_VCR=1.000, min_w_CCR=0.966 (req: min(w_VCR)>=1.0, min(w_CCR)>=0.30)
+  [PASS] B36.4_translation_invariance: apeo_p_rms_diff=0.0419 deg (req: APEO p_rms_diff < 0.35 deg)
+  [DIAG B36.5] PitchMA p_glob_rms: off=5.937 -> on=2.491 deg | RollEC r_glob_rms: off=4.428 -> on=3.103 deg
+[DONE] Saved /arf/scratch/uoguzman/HeadNeck_Control_w_Sensors_Opensim4_6/logs/layer9_sensory_reweighting.json (all_passed=False, wall=239.1s)

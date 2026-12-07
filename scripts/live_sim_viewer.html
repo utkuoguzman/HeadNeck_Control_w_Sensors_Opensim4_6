@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kuo20DOF Live 3D Neural & Biomechanics Viewer</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three.module.min.js",
+    "three/addons/controls/OrbitControls.js": "/vendor/OrbitControls.js"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111827;
+    --panel2: #1e293b;
+    --border: #2b3952;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --cyan: #22d3ee;
+    --amber: #f59e0b;
+    --green: #22c55e;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, Segoe UI, system-ui, -apple-system, sans-serif;
+    font-size: 12px;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #topbar {
+    height: 44px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .brand { font-weight: 700; color: var(--accent); letter-spacing: 0.3px; margin-right: 6px; white-space: nowrap; }
+  #tabs { display: flex; align-items: center; gap: 6px; overflow-x: auto; flex: 1; }
+  .tab {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-size: 11.5px;
+  }
+  .tab.active { border-color: var(--accent); background: #0f2942; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .dot.done { background: var(--muted); }
+  .mode-group { display: flex; gap: 4px; align-items: center; }
+  .btn {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.active { background: #0e3a5c; border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.live-btn { border-color: #166534; background: #14532d; color: #bbf7d0; font-weight: 600; }
+  .btn.scrub-btn { border-color: #92400e; background: #78350f; color: #fde68a; font-weight: 600; }
+  #main {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    position: relative;
+  }
+  #sidebar {
+    width: 300px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+  }
+  .card h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--accent);
+    margin-bottom: 7px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+  .row label { display: flex; align-items: center; gap: 5px; cursor: pointer; font-size: 11.5px; }
+  .pill-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .vpill {
+    padding: 3px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: #0f172a;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .vpill.on { border-color: var(--amber); background: #451a03; color: #fef3c7; }
+  .vpill.skull.on { border-color: var(--accent); background: #0c4a6e; color: #e0f2fe; }
+  #viewport-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    position: relative;
+  }
+  #canvas-wrap { flex: 1; position: relative; min-height: 0; }
+  #hud-att {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 11px;
+    min-width: 245px;
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+  }
+  .hud-title { font-weight: 700; font-size: 11px; color: var(--cyan); margin-bottom: 5px; letter-spacing: 0.4px; }
+  .hud-kv { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; margin-bottom: 2px; }
+  .hud-k { color: var(--muted); }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+  #chart-drawer {
+    height: 128px;
+    background: #0d1526;
+    border-top: 1px solid var(--border);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  #chart-drawer.collapsed { display: none; }
+  #chart-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #timeline {
+    height: 46px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  #scrub {
+    flex: 1;
+    accent-color: var(--accent);
+    cursor: pointer;
+    height: 6px;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  select, input[type=range] { accent-color: var(--accent); }
+  select {
+    background: #0f172a;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 5px;
+    font-size: 11px;
+  }
+  .wrench-table { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 4px; }
+  .wrench-table th, .wrench-table td { text-align: right; padding: 2px 4px; border-bottom: 1px solid #1e293b; }
+  .wrench-table th:first-child, .wrench-table td:first-child { text-align: left; }
+  #empty-banner {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    pointer-events: none; color: var(--muted); font-size: 13px; text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <span class="brand">Kuo20DOF Live Viewer</span>
+  <div id="tabs"></div>
+  <div class="row" style="margin:0;">
+    <span style="color:var(--muted);font-size:11px;">Ghost Diff:</span>
+    <select id="cmp-select"><option value="">None</option></select>
+  </div>
+  <div class="mode-group">
+    <button class="btn active" data-mode="1" title="Hotkey 1">1 Full</button>
+    <button class="btn" data-mode="2" title="Hotkey 2">2 Head-Only</button>
+    <button class="btn" data-mode="3" title="Hotkey 3">3 Sagittal X-Ray</button>
+    <button class="btn" data-mode="4" title="Hotkey 4">4 Nuclei + Chart</button>
+  </div>
+</div>
+
+<div id="main">
+  <div id="sidebar">
+    <div class="card">
+      <h3>Forces & Torques on Bodies
+        <span>
+          <button class="btn" id="btn-skull-only" style="padding:2px 5px;font-size:10px;">Skull Only</button>
+          <button class="btn" id="btn-all-verts" style="padding:2px 5px;font-size:10px;">All C1-C7</button>
+        </span>
+      </h3>
+      <div class="pill-grid" id="vert-pills"></div>
+      <div style="margin-top:8px; border-top:1px solid var(--border); padding-top:6px;">
+        <div class="row"><label><input type="checkbox" id="chk-torq-vcr" checked /><span class="swatch" style="background:#38bdf8"></span>VCR (MVN/LVN)</label><span class="mono" id="val-vcr">0.00</span></div>
+        <div class="row"><label><input type="checkbox" id="chk-torq-sv" checked /><span class="swatch" style="background:#2dd4bf"></span>Spinovest C5-T1</label><span class="mono" id="val-sv">0.00</span></div>
+        <div class="row"><label><input type="checkbox" id="chk-torq-ccr" checked /><span class="swatch" style="background:#fb923c"></span>CCR (Lamina VIII)</label><span class="mono" id="val-ccr">0.00</span></div>
+        <div class="row"><label><input type="checkbox" id="chk-torq-prf" checked /><span class="swatch" style="background:#f43f5e"></span>PRF/MRF Reticular</label><span class="mono" id="val-prf">0.00</span></div>
+        <div class="row"><label><input type="checkbox" id="chk-torq-vol" /><span class="swatch" style="background:#a855f7"></span>Voluntary (SC/Cort)</label><span class="mono" id="val-vol">0.00</span></div>
+        <div class="row"><label><input type="checkbox" id="chk-torq-qp" /><span class="swatch" style="background:#22c55e"></span>Delivered QP</label><span class="mono" id="val-qp">0.00</span></div>
+        <div class="row"><label><input type="checkbox" id="chk-jnt-f" checked /><span class="swatch" style="background:#ef4444"></span>Joint Reaction F [N]</label><label><input type="checkbox" id="chk-jnt-t" checked /><span class="swatch" style="background:#eab308"></span>τ [Nm]</label></div>
+        <div class="row"><span>Arrow Scale</span><input type="range" id="arrow-scale" min="0.2" max="3.0" step="0.1" value="1.0" style="width:130px" /></div>
+      </div>
+      <table class="wrench-table mono" id="wrench-table">
+        <thead><tr><th>Body</th><th>|F| N</th><th>Fx,Fy,Fz</th><th>|τ| Nm</th></tr></thead>
+        <tbody id="wrench-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>State-Estimation Ghosts</h3>
+      <div class="row"><label><input type="checkbox" id="chk-ghost-vest" checked /><span class="swatch" style="background:#22d3ee"></span>Vestibular Skull (Mahony)</label></div>
+      <div class="row"><span>Cyan Ghost Opacity</span><input type="range" id="vest-opacity" min="0" max="1" step="0.05" value="0.38" style="width:120px" /></div>
+      <div class="row"><label><input type="checkbox" id="chk-ghost-pos" />Include Est Pos Drift (obs_pos)</label></div>
+      <div class="row"><label><input type="checkbox" id="chk-sc-axes" checked /><span class="swatch" style="background:#facc15"></span>SC Target Axes (port_sc)</label></div>
+      <div class="row"><label><input type="checkbox" id="chk-ghost-cun" /><span class="swatch" style="background:#f59e0b"></span>Cuneate Spine Ghost (C1-C7)</label></div>
+      <div class="row"><span>Amber Ghost Opacity</span><input type="range" id="cun-opacity" min="0" max="1" step="0.05" value="0.32" style="width:120px" /></div>
+      <div class="row" id="head-frame-row" style="display:none;"><span>Head-Only Ref Frame</span>
+        <select id="head-ref-frame"><option value="world">World Frame</option><option value="trunk">Trunk Frame</option></select>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Anatomy & Coloring</h3>
+      <div class="row"><label><input type="checkbox" id="chk-muscles" checked />96 Muscles</label>
+        <select id="muscle-color-mode">
+          <option value="act">Activation (a)</option>
+          <option value="lag">Phase Lag (u - a)</option>
+          <option value="force">Tension (F / Fmax)</option>
+        </select>
+      </div>
+      <div class="row"><label><input type="checkbox" id="chk-wraps" checked />Wrap Cylinders (C3/C4/C5)</label></div>
+      <div class="row"><span>Bone Opacity</span><input type="range" id="bone-opacity" min="0.15" max="1.0" step="0.05" value="1.0" style="width:130px" /></div>
+    </div>
+  </div>
+
+  <div id="viewport-col">
+    <div id="canvas-wrap">
+      <div id="empty-banner">Waiting for local simulation stream on <span class="mono" style="margin-left:4px">ws://127.0.0.1</span>...<br/>Run any script with <span class="mono">--live-view</span> or <span class="mono">python scripts/live_sim_viewer.py --demo v2_sled_3g --open-browser</span></div>
+      <div id="hud-att">
+        <div class="hud-title">HEAD ATTITUDE & OBSERVER TELEMETRY</div>
+        <div class="hud-kv mono"><span class="hud-k">True (R,Y,P)°</span><span id="hud-true">0.00, 0.00, 0.00</span></div>
+        <div class="hud-kv mono"><span class="hud-k">Est  (R,Y,P)°</span><span id="hud-est" style="color:var(--cyan)">0.00, 0.00, 0.00</span></div>
+        <div class="hud-kv mono"><span class="hud-k">SO(3) Err</span><span id="hud-err" style="color:var(--amber);font-weight:700">0.000°</span></div>
+        <div class="hud-kv mono"><span class="hud-k">w_oto_rw / s_rw</span><span id="hud-rw">1.000 / 0.000</span></div>
+        <div class="hud-kv mono"><span class="hud-k">BG Gates</span><span id="hud-bg">0.00, 0.00, 0.00</span></div>
+      </div>
+    </div>
+    <div id="chart-drawer">
+      <canvas id="chart-canvas"></canvas>
+    </div>
+    <div id="timeline">
+      <button class="btn live-btn" id="btn-follow" title="Snap back to live tail">● LIVE</button>
+      <button class="btn" id="btn-step-back" title="ArrowLeft">◀</button>
+      <input type="range" id="scrub" min="0" max="0" value="0" step="1" />
+      <button class="btn" id="btn-step-fwd" title="ArrowRight">▶</button>
+      <span class="mono" id="time-label" style="min-width:155px;text-align:right;">t = 0.000 / 0.000 s (0)</span>
+      <button class="btn" id="btn-chart-toggle">Chart</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const VERTEBRAE = ['skull', 'cerv1', 'cerv2', 'cerv3', 'cerv4', 'cerv5', 'cerv6', 'cerv7', 'hyoid'];
+const VERTEBRA_LABELS = { skull:'Skull', cerv1:'C1', cerv2:'C2', cerv3:'C3', cerv4:'C4', cerv5:'C5', cerv6:'C6', cerv7:'C7', hyoid:'Hyoid' };
+const activeWrenchBodies = new Set(['skull']);
+const NECK_ONLY_HIDE = new Set(['spine','ribcage','lscapula','rscapula','lclavicle','rclavicle','cerv7','cerv6','cerv5','cerv4','cerv3','cerv2','cerv1','hyoid']);
+
+const state = {
+  runs: new Map(),
+  activeRunId: null,
+  compareRunId: '',
+  followLive: true,
+  cursorIdx: 0,
+  viewMode: 1,
+  meshLoaded: false,
+  sceneMeta: null,
+};
+
+// --- DOM setup for vertebra pills ---
+const vertPillsEl = document.getElementById('vert-pills');
+for (const vb of VERTEBRAE) {
+  const b = document.createElement('button');
+  b.className = 'vpill' + (vb === 'skull' ? ' skull' : '') + (activeWrenchBodies.has(vb) ? ' on' : '');
+  b.textContent = VERTEBRA_LABELS[vb];
+  b.dataset.body = vb;
+  b.onclick = () => {
+    if (activeWrenchBodies.has(vb)) activeWrenchBodies.delete(vb); else activeWrenchBodies.add(vb);
+    b.classList.toggle('on', activeWrenchBodies.has(vb));
+    renderCurrentFrame();
+  };
+  vertPillsEl.appendChild(b);
+}
+function syncVertPills() {
+  for (const el of vertPillsEl.querySelectorAll('.vpill')) {
+    el.classList.toggle('on', activeWrenchBodies.has(el.dataset.body));
+  }
+}
+document.getElementById('btn-skull-only').onclick = () => {
+  activeWrenchBodies.clear(); activeWrenchBodies.add('skull'); syncVertPills(); renderCurrentFrame();
+};
+document.getElementById('btn-all-verts').onclick = () => {
+  for (const v of VERTEBRAE) activeWrenchBodies.add(v); syncVertPills(); renderCurrentFrame();
+};
+
+// --- Three.js Scene ---
+const wrapEl = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setClearColor(0x0b1120, 1);
+wrapEl.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 20.0);
+camera.position.set(0.45, 0.42, 0.55);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(0.0, 0.34, 0.0);
+
+scene.add(new THREE.AmbientLight(0xcbd5e1, 0.65));
+const dir1 = new THREE.DirectionalLight(0xffffff, 0.95); dir1.position.set(1.5, 2.5, 2.0); scene.add(dir1);
+const dir2 = new THREE.DirectionalLight(0x93c5fd, 0.45); dir2.position.set(-1.5, 0.5, -1.5); scene.add(dir2);
+
+const grid = new THREE.GridHelper(2.0, 20, 0x334155, 0x1e293b);
+scene.add(grid);
+
+const trueGroup = new THREE.Group();
+const ghostVestGroup = new THREE.Group();
+const ghostCunGroup = new THREE.Group();
+const compareGroup = new THREE.Group();
+const wrapGroup = new THREE.Group();
+const arrowsGroup = new THREE.Group();
+scene.add(trueGroup, ghostVestGroup, ghostCunGroup, compareGroup, wrapGroup, arrowsGroup);
+
+// Body meshes lookup
+const bodyGroups = new Map();
+const bodyMatsList = [];
+let vestSkullObj = null;
+let vestAxesObj = null;
+let trueAxesObj = null;
+let scAxesObj = null;
+const cunGroups = new Map();
+const cmpGroups = new Map();
+const wrapMeshes = [];
+
+// Muscle InstancedMesh (up to 96 * 8 = 768 segments)
+const MAX_MUS_SEGS = 900;
+const musGeom = new THREE.CylinderGeometry(0.0020, 0.0020, 1.0, 6);
+const musMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.05 });
+const musInst = new THREE.InstancedMesh(musGeom, musMat, MAX_MUS_SEGS);
+musInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+musInst.count = 0;
+musInst.frustumCulled = false;
+scene.add(musInst);
+
+// Arrow pool
+const arrowPool = new Map();
+function getArrow(key, hexColor) {
+  if (arrowPool.has(key)) return arrowPool.get(key);
+  const arr = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 0.1, hexColor, 0.022, 0.011);
+  arrowsGroup.add(arr);
+  arrowPool.set(key, arr);
+  return arr;
+}
+function hideAllArrows() {
+  for (const arr of arrowPool.values()) arr.visible = false;
+}
+function setArrowVec(key, hexColor, originArr, vecArr, scalePerUnit, maxLen = 0.45) {
+  const vx = vecArr[0], vy = vecArr[1], vz = vecArr[2];
+  const mag = Math.hypot(vx, vy, vz);
+  const arr = getArrow(key, hexColor);
+  if (mag < 1e-6) { arr.visible = false; return mag; }
+  const len = Math.min(maxLen, Math.max(0.015, mag * scalePerUnit));
+  arr.position.set(originArr[0], originArr[1], originArr[2]);
+  arr.setDirection(new THREE.Vector3(vx / mag, vy / mag, vz / mag));
+  arr.setLength(len, Math.min(0.032, len * 0.28), Math.min(0.016, len * 0.14));
+  arr.visible = true;
+  return mag;
+}
+
+function b64ToTyped(b64, TypedArr) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TypedArr(bytes.buffer);
+}
+
+function makeThreeGeom(mdata) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(b64ToTyped(mdata.pos_b64, Float32Array), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(b64ToTyped(mdata.nrm_b64, Float32Array), 3));
+  g.setIndex(new THREE.BufferAttribute(b64ToTyped(mdata.idx_b64, Uint32Array), 1));
+  return g;
+}
+
+function makeAxesTriad(len = 0.11, colorOverride = null) {
+  const grp = new THREE.Group();
+  const cols = colorOverride ? [colorOverride, colorOverride, colorOverride] : [0xef4444, 0x22c55e, 0x3b82f6];
+  const dirs = [new THREE.Vector3(1,0,0), new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,1)];
+  for (let i = 0; i < 3; i++) {
+    grp.add(new THREE.ArrowHelper(dirs[i], new THREE.Vector3(), len, cols[i], len * 0.22, len * 0.1));
+  }
+  return grp;
+}
+
+let vestGhostMat = null;
+let cunGhostMat = null;
+
+function buildSceneMeshes(scenePayload) {
+  if (state.meshLoaded) return;
+  state.meshLoaded = true;
+  state.sceneMeta = scenePayload;
+
+  const geoms = new Map();
+  for (const [key, mdata] of Object.entries(scenePayload.meshes)) {
+    geoms.set(key, makeThreeGeom(mdata));
+  }
+  vestGhostMat = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee, emissive: 0x083344, roughness: 0.35, transparent: true, opacity: 0.38, depthWrite: false
+  });
+  cunGhostMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b, emissive: 0x451a03, roughness: 0.4, transparent: true, opacity: 0.32, depthWrite: false
+  });
+  const cmpMat = new THREE.MeshStandardMaterial({
+    color: 0xc084fc, roughness: 0.45, transparent: true, opacity: 0.30, depthWrite: false
+  });
+
+  for (const b of scenePayload.bodies) {
+    const grp = new THREE.Group();
+    grp.name = b.name;
+    for (const bm of b.meshes) {
+      const g = geoms.get(bm.key);
+      if (!g) continue;
+      let col = 0xe7dccb;
+      if (bm.key.includes('sclera')) col = 0xf8fafc;
+      else if (bm.key.includes('pupil')) col = 0x0f172a;
+      else if (b.name === 'hyoid') col = 0xfbbf24;
+      const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.55, metalness: 0.06, transparent: true, opacity: 1.0 });
+      bodyMatsList.push(mat);
+      const msh = new THREE.Mesh(g, mat);
+      msh.scale.set(bm.scale[0], bm.scale[1], bm.scale[2]);
+      grp.add(msh);
+    }
+    if (b.name === 'skull') {
+      trueAxesObj = makeAxesTriad(0.12, null);
+      trueAxesObj.visible = false;
+      grp.add(trueAxesObj);
+
+      // Build Vestibular Cyan ghost skull
+      const vg = new THREE.Group();
+      for (const bm of b.meshes) {
+        const g = geoms.get(bm.key);
+        if (!g || bm.key.includes('sclera') || bm.key.includes('pupil')) continue;
+        const msh = new THREE.Mesh(g, vestGhostMat);
+        msh.scale.set(bm.scale[0], bm.scale[1], bm.scale[2]);
+        vg.add(msh);
+      }
+      vestAxesObj = makeAxesTriad(0.13, 0x22d3ee);
+      vg.add(vestAxesObj);
+      ghostVestGroup.add(vg);
+      vestSkullObj = vg;
+
+      scAxesObj = makeAxesTriad(0.14, 0xfacc15);
+      ghostVestGroup.add(scAxesObj);
+    }
+    trueGroup.add(grp);
+    bodyGroups.set(b.name, grp);
+
+    // Build Cuneate spine ghost meshes (cerv7..cerv1, skull)
+    if (b.name === 'skull' || b.name.startsWith('cerv')) {
+      const cg = new THREE.Group();
+      for (const bm of b.meshes) {
+        const g = geoms.get(bm.key);
+        if (!g || bm.key.includes('sclera') || bm.key.includes('pupil')) continue;
+        const msh = new THREE.Mesh(g, cunGhostMat);
+        msh.scale.set(bm.scale[0], bm.scale[1], bm.scale[2]);
+        cg.add(msh);
+      }
+      ghostCunGroup.add(cg);
+      cunGroups.set(b.name, cg);
+    }
+
+    // Compare ghost run meshes
+    const cmg = new THREE.Group();
+    for (const bm of b.meshes) {
+      const g = geoms.get(bm.key);
+      if (!g) continue;
+      const msh = new THREE.Mesh(g, cmpMat);
+      msh.scale.set(bm.scale[0], bm.scale[1], bm.scale[2]);
+      cmg.add(msh);
+    }
+    compareGroup.add(cmg);
+    cmpGroups.set(b.name, cmg);
+  }
+  ghostCunGroup.visible = false;
+  compareGroup.visible = false;
+
+  // Wrap cylinders (OpenSim local Z-axis cylinder -> Three.js Y-axis cylinder rotated X +pi/2)
+  for (const w of (scenePayload.wraps || [])) {
+    const cg = new THREE.CylinderGeometry(w.radius, w.radius, w.length, 24, 1, true);
+    cg.rotateX(Math.PI * 0.5);
+    const cm = new THREE.MeshStandardMaterial({
+      color: w.name.includes('ext') ? 0xf59e0b : 0x06b6d4,
+      roughness: 0.35, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false
+    });
+    const wm = new THREE.Mesh(cg, cm);
+    wm.position.set(w.translation[0], w.translation[1], w.translation[2]);
+    wm.rotation.set(w.xyz_body_rotation[0], w.xyz_body_rotation[1], w.xyz_body_rotation[2], 'XYZ');
+    const parentBody = bodyGroups.get(w.body);
+    if (parentBody) {
+      parentBody.add(wm);
+      wrapMeshes.push(wm);
+    }
+  }
+}
+
+function colorRampAct(t) {
+  const x = Math.max(0, Math.min(1, t));
+  if (x < 0.5) {
+    const s = x * 2.0;
+    return new THREE.Color(0.15 + 0.70 * s, 0.45 + 0.45 * s, 0.95 - 0.65 * s);
+  }
+  const s = (x - 0.5) * 2.0;
+  return new THREE.Color(0.85 + 0.14 * s, 0.90 - 0.75 * s, 0.30 - 0.22 * s);
+}
+
+function colorRampLag(lag) {
+  const s = Math.max(-1, Math.min(1, lag / 0.25));
+  if (s >= 0) return new THREE.Color(0.55 + 0.45 * s, 0.55 - 0.35 * s, 0.55 + 0.25 * s);
+  const k = -s;
+  return new THREE.Color(0.55 - 0.40 * k, 0.55 + 0.30 * k, 0.55 + 0.40 * k);
+}
+
+const _up = new THREE.Vector3(0, 1, 0);
+const _pA = new THREE.Vector3();
+const _pB = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _mid = new THREE.Vector3();
+const _qSeg = new THREE.Quaternion();
+const _scl = new THREE.Vector3();
+const _mat4 = new THREE.Matrix4();
+
+function updateMuscles(frame) {
+  const show = document.getElementById('chk-muscles').checked && state.viewMode !== 2;
+  musInst.visible = show;
+  if (!show || !frame.muscles) { musInst.count = 0; return; }
+  const mode = document.getElementById('muscle-color-mode').value;
+  let count = 0;
+  for (const m of frame.muscles) {
+    const pts = m.pts;
+    if (!pts || pts.length < 2) continue;
+    let c;
+    if (mode === 'act') c = colorRampAct(m.a);
+    else if (mode === 'lag') c = colorRampLag(m.lag);
+    else c = colorRampAct(m.f);
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (count >= MAX_MUS_SEGS) break;
+      _pA.set(pts[i][0], pts[i][1], pts[i][2]);
+      _pB.set(pts[i+1][0], pts[i+1][1], pts[i+1][2]);
+      _dir.subVectors(_pB, _pA);
+      const len = _dir.length();
+      if (len < 1e-6) continue;
+      _mid.addVectors(_pA, _pB).multiplyScalar(0.5);
+      _qSeg.setFromUnitVectors(_up, _dir.divideScalar(len));
+      const rScale = 0.8 + 0.9 * Math.min(1, m.a);
+      _scl.set(rScale, len, rScale);
+      _mat4.compose(_mid, _qSeg, _scl);
+      musInst.setMatrixAt(count, _mat4);
+      musInst.setColorAt(count, c);
+      count++;
+    }
+  }
+  musInst.count = count;
+  musInst.instanceMatrix.needsUpdate = true;
+  if (musInst.instanceColor) musInst.instanceColor.needsUpdate = true;
+}
+
+function applyPoseDict(groupsMap, poses) {
+  if (!poses) return;
+  for (const [bn, p7] of Object.entries(poses)) {
+    const g = groupsMap.get(bn);
+    if (!g) continue;
+    g.position.set(p7[0], p7[1], p7[2]);
+    g.quaternion.set(p7[3], p7[4], p7[5], p7[6]);
+  }
+}
+
+function findFrameAtTime(frames, tTarget) {
+  if (!frames || frames.length === 0) return null;
+  let lo = 0, hi = frames.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (frames[mid].t < tTarget) lo = mid + 1; else hi = mid;
+  }
+  return frames[lo];
+}
+
+function renderCurrentFrame() {
+  const run = state.runs.get(state.activeRunId);
+  if (!run || run.frames.length === 0 || !state.meshLoaded) return;
+  document.getElementById('empty-banner').style.display = 'none';
+  const idx = Math.max(0, Math.min(run.frames.length - 1, state.cursorIdx));
+  const f = run.frames[idx];
+
+  // Body transforms
+  applyPoseDict(bodyGroups, f.bodies);
+  for (const [bn, g] of bodyGroups.entries()) {
+    g.visible = (state.viewMode !== 2) || !NECK_ONLY_HIDE.has(bn);
+  }
+  const headTrunkMode = (state.viewMode === 2) && (document.getElementById('head-ref-frame').value === 'trunk') && Boolean(f.bodies.spine && f.bodies.skull);
+  if (headTrunkMode) {
+    const sp = f.bodies.spine;
+    const sk = f.bodies.skull;
+    const qSpInv = new THREE.Quaternion(sp[3], sp[4], sp[5], sp[6]).invert();
+    const pRel = new THREE.Vector3(sk[0] - sp[0], sk[1] - sp[1], sk[2] - sp[2]).applyQuaternion(qSpInv);
+    const qSkRel = qSpInv.clone().multiply(new THREE.Quaternion(sk[3], sk[4], sk[5], sk[6]));
+    const sg = bodyGroups.get('skull');
+    if (sg) { sg.position.copy(pRel); sg.quaternion.copy(qSkRel); }
+  }
+  const boneAlpha = state.viewMode === 3 ? Math.min(0.45, parseFloat(document.getElementById('bone-opacity').value)) : parseFloat(document.getElementById('bone-opacity').value);
+  for (const mat of bodyMatsList) {
+    mat.opacity = boneAlpha;
+    mat.depthWrite = boneAlpha > 0.95;
+  }
+  const showWraps = document.getElementById('chk-wraps').checked && state.viewMode !== 2;
+  for (const wm of wrapMeshes) wm.visible = showWraps;
+
+  // Mode 2 Head-only axis & camera target lock
+  if (trueAxesObj) trueAxesObj.visible = (state.viewMode === 2);
+  if (state.viewMode === 2 && f.bodies.skull) {
+    const sg = bodyGroups.get('skull');
+    const sp = sg ? sg.position : new THREE.Vector3(f.bodies.skull[0], f.bodies.skull[1], f.bodies.skull[2]);
+    controls.target.set(sp.x, sp.y + 0.02, sp.z);
+  }
+
+  // Vestibular Cyan Ghost Skull
+  const gvOn = document.getElementById('chk-ghost-vest').checked;
+  ghostVestGroup.visible = gvOn;
+  if (gvOn && vestSkullObj && f.ghost_vest) {
+    vestGhostMat.opacity = parseFloat(document.getElementById('vest-opacity').value);
+    const useDrift = document.getElementById('chk-ghost-pos').checked && state.viewMode !== 2;
+    const pos = useDrift ? f.ghost_vest.pos_with_drift : f.ghost_vest.pos_att_only;
+    if (headTrunkMode && f.bodies.spine) {
+      const sp = f.bodies.spine;
+      const qSpInv = new THREE.Quaternion(sp[3], sp[4], sp[5], sp[6]).invert();
+      const sg = bodyGroups.get('skull');
+      vestSkullObj.position.copy(sg.position);
+      vestSkullObj.quaternion.copy(qSpInv.clone().multiply(new THREE.Quaternion(f.ghost_vest.quat[0], f.ghost_vest.quat[1], f.ghost_vest.quat[2], f.ghost_vest.quat[3])));
+      if (scAxesObj) {
+        const sq = f.ghost_vest.sc_quat;
+        scAxesObj.position.copy(sg.position);
+        scAxesObj.quaternion.copy(qSpInv.clone().multiply(new THREE.Quaternion(sq[0], sq[1], sq[2], sq[3])));
+      }
+    } else {
+      vestSkullObj.position.set(pos[0], pos[1], pos[2]);
+      vestSkullObj.quaternion.set(f.ghost_vest.quat[0], f.ghost_vest.quat[1], f.ghost_vest.quat[2], f.ghost_vest.quat[3]);
+      if (scAxesObj) {
+        scAxesObj.position.set(pos[0], pos[1], pos[2]);
+        const sq = f.ghost_vest.sc_quat;
+        scAxesObj.quaternion.set(sq[0], sq[1], sq[2], sq[3]);
+      }
+    }
+    vestAxesObj.visible = (state.viewMode === 2);
+    if (scAxesObj) {
+      scAxesObj.visible = document.getElementById('chk-sc-axes').checked && state.viewMode === 2;
+    }
+  }
+
+  // Cuneate Spine Ghost
+  const gcOn = document.getElementById('chk-ghost-cun').checked && state.viewMode !== 2;
+  ghostCunGroup.visible = gcOn;
+  if (gcOn && f.ghost_cun) {
+    cunGhostMat.opacity = parseFloat(document.getElementById('cun-opacity').value);
+    applyPoseDict(cunGroups, f.ghost_cun);
+  }
+
+  // Ghost Compare Run
+  const cmpRun = state.compareRunId ? state.runs.get(state.compareRunId) : null;
+  compareGroup.visible = Boolean(cmpRun && cmpRun.frames.length > 0 && state.viewMode !== 2);
+  if (compareGroup.visible) {
+    const cf = findFrameAtTime(cmpRun.frames, f.t);
+    if (cf) applyPoseDict(cmpGroups, cf.bodies);
+  }
+
+  // Muscles
+  updateMuscles(f);
+
+  // Wrench Arrows (Skull default + individual vertebra toggles)
+  hideAllArrows();
+  const aScale = parseFloat(document.getElementById('arrow-scale').value);
+  const wSkull = f.vertebra_wrenches_W?.skull;
+  const skOrigin = wSkull ? wSkull.p : (f.bodies.skull ? f.bodies.skull.slice(0,3) : [0,0.4,0]);
+  const stMap = [
+    ['vcr', 'chk-torq-vcr', 'val-vcr', 0x38bdf8],
+    ['spinovest', 'chk-torq-sv', 'val-sv', 0x2dd4bf],
+    ['ccr', 'chk-torq-ccr', 'val-ccr', 0xfb923c],
+    ['prf_mrf', 'chk-torq-prf', 'val-prf', 0xf43f5e],
+    ['vol', 'chk-torq-vol', 'val-vol', 0xa855f7],
+    ['qp_deliv', 'chk-torq-qp', 'val-qp', 0x22c55e],
+  ];
+  if (f.skull_torques_W) {
+    for (const [k, chkId, valId, col] of stMap) {
+      const vec = f.skull_torques_W[k] || [0,0,0];
+      const mag = Math.hypot(vec[0], vec[1], vec[2]);
+      document.getElementById(valId).textContent = mag.toFixed(2);
+      if (activeWrenchBodies.has('skull') && document.getElementById(chkId).checked) {
+        setArrowVec(`sk_${k}`, col, skOrigin, vec, 0.045 * aScale);
+      }
+    }
+  }
+  const showJF = document.getElementById('chk-jnt-f').checked;
+  const showJT = document.getElementById('chk-jnt-t').checked;
+  const tbody = document.getElementById('wrench-tbody');
+  let tblHtml = '';
+  if (f.vertebra_wrenches_W) {
+    for (const vb of VERTEBRAE) {
+      if (!activeWrenchBodies.has(vb)) continue;
+      if (state.viewMode === 2 && vb !== 'skull') continue;
+      const vw = f.vertebra_wrenches_W[vb];
+      if (!vw) continue;
+      const fMag = Math.hypot(vw.F[0], vw.F[1], vw.F[2]);
+      const tMag = Math.hypot(vw.T[0], vw.T[1], vw.T[2]);
+      if (showJF) setArrowVec(`jf_${vb}`, 0xef4444, vw.p, vw.F, 0.0014 * aScale);
+      if (showJT) setArrowVec(`jt_${vb}`, 0xeab308, vw.p, vw.T, 0.045 * aScale);
+      tblHtml += `<tr><td>${VERTEBRA_LABELS[vb]}</td><td>${fMag.toFixed(1)}</td><td>${vw.F.map(v=>v.toFixed(0)).join(',')}</td><td>${tMag.toFixed(2)}</td></tr>`;
+    }
+  }
+  tbody.innerHTML = tblHtml;
+
+  // HUD
+  const gv = f.ghost_vest || {};
+  document.getElementById('hud-true').textContent = (gv.true_ryp_deg || [0,0,0]).map(v=>v.toFixed(2)).join(', ');
+  document.getElementById('hud-est').textContent = (gv.est_ryp_deg || [0,0,0]).map(v=>v.toFixed(2)).join(', ');
+  document.getElementById('hud-err').textContent = `${(gv.err_deg || 0).toFixed(3)}°`;
+  const tl = f.telemetry || {};
+  document.getElementById('hud-rw').textContent = `${(tl.w_oto_rw ?? 1).toFixed(3)} / ${(tl.s_rw ?? 0).toFixed(3)}`;
+  document.getElementById('hud-bg').textContent = (tl.bg_gates || [0,0,0]).map(v=>v.toFixed(2)).join(', ');
+
+  updateTimelineUI(run, idx);
+  drawStripChart(run, idx);
+}
+
+// --- Rerun / Viser Timeline Slider Semantics ---
+const scrubEl = document.getElementById('scrub');
+const followBtn = document.getElementById('btn-follow');
+const timeLabelEl = document.getElementById('time-label');
+
+function updateTimelineUI(run, idx) {
+  const maxIdx = Math.max(0, run.frames.length - 1);
+  scrubEl.max = String(maxIdx);
+  if (state.followLive) {
+    state.cursorIdx = maxIdx;
+    scrubEl.value = String(maxIdx);
+    followBtn.className = 'btn live-btn';
+    followBtn.textContent = run.status === 'live' ? '● LIVE' : '● END';
+  } else {
+    scrubEl.value = String(idx);
+    followBtn.className = 'btn scrub-btn';
+    followBtn.textContent = '⏸ SCRUB (Follow)';
+  }
+  const tCur = run.frames[idx]?.t ?? 0.0;
+  const tLast = run.frames[maxIdx]?.t ?? 0.0;
+  timeLabelEl.textContent = `t = ${tCur.toFixed(3)} / ${tLast.toFixed(3)} s (${idx + 1}/${run.frames.length})`;
+}
+
+scrubEl.addEventListener('pointerdown', () => { state.followLive = false; });
+scrubEl.addEventListener('input', () => {
+  const run = state.runs.get(state.activeRunId);
+  if (!run) return;
+  const v = parseInt(scrubEl.value, 10) || 0;
+  state.cursorIdx = v;
+  state.followLive = (v >= run.frames.length - 1);
+  renderCurrentFrame();
+});
+followBtn.onclick = () => {
+  const run = state.runs.get(state.activeRunId);
+  state.followLive = true;
+  if (run) state.cursorIdx = Math.max(0, run.frames.length - 1);
+  renderCurrentFrame();
+};
+document.getElementById('btn-step-back').onclick = () => {
+  state.followLive = false;
+  state.cursorIdx = Math.max(0, state.cursorIdx - 1);
+  renderCurrentFrame();
+};
+document.getElementById('btn-step-fwd').onclick = () => {
+  const run = state.runs.get(state.activeRunId);
+  if (!run) return;
+  state.cursorIdx = Math.min(run.frames.length - 1, state.cursorIdx + 1);
+  if (state.cursorIdx >= run.frames.length - 1) state.followLive = true;
+  renderCurrentFrame();
+};
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === ' ') { e.preventDefault(); state.followLive = !state.followLive; renderCurrentFrame(); }
+  else if (e.key === 'ArrowLeft') document.getElementById('btn-step-back').click();
+  else if (e.key === 'ArrowRight') document.getElementById('btn-step-fwd').click();
+  else if (['1','2','3','4'].includes(e.key)) setViewMode(parseInt(e.key, 10));
+});
+
+// --- 2D Strip Chart with click-to-scrub ---
+const chartDrawer = document.getElementById('chart-drawer');
+const chartCanvas = document.getElementById('chart-canvas');
+document.getElementById('btn-chart-toggle').onclick = () => { chartDrawer.classList.toggle('collapsed'); onResize(); };
+chartCanvas.addEventListener('click', (e) => {
+  const run = state.runs.get(state.activeRunId);
+  if (!run || run.frames.length < 2) return;
+  const rect = chartCanvas.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  state.cursorIdx = Math.round(frac * (run.frames.length - 1));
+  state.followLive = (state.cursorIdx >= run.frames.length - 1);
+  renderCurrentFrame();
+});
+
+function drawStripChart(run, idx) {
+  if (chartDrawer.classList.contains('collapsed')) return;
+  const w = chartCanvas.clientWidth, h = chartCanvas.clientHeight;
+  if (w < 10 || h < 10) return;
+  if (chartCanvas.width !== w || chartCanvas.height !== h) { chartCanvas.width = w; chartCanvas.height = h; }
+  const ctx = chartCanvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  const frames = run.frames;
+  if (frames.length < 2) return;
+
+  const series = [
+    { label: 'Err°', col: '#f59e0b', scale: 15.0, fn: f => f.ghost_vest?.err_deg ?? 0 },
+    { label: 'VCR Nm', col: '#38bdf8', scale: 12.0, fn: f => Math.hypot(...(f.skull_torques_W?.vcr || [0,0,0])) },
+    { label: 'CCR Nm', col: '#fb923c', scale: 12.0, fn: f => Math.hypot(...(f.skull_torques_W?.ccr || [0,0,0])) },
+    { label: 'PRF Nm', col: '#f43f5e', scale: 12.0, fn: f => Math.hypot(...(f.skull_torques_W?.prf_mrf || [0,0,0])) },
+    { label: 'w_oto', col: '#22c55e', scale: 1.2, fn: f => f.telemetry?.w_oto_rw ?? 1 },
+  ];
+  for (const s of series) {
+    ctx.strokeStyle = s.col;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < frames.length; i++) {
+      const x = (i / (frames.length - 1)) * w;
+      const y = h - 10 - Math.max(0, Math.min(1, s.fn(frames[i]) / s.scale)) * (h - 24);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  const cx = (idx / Math.max(1, frames.length - 1)) * w;
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+
+  ctx.font = '10.5px monospace';
+  let lx = 8;
+  for (const s of series) {
+    ctx.fillStyle = s.col;
+    ctx.fillText(s.label, lx, 12);
+    lx += 66;
+  }
+}
+
+// --- View Modes ---
+function setViewMode(m) {
+  state.viewMode = m;
+  for (const b of document.querySelectorAll('.mode-group .btn')) {
+    b.classList.toggle('active', parseInt(b.dataset.mode, 10) === m);
+  }
+  document.getElementById('head-frame-row').style.display = (m === 2) ? 'flex' : 'none';
+  if (m === 2) {
+    const run = state.runs.get(state.activeRunId);
+    const sp = run?.frames[state.cursorIdx]?.bodies?.skull || [0, 0.45, 0];
+    camera.position.set(sp[0] + 0.28, sp[1] + 0.08, sp[2] + 0.28);
+    controls.target.set(sp[0], sp[1] + 0.02, sp[2]);
+  } else if (m === 3) {
+    camera.position.set(0.0, 0.34, 0.62);
+    controls.target.set(0.0, 0.34, 0.0);
+  } else if (m === 4) {
+    chartDrawer.classList.remove('collapsed');
+    onResize();
+  }
+  renderCurrentFrame();
+}
+for (const b of document.querySelectorAll('.mode-group .btn')) {
+  b.onclick = () => setViewMode(parseInt(b.dataset.mode, 10));
+}
+
+// Sidebar reactive controls
+for (const id of ['chk-torq-vcr','chk-torq-sv','chk-torq-ccr','chk-torq-prf','chk-torq-vol','chk-torq-qp','chk-jnt-f','chk-jnt-t','arrow-scale','chk-ghost-vest','vest-opacity','chk-ghost-pos','chk-sc-axes','chk-ghost-cun','cun-opacity','chk-muscles','muscle-color-mode','chk-wraps','bone-opacity','head-ref-frame']) {
+  document.getElementById(id).addEventListener('input', renderCurrentFrame);
+}
+
+// --- Tabs & Run Registry ---
+function refreshTabsUI() {
+  const tabsEl = document.getElementById('tabs');
+  const cmpSel = document.getElementById('cmp-select');
+  tabsEl.innerHTML = '';
+  const prevCmp = state.compareRunId;
+  cmpSel.innerHTML = '<option value="">None</option>';
+  for (const [rid, run] of state.runs.entries()) {
+    const btn = document.createElement('button');
+    btn.className = 'tab' + (rid === state.activeRunId ? ' active' : '');
+    btn.innerHTML = `<span class="dot ${run.status === 'finished' ? 'done' : ''}"></span><span>${rid}</span><span class="mono" style="color:var(--muted)">(${run.frames.length})</span>`;
+    btn.onclick = () => {
+      state.activeRunId = rid;
+      state.cursorIdx = Math.max(0, run.frames.length - 1);
+      refreshTabsUI();
+      renderCurrentFrame();
+    };
+    tabsEl.appendChild(btn);
+
+    if (rid !== state.activeRunId) {
+      const opt = document.createElement('option');
+      opt.value = rid; opt.textContent = rid;
+      cmpSel.appendChild(opt);
+    }
+  }
+  cmpSel.value = prevCmp;
+}
+document.getElementById('cmp-select').onchange = (e) => { state.compareRunId = e.target.value; renderCurrentFrame(); };
+
+function ensureRunRecord(rid) {
+  if (!state.runs.has(rid)) {
+    state.runs.set(rid, { run_id: rid, status: 'live', meta: {}, frames: [] });
+    if (!state.activeRunId) state.activeRunId = rid;
+    refreshTabsUI();
+  }
+  return state.runs.get(rid);
+}
+
+async function ensureMeshesLoaded(modelPath) {
+  if (state.meshLoaded) return;
+  const q = modelPath ? `?model_path=${encodeURIComponent(modelPath)}` : '';
+  const res = await fetch(`/api/meshes${q}`);
+  const payload = await res.json();
+  buildSceneMeshes(payload);
+}
+
+// --- Bootstrap History + WebSocket Stream ---
+async function init() {
+  await ensureMeshesLoaded('');
+  const runsResp = await fetch('/api/runs');
+  const runsJson = await runsResp.json();
+  for (const r of (runsJson.runs || [])) {
+    const rec = ensureRunRecord(r.run_id);
+    rec.status = r.status;
+    rec.meta = r.meta || {};
+    const hr = await fetch(`/api/run/${encodeURIComponent(r.run_id)}/history`);
+    const hj = await hr.json();
+    rec.frames = hj.frames || [];
+  }
+  if (state.activeRunId) {
+    const ar = state.runs.get(state.activeRunId);
+    state.cursorIdx = Math.max(0, ar.frames.length - 1);
+    refreshTabsUI();
+    renderCurrentFrame();
+  }
+
+  const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${wsProto}://${location.host}/ws/view`);
+  ws.onmessage = async (ev) => {
+    const msg = JSON.parse(ev.data);
+    const kind = msg.kind;
+    const rid = msg.run_id;
+    if (!rid) return;
+    if (kind === 'run_open') {
+      const rec = ensureRunRecord(rid);
+      rec.status = 'live';
+      rec.frames = [];
+      refreshTabsUI();
+    } else if (kind === 'hello') {
+      const rec = ensureRunRecord(rid);
+      rec.meta = msg.meta || {};
+      await ensureMeshesLoaded(rec.meta.model_path || '');
+      refreshTabsUI();
+    } else if (kind === 'frame') {
+      const rec = ensureRunRecord(rid);
+      rec.status = 'live';
+      rec.frames.push(msg);
+      if (rec.frames.length > 4000) rec.frames.shift();
+      if (rid === state.activeRunId) {
+        if (state.followLive) {
+          state.cursorIdx = rec.frames.length - 1;
+          renderCurrentFrame();
+        } else {
+          // Rerun/Viser mode: extend range without jumping scrubbed frame!
+          updateTimelineUI(rec, state.cursorIdx);
+        }
+      }
+      if (rec.frames.length % 15 === 1) refreshTabsUI();
+    } else if (kind === 'done') {
+      const rec = ensureRunRecord(rid);
+      rec.status = 'finished';
+      refreshTabsUI();
+      if (rid === state.activeRunId) renderCurrentFrame();
+    }
+  };
+}
+
+function onResize() {
+  const w = wrapEl.clientWidth, h = wrapEl.clientHeight;
+  if (w > 0 && h > 0) {
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+init();
+</script>
+</body>
+</html>

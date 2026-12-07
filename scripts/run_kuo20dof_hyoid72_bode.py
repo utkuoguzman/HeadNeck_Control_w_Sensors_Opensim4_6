@@ -46,6 +46,7 @@ for _p in (_ROOT, _SCRIPT_DIR, os.path.join(_ROOT, "util")):
 from cmaes_worker_p22 import CANONICAL_TARGETS, ensure_libraries_loaded
 from scripts.generate_standard_plot import apply_cli_overrides_and_inspect
 from scripts.run_roll_yaw_baseline import (
+    _read_csv_cols,
     build_c2_multisine_spline,
     get_latec_amplitudes,
     get_yawma_amplitudes_deg,
@@ -53,7 +54,7 @@ from scripts.run_roll_yaw_baseline import (
 )
 from scripts.tune_roll_and_yaw import build_c2_zero_offset_spline_yaw
 
-MODEL_20DOF_PATH = os.path.join(_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Kuo20DOF.osim")
+MODEL_20DOF_PATH = os.environ.get("KUO20_MODEL_PATH") or os.path.join(_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Kuo20DOF.osim")
 ART_DIR = r"C:\Users\User\.gemini\antigravity\brain\89fb8d56-9d12-4051-a256-02497ef8d6ae"
 OUT_JSON = os.path.join(_ROOT, "logs", "kuo20dof_hyoid72_bode_summary.json")
 OUT_PNG = os.path.join(_ROOT, "results", "kuo20dof_hyoid72_bode_comparison.png")
@@ -90,16 +91,66 @@ def _unwrap_deg(series_deg: np.ndarray) -> np.ndarray:
     return np.degrees(np.unwrap(np.radians(series_deg)))
 
 
+def _build_t1_pivot_splines(
+    axis: str,
+    freqs: np.ndarray,
+    amps_rad: np.ndarray,
+    phases: np.ndarray,
+    delay: float,
+    ramp_duration: float,
+    target_time: float,
+    p_t1: Tuple[float, float, float] = (-0.0543, 0.3670, 0.0),
+    spline_dt: float = 0.0025,
+) -> Dict[str, Any]:
+    """Build C^2 multisine rotation spline around T1 (cerv7) with zero T1 translation."""
+    theta_spline, _ = build_c2_zero_offset_spline_yaw(
+        freqs, amps_rad, phases, delay, ramp_duration, target_time, spline_dt=spline_dt
+    )
+    x0, y0, z0 = float(p_t1[0]), float(p_t1[1]), float(p_t1[2])
+    n_knots = theta_spline.getSize()
+    tx_spline = osim.SimmSpline()
+    ty_spline = osim.SimmSpline()
+    tz_spline = osim.SimmSpline()
+    for i_k in range(n_knots):
+        t_k = float(theta_spline.getX(i_k))
+        th = float(theta_spline.getY(i_k))
+        c_th = math.cos(th)
+        s_th = math.sin(th)
+        if axis == "pitch":
+            tx_k = x0 - (x0 * c_th - y0 * s_th)
+            ty_k = y0 - (x0 * s_th + y0 * c_th)
+            tx_spline.addPoint(t_k, tx_k)
+            ty_spline.addPoint(t_k, ty_k)
+        elif axis == "roll":
+            ty_k = y0 - (y0 * c_th - z0 * s_th)
+            tz_k = z0 - (y0 * s_th + z0 * c_th)
+            ty_spline.addPoint(t_k, ty_k)
+            tz_spline.addPoint(t_k, tz_k)
+        else:
+            raise ValueError(f"Unsupported T1 pivot axis: {axis}")
+    if axis == "pitch":
+        return {"gndpitch": theta_spline, "spine_tx": tx_spline, "spine_ty": ty_spline}
+    return {"gndroll": theta_spline, "spine_ty": ty_spline, "spine_tz": tz_spline}
+
+
 def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
-    if len(task) == 4:
+    max_wall_s = None
+    if len(task) == 6:
+        tag, mode, overrides, pert_duration_override, return_traces, max_wall_s = task
+    elif len(task) == 5:
+        tag, mode, overrides, pert_duration_override, return_traces = task
+    elif len(task) == 4:
         tag, mode, overrides, pert_duration_override = task
+        return_traces = False
     else:
         tag, mode, overrides = task
         pert_duration_override = 15.0
+        return_traces = False
     t0 = time.time()
     ensure_libraries_loaded()
 
-    model = osim.Model(MODEL_20DOF_PATH)
+    active_model_path = os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH
+    model = osim.Model(active_model_path)
     controller = None
     for i in range(model.getControllerSet().getSize()):
         ctrl = model.updControllerSet().get(i)
@@ -111,6 +162,19 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         raise RuntimeError("HeadNeckNeuralController not found in Kuo20DOF model")
 
     bool_state, false_booleans, bool_banner = apply_cli_overrides_and_inspect(controller, overrides)
+
+    # Hard neck-only isolation: keep GVS, auditory, visual fusion, and eye-head synergy OFF
+    for _off_prop in (
+        "enable_gvs",
+        "enable_auditory_fusion",
+        "enable_visual_fusion",
+        "enable_eye_afferents",
+        "enable_eye_head_synergy",
+        "enable_gaze_ray_priority",
+    ):
+        if controller.hasProperty(_off_prop):
+            osim.PropertyHelper.setValueBool(False, controller.updPropertyByName(_off_prop))
+            bool_state[_off_prop] = False
 
     k_gamma_dyn_raw = osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_dyn"))
     k_gamma_stat_raw = osim.PropertyHelper.getValueDouble(controller.getPropertyByName("K_gamma_stat"))
@@ -144,9 +208,19 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
 
     delay = 0.8
     ramp_duration = 1.5
-    pert_duration = float(pert_duration_override)
-    target_time = delay + pert_duration  # default 15.8 s
+    if pert_duration_override is None or (isinstance(pert_duration_override, str) and pert_duration_override.lower() == "auto"):
+        pert_duration = 20.8 if mode in ("LatEC", "RollEC", "RollEC_T1") else 15.0
+    elif isinstance(pert_duration_override, str) and pert_duration_override.lower() == "fast":
+        pert_duration = 12.5 if mode in ("LatEC", "RollEC", "RollEC_T1") else 9.7
+    else:
+        pert_duration = float(pert_duration_override)
+    if max_wall_s is None:
+        max_wall_s = 1600.0 if pert_duration <= 14.5 else (1900.0 if pert_duration <= 16.0 else 2500.0)
+    else:
+        max_wall_s = float(max_wall_s)
+    target_time = delay + pert_duration  # 21.6 s (LatEC/RollEC) or 15.8 s (APEO/PitchMA/YawMA)
 
+    prescribed_dict: Dict[str, Any] = {}
     if mode == "APEO":
         ordered_targets = sorted(CANONICAL_TARGETS, key=lambda x: x[0])
         freqs = np.array([t[0] for t in ordered_targets], dtype=float)
@@ -156,8 +230,8 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         phases = np.array([math.pi * k * (k - 1) / K for k in range(K)], dtype=float)
         amps_input_unit = np.array([0.0215 * (0.835 / f) / math.sqrt(K) for f in freqs], dtype=float)
         amps_sim_unit = amps_input_unit.copy()
-        prescribed_coord_name = "spine_tx"
         ms_spline, _ = build_c2_multisine_spline(freqs, amps_sim_unit, phases, delay, ramp_duration, target_time)
+        prescribed_dict = {"spine_tx": ms_spline}
     elif mode == "LatEC":
         df_lat, _ = load_aligned_data()
         freqs = np.array(df_lat["Frequency_Hz"], dtype=float)
@@ -167,8 +241,8 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         phases = np.array([math.pi * k * (k - 1) / K for k in range(K)], dtype=float)
         amps_input_unit = np.array(get_latec_amplitudes(freqs), dtype=float)
         amps_sim_unit = amps_input_unit.copy()
-        prescribed_coord_name = "spine_tz"
         ms_spline, _ = build_c2_multisine_spline(freqs, amps_sim_unit, phases, delay, ramp_duration, target_time)
+        prescribed_dict = {"spine_tz": ms_spline}
     elif mode == "YawMA":
         _, df_yaw = load_aligned_data()
         freqs = np.array(df_yaw["Frequency_Hz"], dtype=float)
@@ -178,20 +252,61 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         phases = np.array([math.pi * k * (k - 1) / K for k in range(K)], dtype=float)
         amps_input_unit = np.array(get_yawma_amplitudes_deg(freqs), dtype=float)
         amps_sim_unit = np.radians(amps_input_unit)
-        prescribed_coord_name = "gndyaw"
         ms_spline, _ = build_c2_zero_offset_spline_yaw(freqs, amps_sim_unit, phases, delay, ramp_duration, target_time)
+        prescribed_dict = {"gndyaw": ms_spline}
+    elif mode == "PitchMA":
+        df_pitch = _read_csv_cols(
+            os.path.join(_ROOT, "extracted_data", "Happee_2023", "PitchMA_Fig8", "aligned_PitchMA_Pitch_data.csv")
+        )
+        freqs = np.array(df_pitch["Frequency_Hz"], dtype=float)
+        tgt_gains = np.array(df_pitch["Exp_Pitch_Gain_deg_per_deg"], dtype=float)
+        tgt_phases = np.array(df_pitch["Exp_Pitch_Phase_deg"], dtype=float)
+        K = len(freqs)
+        phases = np.array([math.pi * k * (k - 1) / K for k in range(K)], dtype=float)
+        amps_input_unit = np.array([3.5 * (0.50 / f) / math.sqrt(K) for f in freqs], dtype=float)
+        amps_sim_unit = np.radians(amps_input_unit)
+        prescribed_dict = _build_t1_pivot_splines("pitch", freqs, amps_sim_unit, phases, delay, ramp_duration, target_time)
+    elif mode == "RollEC":
+        df_roll = _read_csv_cols(
+            os.path.join(_ROOT, "extracted_data", "Happee_2023", "RollEC_Fig7", "aligned_RollEC_Roll_data.csv")
+        )
+        freqs = np.array(df_roll["Frequency_Hz"], dtype=float)
+        tgt_gains = np.array(df_roll["Exp_Roll_Gain_deg_per_deg"], dtype=float)
+        tgt_phases = np.array(df_roll["Exp_Roll_Phase_deg"], dtype=float)
+        K = len(freqs)
+        phases = np.array([math.pi * k * (k - 1) / K for k in range(K)], dtype=float)
+        amps_input_unit = np.array([2.5 * (0.50 / f) / math.sqrt(K) for f in freqs], dtype=float)
+        amps_sim_unit = np.radians(amps_input_unit)
+        ms_spline, _ = build_c2_zero_offset_spline_yaw(freqs, amps_sim_unit, phases, delay, ramp_duration, target_time)
+        prescribed_dict = {"gndroll": ms_spline}
+    elif mode == "RollEC_T1":
+        df_roll = _read_csv_cols(
+            os.path.join(_ROOT, "extracted_data", "Happee_2023", "RollEC_Fig7", "aligned_RollEC_Roll_data.csv")
+        )
+        freqs = np.array(df_roll["Frequency_Hz"], dtype=float)
+        tgt_gains = np.array(df_roll["Exp_Roll_Gain_deg_per_deg"], dtype=float)
+        tgt_phases = np.array(df_roll["Exp_Roll_Phase_deg"], dtype=float)
+        K = len(freqs)
+        phases = np.array([math.pi * k * (k - 1) / K for k in range(K)], dtype=float)
+        amps_input_unit = np.array([2.5 * (0.50 / f) / math.sqrt(K) for f in freqs], dtype=float)
+        amps_sim_unit = np.radians(amps_input_unit)
+        prescribed_dict = _build_t1_pivot_splines("roll", freqs, amps_sim_unit, phases, delay, ramp_duration, target_time)
     else:
         raise ValueError(f"Unknown mode: {mode}")
 
-    coord_pert = model.updCoordinateSet().get(prescribed_coord_name)
-    coord_pert.set_locked(False)
-    coord_pert.setDefaultIsPrescribed(True)
-    coord_pert.setPrescribedFunction(ms_spline)
+    pert_coords = []
+    for cname, sp in prescribed_dict.items():
+        cp = model.updCoordinateSet().get(cname)
+        cp.set_locked(False)
+        cp.setDefaultIsPrescribed(True)
+        cp.setPrescribedFunction(sp)
+        pert_coords.append(cp)
 
     state = model.initSystem()
     for c in neck_coords:
         c.setIsPrescribed(state, False)
-    coord_pert.setSpeedValue(state, 0.0)
+    for cp in pert_coords:
+        cp.setSpeedValue(state, 0.0)
 
     model.realizePosition(state)
     skull = model.getBodySet().get("skull")
@@ -246,19 +361,37 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     state.setTime(0.0)
     manager.initialize(state)
 
+    live_streamer = None
+    if os.environ.get("KUO20_LIVE_VIEW") == "1":
+        from scripts.live_sim_viewer import LiveSimStreamer
+        live_streamer = LiveSimStreamer(
+            model, controller,
+            run_name=f"{tag}_{mode}",
+            model_path=active_model_path,
+            port=int(os.environ.get("KUO20_LIVE_PORT", "8765")),
+        )
+        live_streamer.push(state, force=True)
+
     coord_tx = model.getCoordinateSet().get("spine_tx")
     coord_tz = model.getCoordinateSet().get("spine_tz")
+    coord_gndpitch = model.getCoordinateSet().get("gndpitch")
+    coord_gndroll = model.getCoordinateSet().get("gndroll")
     coord_gndyaw = model.getCoordinateSet().get("gndyaw")
 
     step = 0.005
     current_time = 0.0
-    t_list, p_list, r_list, yr_list, yg_list, pert_list = [], [], [], [], [], []
+    t_list, p_list, r_list, yr_list, yg_list, pg_list, rg_list, pert_list = [], [], [], [], [], [], [], []
     max_q_deg = 0.0
     aborted = False
     abort_time_s = float(target_time)
     abort_reason = ""
 
     while current_time < target_time - 1e-12:
+        if (time.time() - t0) > max_wall_s:
+            aborted = True
+            abort_time_s = float(current_time)
+            abort_reason = f"wall_timeout_{max_wall_s:.0f}s_at_{current_time:.2f}s"
+            break
         current_time = min(current_time + step, target_time)
         try:
             state = manager.integrate(current_time)
@@ -269,12 +402,20 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
             abort_reason = str(e).splitlines()[0]
             break
 
+        if live_streamer is not None:
+            live_streamer.push(state)
+
         R_sp = _mat33_np(spine.getTransformInGround(state).R())
         R_sk = _mat33_np(skull.getTransformInGround(state).R())
         w_vec = _so3_log_vec((R_sp.T @ R_sk) @ R_ts0.T)
+        w_glob = _so3_log_vec(R_sk @ R_sk0.T)
         p_deg = math.degrees(float(w_vec[2]))
         r_deg = math.degrees(float(w_vec[0]))
         y_rel_deg = math.degrees(float(w_vec[1]))
+        p_glob_deg = math.degrees(float(w_glob[2]))
+        r_glob_deg = math.degrees(float(w_glob[0]))
+        gnd_p_deg = math.degrees(coord_gndpitch.getValue(state))
+        gnd_r_deg = math.degrees(coord_gndroll.getValue(state))
         gnd_y_deg = math.degrees(coord_gndyaw.getValue(state))
         y_glob_deg = gnd_y_deg + y_rel_deg
 
@@ -285,6 +426,10 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
             pert_val = coord_tx.getValue(state)
         elif mode == "LatEC":
             pert_val = coord_tz.getValue(state)
+        elif mode == "PitchMA":
+            pert_val = gnd_p_deg
+        elif mode in ("RollEC", "RollEC_T1"):
+            pert_val = gnd_r_deg
         else:
             pert_val = gnd_y_deg
 
@@ -293,6 +438,8 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         r_list.append(r_deg)
         yr_list.append(y_rel_deg)
         yg_list.append(y_glob_deg)
+        pg_list.append(p_glob_deg)
+        rg_list.append(r_glob_deg)
         pert_list.append(pert_val)
 
         if mode == "APEO":
@@ -308,16 +455,26 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
                 abort_reason = f"t={current_time:.2f}s p={p_deg:+.2f} r={r_deg:+.2f} y={y_rel_deg:+.2f}"
                 break
 
+    if live_streamer is not None:
+        live_streamer.push(state, force=True)
+        live_streamer.close()
+
     t_arr = np.array(t_list, dtype=float)
     p_arr = _unwrap_deg(np.array(p_list, dtype=float)) if len(p_list) else np.array([], dtype=float)
     r_arr = _unwrap_deg(np.array(r_list, dtype=float)) if len(r_list) else np.array([], dtype=float)
     yaw_rel_arr = _unwrap_deg(np.array(yr_list, dtype=float)) if len(yr_list) else np.array([], dtype=float)
     yaw_glob_arr = _unwrap_deg(np.array(yg_list, dtype=float)) if len(yg_list) else np.array([], dtype=float)
+    pitch_glob_arr = _unwrap_deg(np.array(pg_list, dtype=float)) if len(pg_list) else np.array([], dtype=float)
+    roll_glob_arr = _unwrap_deg(np.array(rg_list, dtype=float)) if len(rg_list) else np.array([], dtype=float)
 
     if mode == "APEO":
         main_arr = -p_arr
     elif mode == "LatEC":
         main_arr = -r_arr
+    elif mode == "PitchMA":
+        main_arr = pitch_glob_arr
+    elif mode in ("RollEC", "RollEC_T1"):
+        main_arr = roll_glob_arr
     else:
         main_arr = yaw_glob_arr
 
@@ -337,19 +494,31 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
 
     freq_results: Dict[str, Any] = {}
     hf_noise_rms = 0.0
+    hf_peak_hz = 0.0
+    hf_peak_amp_degs = 0.0
+    hf_gt8p5_rms_degs = 0.0
+    sig_vel_rms_degs = 0.0
+    hf_gt8p5_rel_pct = 100.0
+    hf_gt8p5_early3s_degs = 0.0
+    hf_gt8p5_last3s_degs = 0.0
+    hf_gt8p5_end_peak_degs = 0.0
+    end_vel_resid_rms_degs = 0.0
+    end_crosstalk_vel_rms_degs = 0.0
+    cross_vel_rms_degs = 0.0
     corr_vel = 0.0
     hf_penalty = 0.0
     pitch_crosstalk_penalty = 0.0
     gain_loss_pts = 0.0
     phase_loss_pts = 0.0
     classic_score = 0.0
+    traces_out: Dict[str, Any] = {}
 
     if aborted or n_post < 50:
         progress = max(0.0, min(1.0, abort_time_s / target_time))
         classic_score = 6.0 * (200000.0 + (1.0 - progress) * 50000.0)
-        if mode == "APEO":
+        if mode in ("APEO", "PitchMA"):
             pitch_crosstalk_penalty = 100.0 * (full_roll_max ** 2 + full_yaw_rel_max ** 2)
-        elif mode == "LatEC":
+        elif mode in ("LatEC", "RollEC", "RollEC_T1"):
             pitch_crosstalk_penalty = 100.0 * (full_pitch_dev_max ** 2 + full_yaw_rel_max ** 2)
         else:
             pitch_crosstalk_penalty = 100.0 * (full_pitch_dev_max ** 2 + full_roll_max ** 2)
@@ -406,22 +575,73 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         vel_actual = np.gradient(y_fit_deg, t_fit)
         vel_harm = np.gradient(sim_harm_fit, t_fit)
         vel_ref = np.gradient(ref_fit, t_fit)
-        hf_noise_rms = float(np.sqrt(np.mean((vel_actual - vel_harm) ** 2)))
+        vel_resid = vel_actual - vel_harm
+        sig_vel_rms_degs = float(np.sqrt(np.mean(vel_harm ** 2)))
+        hf_noise_rms = float(np.sqrt(np.mean(vel_resid ** 2)))
         corr_vel = float(np.corrcoef(vel_actual, vel_ref)[0, 1]) if np.std(vel_actual) > 1e-6 else 0.0
+
+        fft_freqs = np.fft.rfftfreq(len(vel_resid), d=step)
+        V_resid_fft = np.fft.rfft(vel_resid - np.mean(vel_resid))
+        fft_mag = (2.0 / max(1, len(vel_resid))) * np.abs(V_resid_fft)
+        mask_fft = fft_freqs >= 0.5
+        if np.any(mask_fft):
+            idx_pk = int(np.argmax(fft_mag[mask_fft]))
+            hf_peak_hz = float(fft_freqs[mask_fft][idx_pk])
+            hf_peak_amp_degs = float(fft_mag[mask_fft][idx_pk])
+
+        V_gt8p5 = V_resid_fft.copy()
+        V_gt8p5[fft_freqs < 8.5] = 0.0
+        v_gt8p5 = np.fft.irfft(V_gt8p5, n=len(vel_resid))
+        n_win3 = min(len(v_gt8p5), max(1, int(round(3.0 / step))))
+        hf_gt8p5_rms_degs = float(np.sqrt(np.mean(v_gt8p5 ** 2)))
+        hf_gt8p5_rel_pct = 100.0 * hf_gt8p5_rms_degs / max(sig_vel_rms_degs, 0.5)
+        hf_gt8p5_early3s_degs = float(np.sqrt(np.mean(v_gt8p5[:n_win3] ** 2)))
+        hf_gt8p5_last3s_degs = float(np.sqrt(np.mean(v_gt8p5[-n_win3:] ** 2)))
+        hf_gt8p5_end_peak_degs = float(np.max(np.abs(v_gt8p5[-n_win3:])))
+        end_vel_resid_rms_degs = float(np.sqrt(np.mean(vel_resid[-n_win3:] ** 2)))
+
+        dp_post = np.gradient(p_arr[m_post], t_fit)
+        dr_post = np.gradient(r_arr[m_post], t_fit)
+        dy_post = np.gradient(yaw_rel_arr[m_post], t_fit)
+        if mode in ("APEO", "PitchMA"):
+            cross_vel_sq = dr_post ** 2 + dy_post ** 2
+        elif mode in ("LatEC", "RollEC", "RollEC_T1"):
+            cross_vel_sq = dp_post ** 2 + dy_post ** 2
+        else:
+            cross_vel_sq = dp_post ** 2 + dr_post ** 2
+        cross_vel_rms_degs = float(np.sqrt(np.mean(cross_vel_sq)))
+        end_crosstalk_vel_rms_degs = float(np.sqrt(np.mean(cross_vel_sq[-n_win3:])))
+
+        if return_traces:
+            traces_out = {
+                "t_post": np.round(t_fit, 4).tolist(),
+                "main_post": np.round(y_fit_deg, 4).tolist(),
+                "vel_actual": np.round(vel_actual, 3).tolist(),
+                "vel_harm": np.round(vel_harm, 3).tolist(),
+                "vel_resid": np.round(vel_resid, 3).tolist(),
+                "p_rel_post": np.round(p_arr[m_post] - p_arr[0], 4).tolist(),
+                "r_rel_post": np.round(r_arr[m_post], 4).tolist(),
+                "y_rel_post": np.round(yaw_rel_arr[m_post], 4).tolist(),
+                "fft_freqs": np.round(fft_freqs, 4).tolist(),
+                "fft_mag": np.round(fft_mag, 4).tolist(),
+            }
 
         classic_score = gain_loss_pts + phase_loss_pts
         if mode == "APEO":
             pitch_crosstalk_penalty = 100.0 * (post_roll_max ** 2 + post_yaw_rel_max ** 2)
             hf_penalty = 5.0 * (hf_noise_rms ** 2)
-        elif mode == "LatEC":
+        elif mode in ("LatEC", "RollEC", "RollEC_T1"):
             pitch_crosstalk_penalty = 100.0 * (post_pitch_dev_max ** 2 + post_yaw_rel_max ** 2)
+            hf_penalty = 25.0 * (hf_noise_rms ** 2)
+        elif mode == "PitchMA":
+            pitch_crosstalk_penalty = 100.0 * (post_roll_max ** 2 + post_yaw_rel_max ** 2)
             hf_penalty = 25.0 * (hf_noise_rms ** 2)
         else:
             pitch_crosstalk_penalty = 100.0 * (post_pitch_dev_max ** 2 + post_roll_max ** 2)
             hf_penalty = 25.0 * (hf_noise_rms ** 2)
         total_score = classic_score + pitch_crosstalk_penalty + hf_penalty
 
-    return {
+    out = {
         "tag": tag,
         "mode": mode,
         "aborted": aborted,
@@ -436,6 +656,17 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         "phase_loss_pts": round(phase_loss_pts, 2),
         "hf_penalty": round(hf_penalty, 2),
         "hf_noise_rms": round(hf_noise_rms, 3),
+        "hf_peak_hz": round(hf_peak_hz, 3),
+        "hf_peak_amp_degs": round(hf_peak_amp_degs, 3),
+        "hf_gt8p5_rms_degs": round(hf_gt8p5_rms_degs, 3),
+        "sig_vel_rms_degs": round(sig_vel_rms_degs, 3),
+        "hf_gt8p5_rel_pct": round(hf_gt8p5_rel_pct, 2),
+        "hf_gt8p5_early3s_degs": round(hf_gt8p5_early3s_degs, 3),
+        "hf_gt8p5_last3s_degs": round(hf_gt8p5_last3s_degs, 3),
+        "hf_gt8p5_end_peak_degs": round(hf_gt8p5_end_peak_degs, 3),
+        "end_vel_resid_rms_degs": round(end_vel_resid_rms_degs, 3),
+        "cross_vel_rms_degs": round(cross_vel_rms_degs, 3),
+        "end_crosstalk_vel_rms_degs": round(end_crosstalk_vel_rms_degs, 3),
         "corr_vel": round(corr_vel, 4),
         "quiet_main_max_deg": round(quiet_main_max, 4),
         "post_pitch_dev_max_deg": round(post_pitch_dev_max, 3),
@@ -445,6 +676,9 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         "freq_results": freq_results,
         "wall_s": round(time.time() - t0, 2),
     }
+    if return_traces:
+        out["traces"] = traces_out
+    return out
 
 
 def build_comparison_figure(payload: Dict[str, Any]) -> None:
@@ -518,6 +752,25 @@ def build_comparison_figure(payload: Dict[str, Any]) -> None:
 
 
 def main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--live-view", action="store_true", help="Stream a single local Bode mode live to localhost viewer")
+    ap.add_argument("--mode", default="APEO", choices=("APEO", "LatEC", "YawMA", "PitchMA", "RollEC", "RollEC_T1"))
+    ap.add_argument("--model-path", default=None)
+    ap.add_argument("--live-port", type=int, default=8765)
+    args = ap.parse_args()
+
+    if args.live_view:
+        from scripts.live_sim_viewer import ensure_viewer_server
+        if args.model_path:
+            os.environ["KUO20_MODEL_PATH"] = os.path.abspath(args.model_path)
+        os.environ["KUO20_LIVE_VIEW"] = "1"
+        os.environ["KUO20_LIVE_PORT"] = str(args.live_port)
+        ensure_viewer_server(port=args.live_port, open_browser=True)
+        res = run_kuo20_axis_worker(("live", args.mode, []))
+        print(f"[LIVE BODE {args.mode}] score={res['total_score']:.2f} aborted={res['aborted']} wall={res['wall_s']}s", flush=True)
+        return 0
+
     t_wall0 = time.time()
     os.makedirs(os.path.dirname(OUT_JSON), exist_ok=True)
 
