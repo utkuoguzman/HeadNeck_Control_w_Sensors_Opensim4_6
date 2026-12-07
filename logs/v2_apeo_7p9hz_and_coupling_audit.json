@@ -1,0 +1,855 @@
+{
+  "apeo_ablations": [
+    {
+      "tag": "D0_full_v2",
+      "mode": "APEO",
+      "aborted": false,
+      "abort_reason": "",
+      "wall_s": 372.51,
+      "freq_results": {
+        "0.324": {
+          "freq_hz": 0.324,
+          "sim_gain": 85.672,
+          "sim_phase": -16.5,
+          "target_gain": 86.55,
+          "target_phase": -7.03,
+          "gain_db_diff": -0.089,
+          "phase_err": -9.47,
+          "gain_pts": 0.78,
+          "phase_pts": 89.61
+        },
+        "0.783": {
+          "freq_hz": 0.783,
+          "sim_gain": 191.998,
+          "sim_phase": -98.44,
+          "target_gain": 236.93,
+          "target_phase": -96.96,
+          "gain_db_diff": -1.826,
+          "phase_err": -1.48,
+          "gain_pts": 333.6,
+          "phase_pts": 2.2
+        },
+        "1.099": {
+          "freq_hz": 1.099,
+          "sim_gain": 233.809,
+          "sim_phase": -107.02,
+          "target_gain": 319.74,
+          "target_phase": -109.23,
+          "gain_db_diff": -2.719,
+          "phase_err": 2.21,
+          "gain_pts": 739.14,
+          "phase_pts": 4.87
+        },
+        "2.446": {
+          "freq_hz": 2.446,
+          "sim_gain": 441.797,
+          "sim_phase": -139.39,
+          "target_gain": 423.34,
+          "target_phase": -161.34,
+          "gain_db_diff": 0.371,
+          "phase_err": 21.95,
+          "gain_pts": 13.74,
+          "phase_pts": 481.8
+        },
+        "5.583": {
+          "freq_hz": 5.583,
+          "sim_gain": 421.7,
+          "sim_phase": -186.46,
+          "target_gain": 503.3,
+          "target_phase": -201.38,
+          "gain_db_diff": -1.536,
+          "phase_err": 14.92,
+          "gain_pts": 236.08,
+          "phase_pts": 222.7
+        },
+        "7.927": {
+          "freq_hz": 7.927,
+          "sim_gain": 387.268,
+          "sim_phase": -197.57,
+          "target_gain": 572.69,
+          "target_phase": -247.62,
+          "gain_db_diff": -3.398,
+          "phase_err": 50.05,
+          "gain_pts": 1154.75,
+          "phase_pts": 2505.5
+        }
+      },
+      "seg_pitch_7p927hz": {
+        "C7_T1_pitch": {
+          "gain_deg_per_m": 174.963,
+          "raw_phase_deg": -101.69,
+          "peak_deg": 1.183
+        },
+        "C6_C7_pitch": {
+          "gain_deg_per_m": 67.648,
+          "raw_phase_deg": -172.46,
+          "peak_deg": 1.693
+        },
+        "C5_C6_pitch": {
+          "gain_deg_per_m": 49.956,
+          "raw_phase_deg": 135.39,
+          "peak_deg": 1.606
+        },
+        "C4_C5_pitch": {
+          "gain_deg_per_m": 41.144,
+          "raw_phase_deg": 145.21,
+          "peak_deg": 1.03
+        },
+        "C3_C4_pitch": {
+          "gain_deg_per_m": 66.201,
+          "raw_phase_deg": 112.44,
+          "peak_deg": 1.943
+        },
+        "C2_C3_pitch": {
+          "gain_deg_per_m": 154.005,
+          "raw_phase_deg": 129.89,
+          "peak_deg": 0.904
+        },
+        "C0_C1_pitch": {
+          "gain_deg_per_m": 94.208,
+          "raw_phase_deg": 141.09,
+          "peak_deg": 0.536
+        }
+      }
+    },
+    {
+      "tag": "D1_passive_u0",
+      "mode": "APEO",
+      "aborted": false,
+      "abort_reason": "",
+      "wall_s": 266.75,
+      "freq_results": {
+        "0.324": {
+          "freq_hz": 0.324,
+          "sim_gain": 44.098,
+          "sim_phase": -64.62,
+          "target_gain": 86.55,
+          "target_phase": -7.03,
+          "gain_db_diff": -5.857,
+          "phase_err": -57.59,
+          "gain_pts": 3430.45,
+          "phase_pts": 3316.23
+        },
+        "0.783": {
+          "freq_hz": 0.783,
+          "sim_gain": 132.503,
+          "sim_phase": -89.72,
+          "target_gain": 236.93,
+          "target_phase": -96.96,
+          "gain_db_diff": -5.048,
+          "phase_err": 7.24,
+          "gain_pts": 2548.1,
+          "phase_pts": 52.45
+        },
+        "1.099": {
+          "freq_hz": 1.099,
+          "sim_gain": 183.454,
+          "sim_phase": -104.53,
+          "target_gain": 319.74,
+          "target_phase": -109.23,
+          "gain_db_diff": -4.825,
+          "phase_err": 4.7,
+          "gain_pts": 2328.45,
+          "phase_pts": 22.11
+        },
+        "2.446": {
+          "freq_hz": 2.446,
+          "sim_gain": 315.238,
+          "sim_phase": -141.47,
+          "target_gain": 423.34,
+          "target_phase": -161.34,
+          "gain_db_diff": -2.561,
+          "phase_err": 19.87,
+          "gain_pts": 655.88,
+          "phase_pts": 394.64
+        },
+        "5.583": {
+          "freq_hz": 5.583,
+          "sim_gain": 344.848,
+          "sim_phase": -172.49,
+          "target_gain": 503.3,
+          "target_phase": -201.38,
+          "gain_db_diff": -3.284,
+          "phase_err": 28.89,
+          "gain_pts": 1078.45,
+          "phase_pts": 834.69
+        },
+        "7.927": {
+          "freq_hz": 7.927,
+          "sim_gain": 337.42,
+          "sim_phase": -182.77,
+          "target_gain": 572.69,
+          "target_phase": -247.62,
+          "gain_db_diff": -4.595,
+          "phase_err": 64.85,
+          "gain_pts": 2111.39,
+          "phase_pts": 4205.29
+        }
+      },
+      "seg_pitch_7p927hz": {
+        "C7_T1_pitch": {
+          "gain_deg_per_m": 164.448,
+          "raw_phase_deg": -114.29,
+          "peak_deg": 2.181
+        },
+        "C6_C7_pitch": {
+          "gain_deg_per_m": 65.385,
+          "raw_phase_deg": -154.81,
+          "peak_deg": 1.318
+        },
+        "C5_C6_pitch": {
+          "gain_deg_per_m": 64.027,
+          "raw_phase_deg": 155.4,
+          "peak_deg": 1.962
+        },
+        "C4_C5_pitch": {
+          "gain_deg_per_m": 48.221,
+          "raw_phase_deg": 162.56,
+          "peak_deg": 1.758
+        },
+        "C3_C4_pitch": {
+          "gain_deg_per_m": 47.887,
+          "raw_phase_deg": 140.02,
+          "peak_deg": 1.454
+        },
+        "C2_C3_pitch": {
+          "gain_deg_per_m": 93.31,
+          "raw_phase_deg": 123.43,
+          "peak_deg": 1.581
+        },
+        "C0_C1_pitch": {
+          "gain_deg_per_m": 47.758,
+          "raw_phase_deg": 111.98,
+          "peak_deg": 0.659
+        }
+      }
+    },
+    {
+      "tag": "D2_ccr_only",
+      "mode": "APEO",
+      "aborted": false,
+      "abort_reason": "",
+      "wall_s": 364.89,
+      "freq_results": {
+        "0.324": {
+          "freq_hz": 0.324,
+          "sim_gain": 42.523,
+          "sim_phase": -78.75,
+          "target_gain": 86.55,
+          "target_phase": -7.03,
+          "gain_db_diff": -6.173,
+          "phase_err": -71.72,
+          "gain_pts": 3810.53,
+          "phase_pts": 5143.35
+        },
+        "0.783": {
+          "freq_hz": 0.783,
+          "sim_gain": 117.326,
+          "sim_phase": -92.49,
+          "target_gain": 236.93,
+          "target_phase": -96.96,
+          "gain_db_diff": -6.105,
+          "phase_err": 4.47,
+          "gain_pts": 3726.55,
+          "phase_pts": 19.98
+        },
+        "1.099": {
+          "freq_hz": 1.099,
+          "sim_gain": 164.524,
+          "sim_phase": -101.87,
+          "target_gain": 319.74,
+          "target_phase": -109.23,
+          "gain_db_diff": -5.771,
+          "phase_err": 7.36,
+          "gain_pts": 3330.85,
+          "phase_pts": 54.13
+        },
+        "2.446": {
+          "freq_hz": 2.446,
+          "sim_gain": 312.34,
+          "sim_phase": -136.14,
+          "target_gain": 423.34,
+          "target_phase": -161.34,
+          "gain_db_diff": -2.641,
+          "phase_err": 25.2,
+          "gain_pts": 697.61,
+          "phase_pts": 634.79
+        },
+        "5.583": {
+          "freq_hz": 5.583,
+          "sim_gain": 357.506,
+          "sim_phase": -170.71,
+          "target_gain": 503.3,
+          "target_phase": -201.38,
+          "gain_db_diff": -2.971,
+          "phase_err": 30.67,
+          "gain_pts": 882.61,
+          "phase_pts": 940.89
+        },
+        "7.927": {
+          "freq_hz": 7.927,
+          "sim_gain": 350.139,
+          "sim_phase": -182.26,
+          "target_gain": 572.69,
+          "target_phase": -247.62,
+          "gain_db_diff": -4.274,
+          "phase_err": 65.36,
+          "gain_pts": 1826.36,
+          "phase_pts": 4272.27
+        }
+      },
+      "seg_pitch_7p927hz": {
+        "C7_T1_pitch": {
+          "gain_deg_per_m": 169.649,
+          "raw_phase_deg": -114.81,
+          "peak_deg": 1.909
+        },
+        "C6_C7_pitch": {
+          "gain_deg_per_m": 66.792,
+          "raw_phase_deg": -159.24,
+          "peak_deg": 1.123
+        },
+        "C5_C6_pitch": {
+          "gain_deg_per_m": 57.107,
+          "raw_phase_deg": 154.81,
+          "peak_deg": 1.625
+        },
+        "C4_C5_pitch": {
+          "gain_deg_per_m": 44.566,
+          "raw_phase_deg": 166.36,
+          "peak_deg": 1.45
+        },
+        "C3_C4_pitch": {
+          "gain_deg_per_m": 47.591,
+          "raw_phase_deg": 140.0,
+          "peak_deg": 1.172
+        },
+        "C2_C3_pitch": {
+          "gain_deg_per_m": 102.091,
+          "raw_phase_deg": 123.21,
+          "peak_deg": 1.32
+        },
+        "C0_C1_pitch": {
+          "gain_deg_per_m": 49.85,
+          "raw_phase_deg": 125.4,
+          "peak_deg": 0.47
+        }
+      }
+    },
+    {
+      "tag": "D3_vcr_only",
+      "mode": "APEO",
+      "aborted": false,
+      "abort_reason": "",
+      "wall_s": 262.37,
+      "freq_results": {
+        "0.324": {
+          "freq_hz": 0.324,
+          "sim_gain": 128.816,
+          "sim_phase": -0.82,
+          "target_gain": 86.55,
+          "target_phase": -7.03,
+          "gain_db_diff": 3.454,
+          "phase_err": 6.21,
+          "gain_pts": 1193.07,
+          "phase_pts": 38.52
+        },
+        "0.783": {
+          "freq_hz": 0.783,
+          "sim_gain": 208.892,
+          "sim_phase": -107.25,
+          "target_gain": 236.93,
+          "target_phase": -96.96,
+          "gain_db_diff": -1.094,
+          "phase_err": -10.29,
+          "gain_pts": 119.68,
+          "phase_pts": 105.86
+        },
+        "1.099": {
+          "freq_hz": 1.099,
+          "sim_gain": 269.956,
+          "sim_phase": -115.37,
+          "target_gain": 319.74,
+          "target_phase": -109.23,
+          "gain_db_diff": -1.47,
+          "phase_err": -6.14,
+          "gain_pts": 216.12,
+          "phase_pts": 37.71
+        },
+        "2.446": {
+          "freq_hz": 2.446,
+          "sim_gain": 432.833,
+          "sim_phase": -147.57,
+          "target_gain": 423.34,
+          "target_phase": -161.34,
+          "gain_db_diff": 0.193,
+          "phase_err": 13.77,
+          "gain_pts": 3.71,
+          "phase_pts": 189.71
+        },
+        "5.583": {
+          "freq_hz": 5.583,
+          "sim_gain": 403.875,
+          "sim_phase": -187.86,
+          "target_gain": 503.3,
+          "target_phase": -201.38,
+          "gain_db_diff": -1.912,
+          "phase_err": 13.52,
+          "gain_pts": 365.42,
+          "phase_pts": 182.73
+        },
+        "7.927": {
+          "freq_hz": 7.927,
+          "sim_gain": 370.842,
+          "sim_phase": -198.25,
+          "target_gain": 572.69,
+          "target_phase": -247.62,
+          "gain_db_diff": -3.775,
+          "phase_err": 49.37,
+          "gain_pts": 1424.76,
+          "phase_pts": 2436.94
+        }
+      },
+      "seg_pitch_7p927hz": {
+        "C7_T1_pitch": {
+          "gain_deg_per_m": 180.673,
+          "raw_phase_deg": -103.79,
+          "peak_deg": 1.315
+        },
+        "C6_C7_pitch": {
+          "gain_deg_per_m": 67.647,
+          "raw_phase_deg": -171.33,
+          "peak_deg": 1.98
+        },
+        "C5_C6_pitch": {
+          "gain_deg_per_m": 51.233,
+          "raw_phase_deg": 133.68,
+          "peak_deg": 2.223
+        },
+        "C4_C5_pitch": {
+          "gain_deg_per_m": 40.44,
+          "raw_phase_deg": 145.91,
+          "peak_deg": 1.463
+        },
+        "C3_C4_pitch": {
+          "gain_deg_per_m": 59.98,
+          "raw_phase_deg": 112.71,
+          "peak_deg": 2.233
+        },
+        "C2_C3_pitch": {
+          "gain_deg_per_m": 148.101,
+          "raw_phase_deg": 126.78,
+          "peak_deg": 1.029
+        },
+        "C0_C1_pitch": {
+          "gain_deg_per_m": 91.833,
+          "raw_phase_deg": 132.07,
+          "peak_deg": 0.574
+        }
+      }
+    },
+    {
+      "tag": "D4_low_pccr_slow_ode",
+      "mode": "APEO",
+      "aborted": false,
+      "abort_reason": "",
+      "wall_s": 298.95,
+      "freq_results": {
+        "0.324": {
+          "freq_hz": 0.324,
+          "sim_gain": 85.995,
+          "sim_phase": -15.47,
+          "target_gain": 86.55,
+          "target_phase": -7.03,
+          "gain_db_diff": -0.056,
+          "phase_err": -8.44,
+          "gain_pts": 0.31,
+          "phase_pts": 71.3
+        },
+        "0.783": {
+          "freq_hz": 0.783,
+          "sim_gain": 195.11,
+          "sim_phase": -97.73,
+          "target_gain": 236.93,
+          "target_phase": -96.96,
+          "gain_db_diff": -1.687,
+          "phase_err": -0.77,
+          "gain_pts": 284.53,
+          "phase_pts": 0.59
+        },
+        "1.099": {
+          "freq_hz": 1.099,
+          "sim_gain": 242.14,
+          "sim_phase": -106.05,
+          "target_gain": 319.74,
+          "target_phase": -109.23,
+          "gain_db_diff": -2.415,
+          "phase_err": 3.18,
+          "gain_pts": 583.03,
+          "phase_pts": 10.13
+        },
+        "2.446": {
+          "freq_hz": 2.446,
+          "sim_gain": 459.504,
+          "sim_phase": -141.66,
+          "target_gain": 423.34,
+          "target_phase": -161.34,
+          "gain_db_diff": 0.712,
+          "phase_err": 19.68,
+          "gain_pts": 50.69,
+          "phase_pts": 387.48
+        },
+        "5.583": {
+          "freq_hz": 5.583,
+          "sim_gain": 416.181,
+          "sim_phase": -187.9,
+          "target_gain": 503.3,
+          "target_phase": -201.38,
+          "gain_db_diff": -1.651,
+          "phase_err": 13.48,
+          "gain_pts": 272.54,
+          "phase_pts": 181.75
+        },
+        "7.927": {
+          "freq_hz": 7.927,
+          "sim_gain": 378.976,
+          "sim_phase": -198.54,
+          "target_gain": 572.69,
+          "target_phase": -247.62,
+          "gain_db_diff": -3.586,
+          "phase_err": 49.08,
+          "gain_pts": 1286.06,
+          "phase_pts": 2409.15
+        }
+      },
+      "seg_pitch_7p927hz": {
+        "C7_T1_pitch": {
+          "gain_deg_per_m": 179.394,
+          "raw_phase_deg": -103.03,
+          "peak_deg": 1.2
+        },
+        "C6_C7_pitch": {
+          "gain_deg_per_m": 68.487,
+          "raw_phase_deg": -171.56,
+          "peak_deg": 1.721
+        },
+        "C5_C6_pitch": {
+          "gain_deg_per_m": 51.929,
+          "raw_phase_deg": 134.06,
+          "peak_deg": 1.646
+        },
+        "C4_C5_pitch": {
+          "gain_deg_per_m": 41.278,
+          "raw_phase_deg": 145.32,
+          "peak_deg": 1.063
+        },
+        "C3_C4_pitch": {
+          "gain_deg_per_m": 63.037,
+          "raw_phase_deg": 110.84,
+          "peak_deg": 1.956
+        },
+        "C2_C3_pitch": {
+          "gain_deg_per_m": 149.37,
+          "raw_phase_deg": 127.75,
+          "peak_deg": 0.947
+        },
+        "C0_C1_pitch": {
+          "gain_deg_per_m": 95.232,
+          "raw_phase_deg": 134.88,
+          "peak_deg": 0.556
+        }
+      }
+    },
+    {
+      "tag": "D5_no_lead_comp",
+      "mode": "APEO",
+      "aborted": false,
+      "abort_reason": "",
+      "wall_s": 369.99,
+      "freq_results": {
+        "0.324": {
+          "freq_hz": 0.324,
+          "sim_gain": 87.086,
+          "sim_phase": -19.35,
+          "target_gain": 86.55,
+          "target_phase": -7.03,
+          "gain_db_diff": 0.054,
+          "phase_err": -12.32,
+          "gain_pts": 0.29,
+          "phase_pts": 151.71
+        },
+        "0.783": {
+          "freq_hz": 0.783,
+          "sim_gain": 191.408,
+          "sim_phase": -98.87,
+          "target_gain": 236.93,
+          "target_phase": -96.96,
+          "gain_db_diff": -1.853,
+          "phase_err": -1.91,
+          "gain_pts": 343.44,
+          "phase_pts": 3.66
+        },
+        "1.099": {
+          "freq_hz": 1.099,
+          "sim_gain": 238.091,
+          "sim_phase": -109.86,
+          "target_gain": 319.74,
+          "target_phase": -109.23,
+          "gain_db_diff": -2.561,
+          "phase_err": -0.63,
+          "gain_pts": 655.91,
+          "phase_pts": 0.4
+        },
+        "2.446": {
+          "freq_hz": 2.446,
+          "sim_gain": 423.845,
+          "sim_phase": -144.32,
+          "target_gain": 423.34,
+          "target_phase": -161.34,
+          "gain_db_diff": 0.01,
+          "phase_err": 17.02,
+          "gain_pts": 0.01,
+          "phase_pts": 289.75
+        },
+        "5.583": {
+          "freq_hz": 5.583,
+          "sim_gain": 394.965,
+          "sim_phase": -185.09,
+          "target_gain": 503.3,
+          "target_phase": -201.38,
+          "gain_db_diff": -2.105,
+          "phase_err": 16.29,
+          "gain_pts": 443.26,
+          "phase_pts": 265.42
+        },
+        "7.927": {
+          "freq_hz": 7.927,
+          "sim_gain": 366.19,
+          "sim_phase": -194.99,
+          "target_gain": 572.69,
+          "target_phase": -247.62,
+          "gain_db_diff": -3.884,
+          "phase_err": 52.63,
+          "gain_pts": 1508.75,
+          "phase_pts": 2770.2
+        }
+      },
+      "seg_pitch_7p927hz": {
+        "C7_T1_pitch": {
+          "gain_deg_per_m": 177.597,
+          "raw_phase_deg": -107.13,
+          "peak_deg": 1.202
+        },
+        "C6_C7_pitch": {
+          "gain_deg_per_m": 67.013,
+          "raw_phase_deg": -168.22,
+          "peak_deg": 1.664
+        },
+        "C5_C6_pitch": {
+          "gain_deg_per_m": 48.383,
+          "raw_phase_deg": 137.64,
+          "peak_deg": 1.601
+        },
+        "C4_C5_pitch": {
+          "gain_deg_per_m": 41.331,
+          "raw_phase_deg": 152.95,
+          "peak_deg": 1.03
+        },
+        "C3_C4_pitch": {
+          "gain_deg_per_m": 58.755,
+          "raw_phase_deg": 116.82,
+          "peak_deg": 1.828
+        },
+        "C2_C3_pitch": {
+          "gain_deg_per_m": 139.354,
+          "raw_phase_deg": 123.77,
+          "peak_deg": 0.901
+        },
+        "C0_C1_pitch": {
+          "gain_deg_per_m": 83.249,
+          "raw_phase_deg": 135.42,
+          "peak_deg": 0.502
+        }
+      }
+    }
+  ],
+  "coupling_audit": {
+    "C_YawMA_full": {
+      "tag": "C_YawMA_full",
+      "mode": "YawMA",
+      "aborted": false,
+      "abort_reason": "",
+      "wall_s": 285.2,
+      "skull_rel_max_deg": {
+        "pitch": 0.673,
+        "roll": 2.355,
+        "yaw": 4.575
+      },
+      "by_vertebra": {
+        "C7_T1": {
+          "pitch_max_deg": 0.332,
+          "pitch_rms_deg": 0.242,
+          "roll_max_deg": 0.292,
+          "roll_rms_deg": 0.105,
+          "roll_corr_with_prim": -0.907,
+          "yaw_max_deg": 0.197,
+          "yaw_rms_deg": 0.091,
+          "yaw_corr_with_prim": 1.0,
+          "roll_over_yaw_ratio": 1.482
+        },
+        "C6_C7": {
+          "pitch_max_deg": 0.233,
+          "pitch_rms_deg": 0.128,
+          "roll_max_deg": 0.339,
+          "roll_rms_deg": 0.152,
+          "roll_corr_with_prim": -0.669,
+          "yaw_max_deg": 0.21,
+          "yaw_rms_deg": 0.073,
+          "yaw_corr_with_prim": 1.0,
+          "roll_over_yaw_ratio": 1.614
+        },
+        "C5_C6": {
+          "pitch_max_deg": 0.2,
+          "pitch_rms_deg": 0.08,
+          "roll_max_deg": 0.218,
+          "roll_rms_deg": 0.09,
+          "roll_corr_with_prim": -0.38,
+          "yaw_max_deg": 0.382,
+          "yaw_rms_deg": 0.18,
+          "yaw_corr_with_prim": 1.0,
+          "roll_over_yaw_ratio": 0.571
+        },
+        "C4_C5": {
+          "pitch_max_deg": 0.103,
+          "pitch_rms_deg": 0.048,
+          "roll_max_deg": 0.878,
+          "roll_rms_deg": 0.376,
+          "roll_corr_with_prim": -0.009,
+          "yaw_max_deg": 0.207,
+          "yaw_rms_deg": 0.083,
+          "yaw_corr_with_prim": 1.0,
+          "roll_over_yaw_ratio": 4.242
+        },
+        "C3_C4": {
+          "pitch_max_deg": 0.308,
+          "pitch_rms_deg": 0.194,
+          "roll_max_deg": 0.786,
+          "roll_rms_deg": 0.388,
+          "roll_corr_with_prim": 0.719,
+          "yaw_max_deg": 0.208,
+          "yaw_rms_deg": 0.094,
+          "yaw_corr_with_prim": 1.0,
+          "roll_over_yaw_ratio": 3.779
+        },
+        "C2_C3": {
+          "pitch_max_deg": 0.232,
+          "pitch_rms_deg": 0.107,
+          "roll_max_deg": 0.166,
+          "roll_rms_deg": 0.063,
+          "roll_corr_with_prim": 0.465,
+          "yaw_max_deg": 0.86,
+          "yaw_rms_deg": 0.371,
+          "yaw_corr_with_prim": 1.0,
+          "roll_over_yaw_ratio": 0.193
+        },
+        "C1_C2": {
+          "yaw_max_deg": 2.935,
+          "yaw_rms_deg": 1.327,
+          "yaw_corr_with_prim": 1.0
+        },
+        "C0_C1": {
+          "pitch_max_deg": 0.084,
+          "pitch_rms_deg": 0.041
+        }
+      }
+    },
+    "C_LatEC_full": {
+      "tag": "C_LatEC_full",
+      "mode": "LatEC",
+      "aborted": false,
+      "abort_reason": "",
+      "wall_s": 395.08,
+      "skull_rel_max_deg": {
+        "pitch": 1.564,
+        "roll": 8.34,
+        "yaw": 2.181
+      },
+      "by_vertebra": {
+        "C7_T1": {
+          "pitch_max_deg": 0.845,
+          "pitch_rms_deg": 0.595,
+          "roll_max_deg": 0.912,
+          "roll_rms_deg": 0.356,
+          "roll_corr_with_prim": 1.0,
+          "yaw_max_deg": 0.421,
+          "yaw_rms_deg": 0.163,
+          "yaw_corr_with_prim": -0.974,
+          "yaw_over_roll_ratio": 0.462
+        },
+        "C6_C7": {
+          "pitch_max_deg": 0.687,
+          "pitch_rms_deg": 0.287,
+          "roll_max_deg": 1.045,
+          "roll_rms_deg": 0.39,
+          "roll_corr_with_prim": 1.0,
+          "yaw_max_deg": 0.181,
+          "yaw_rms_deg": 0.054,
+          "yaw_corr_with_prim": -0.62,
+          "yaw_over_roll_ratio": 0.173
+        },
+        "C5_C6": {
+          "pitch_max_deg": 0.343,
+          "pitch_rms_deg": 0.157,
+          "roll_max_deg": 0.749,
+          "roll_rms_deg": 0.242,
+          "roll_corr_with_prim": 1.0,
+          "yaw_max_deg": 0.403,
+          "yaw_rms_deg": 0.127,
+          "yaw_corr_with_prim": -0.724,
+          "yaw_over_roll_ratio": 0.538
+        },
+        "C4_C5": {
+          "pitch_max_deg": 0.277,
+          "pitch_rms_deg": 0.133,
+          "roll_max_deg": 2.137,
+          "roll_rms_deg": 0.838,
+          "roll_corr_with_prim": 1.0,
+          "yaw_max_deg": 0.591,
+          "yaw_rms_deg": 0.239,
+          "yaw_corr_with_prim": 0.399,
+          "yaw_over_roll_ratio": 0.277
+        },
+        "C3_C4": {
+          "pitch_max_deg": 1.178,
+          "pitch_rms_deg": 0.473,
+          "roll_max_deg": 2.502,
+          "roll_rms_deg": 0.936,
+          "roll_corr_with_prim": 1.0,
+          "yaw_max_deg": 0.718,
+          "yaw_rms_deg": 0.27,
+          "yaw_corr_with_prim": 0.821,
+          "yaw_over_roll_ratio": 0.287
+        },
+        "C2_C3": {
+          "pitch_max_deg": 0.412,
+          "pitch_rms_deg": 0.167,
+          "roll_max_deg": 1.801,
+          "roll_rms_deg": 0.701,
+          "roll_corr_with_prim": 1.0,
+          "yaw_max_deg": 0.594,
+          "yaw_rms_deg": 0.225,
+          "yaw_corr_with_prim": 0.523,
+          "yaw_over_roll_ratio": 0.33
+        },
+        "C1_C2": {
+          "yaw_max_deg": 1.65,
+          "yaw_rms_deg": 0.592
+        },
+        "C0_C1": {
+          "pitch_max_deg": 0.234,
+          "pitch_rms_deg": 0.099
+        }
+      }
+    }
+  }
+}

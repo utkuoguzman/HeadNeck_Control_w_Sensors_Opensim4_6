@@ -65,6 +65,40 @@ EYE_COORDS = {
     "l_eye_add_abd", "l_eye_sup_inf", "l_eye_inc_exc",
 }
 
+# Literature-grounded physiological cervical coupling tolerances (Ishii 2004/2006, Panjabi 2001, Anderst 2015):
+# - C0-C1: contralateral (~4.1 deg coupled lateral bend in axial rotation; ~0.2 deg rot in lateral bend)
+# - C1-C2: contralateral (~3.8 deg coupled lateral bend in axial rotation; ~17.1 deg rot in lateral bend)
+# - C2-C7: ipsilateral 45-deg facet coupling (~1.2-5.4 deg coupled lateral bend / ~1.6-5.7 deg coupled axial rot per level)
+PHYSIOLOGICAL_COUPLING_TOL: Dict[str, Dict[str, float]] = {
+    "sagittal": {"roll_floor": 0.5, "yaw_floor": 0.5},
+    "coronal": {"yaw_frac": 0.30, "yaw_floor": 1.5, "yaw_cap": 3.0, "pitch_frac": 0.12, "pitch_floor": 0.8, "pitch_cap": 1.5},
+    "axial": {"roll_frac": 0.25, "roll_floor": 1.5, "roll_cap": 3.0, "pitch_frac": 0.12, "pitch_floor": 0.8, "pitch_cap": 1.5},
+}
+
+
+def _crosstalk_penalty_with_tol(
+    mode: str,
+    pitch_deg: float,
+    roll_deg: float,
+    yaw_deg: float,
+) -> Tuple[float, Dict[str, float]]:
+    if mode in ("APEO", "PitchMA"):
+        tol_r = PHYSIOLOGICAL_COUPLING_TOL["sagittal"]["roll_floor"]
+        tol_y = PHYSIOLOGICAL_COUPLING_TOL["sagittal"]["yaw_floor"]
+        pen = 100.0 * (max(0.0, roll_deg - tol_r) ** 2 + max(0.0, yaw_deg - tol_y) ** 2)
+        return pen, {"tol_roll_deg": round(tol_r, 3), "tol_yaw_deg": round(tol_y, 3)}
+    if mode in ("LatEC", "RollEC", "RollEC_T1"):
+        c = PHYSIOLOGICAL_COUPLING_TOL["coronal"]
+        tol_y = min(c["yaw_cap"], max(c["yaw_floor"], c["yaw_frac"] * abs(roll_deg)))
+        tol_p = min(c["pitch_cap"], max(c["pitch_floor"], c["pitch_frac"] * abs(roll_deg)))
+        pen = 100.0 * (max(0.0, pitch_deg - tol_p) ** 2 + max(0.0, yaw_deg - tol_y) ** 2)
+        return pen, {"tol_pitch_deg": round(tol_p, 3), "tol_yaw_deg": round(tol_y, 3)}
+    c = PHYSIOLOGICAL_COUPLING_TOL["axial"]
+    tol_r = min(c["roll_cap"], max(c["roll_floor"], c["roll_frac"] * abs(yaw_deg)))
+    tol_p = min(c["pitch_cap"], max(c["pitch_floor"], c["pitch_frac"] * abs(yaw_deg)))
+    pen = 100.0 * (max(0.0, pitch_deg - tol_p) ** 2 + max(0.0, roll_deg - tol_r) ** 2)
+    return pen, {"tol_pitch_deg": round(tol_p, 3), "tol_roll_deg": round(tol_r, 3)}
+
 
 def _mat33_np(R) -> np.ndarray:
     return np.array([[float(R.get(r, c)) for c in range(3)] for r in range(3)], dtype=float)
@@ -354,9 +388,9 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     manager.setWriteToStorage(False)
     manager.setPerformAnalyses(False)
     manager.setIntegratorMethod(5)  # SemiExplicitEuler2
-    manager.setIntegratorAccuracy(1e-4)
+    manager.setIntegratorAccuracy(float(os.environ.get("KUO20_INTEGRATOR_ACC", "1e-4")))
     manager.setIntegratorMinimumStepSize(1e-4)
-    manager.setIntegratorMaximumStepSize(0.001)
+    manager.setIntegratorMaximumStepSize(float(os.environ.get("KUO20_INTEGRATOR_DTMAX", "0.001")))
 
     state.setTime(0.0)
     manager.initialize(state)
@@ -508,6 +542,7 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     corr_vel = 0.0
     hf_penalty = 0.0
     pitch_crosstalk_penalty = 0.0
+    tol_dict: Dict[str, float] = {}
     gain_loss_pts = 0.0
     phase_loss_pts = 0.0
     classic_score = 0.0
@@ -516,12 +551,9 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     if aborted or n_post < 50:
         progress = max(0.0, min(1.0, abort_time_s / target_time))
         classic_score = 6.0 * (200000.0 + (1.0 - progress) * 50000.0)
-        if mode in ("APEO", "PitchMA"):
-            pitch_crosstalk_penalty = 100.0 * (full_roll_max ** 2 + full_yaw_rel_max ** 2)
-        elif mode in ("LatEC", "RollEC", "RollEC_T1"):
-            pitch_crosstalk_penalty = 100.0 * (full_pitch_dev_max ** 2 + full_yaw_rel_max ** 2)
-        else:
-            pitch_crosstalk_penalty = 100.0 * (full_pitch_dev_max ** 2 + full_roll_max ** 2)
+        pitch_crosstalk_penalty, tol_dict = _crosstalk_penalty_with_tol(
+            mode, full_pitch_dev_max, full_roll_max, full_yaw_rel_max
+        )
         total_score = classic_score + pitch_crosstalk_penalty
     else:
         t_fit = t_arr[m_post]
@@ -627,17 +659,12 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
             }
 
         classic_score = gain_loss_pts + phase_loss_pts
+        pitch_crosstalk_penalty, tol_dict = _crosstalk_penalty_with_tol(
+            mode, post_pitch_dev_max, post_roll_max, post_yaw_rel_max
+        )
         if mode == "APEO":
-            pitch_crosstalk_penalty = 100.0 * (post_roll_max ** 2 + post_yaw_rel_max ** 2)
             hf_penalty = 5.0 * (hf_noise_rms ** 2)
-        elif mode in ("LatEC", "RollEC", "RollEC_T1"):
-            pitch_crosstalk_penalty = 100.0 * (post_pitch_dev_max ** 2 + post_yaw_rel_max ** 2)
-            hf_penalty = 25.0 * (hf_noise_rms ** 2)
-        elif mode == "PitchMA":
-            pitch_crosstalk_penalty = 100.0 * (post_roll_max ** 2 + post_yaw_rel_max ** 2)
-            hf_penalty = 25.0 * (hf_noise_rms ** 2)
         else:
-            pitch_crosstalk_penalty = 100.0 * (post_pitch_dev_max ** 2 + post_roll_max ** 2)
             hf_penalty = 25.0 * (hf_noise_rms ** 2)
         total_score = classic_score + pitch_crosstalk_penalty + hf_penalty
 
@@ -672,6 +699,7 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         "post_pitch_dev_max_deg": round(post_pitch_dev_max, 3),
         "post_roll_max_deg": round(post_roll_max, 3),
         "post_yaw_rel_max_deg": round(post_yaw_rel_max, 3),
+        "crosstalk_tol_deg": tol_dict,
         "max_joint_q_deg": round(max_q_deg, 2),
         "freq_results": freq_results,
         "wall_s": round(time.time() - t0, 2),

@@ -1086,8 +1086,42 @@ def run_joint_5axis_polish(
     return params, j_res
 
 
-def _sub2800_trans_block(params: Dict[str, Any], mapper: TensorBasisMapper, enable_v2_tracts: bool = False):
-    """27D (or 33D w/ v2 tracts) baseline + HF vestibular/cervicocollic parameters with tailored sigmas."""
+V2_TRACT_KEYS = (
+    "k_spinovest_pos",
+    "d_spinovest_vel",
+    "c_spinovest_rfn",
+    "retic_ccr_compliant_share",
+    "d_retic_postural",
+    "k_size_principle",
+)
+
+# Human physiological inter-block neural latencies & non-aggressive lead fractions
+# Format: (property_name, lit_nominal, lo_bound, hi_bound, cma_sigma)
+LIT_DELAY_LEAD_SPEC = [
+    ("tau_2a_vn",         0.0025, 0.0015, 0.0045, 0.00035),
+    ("tau_2b_cb",         0.0035, 0.0020, 0.0060, 0.00045),
+    ("tau_3b_cun",        0.0045, 0.0025, 0.0080, 0.00060),
+    ("tau_4a_unc",        0.0020, 0.0010, 0.0040, 0.00035),
+    ("tau_4b_thal",       0.0130, 0.0100, 0.0180, 0.00090),
+    ("tau_5_mvst",        0.0050, 0.0020, 0.0120, 0.00110),
+    ("tau_spindle_ia",    0.0025, 0.0010, 0.0080, 0.00075),
+    ("tau_spindle_ii",    0.0060, 0.0020, 0.0150, 0.00140),
+    ("tau_7a_alpha",      0.0025, 0.0020, 0.0045, 0.00030),
+    ("tau_emd_s",         0.0120, 0.0000, 0.0220, 0.00240),
+    ("alpha_lead_vestib", 0.35,   0.00,   1.00,   0.14),
+    ("alpha_lead_mvst",   0.35,   0.00,   1.00,   0.14),
+    ("alpha_lead_cb",     0.35,   0.00,   1.00,   0.14),
+    ("alpha_lead_motor",  0.10,   0.00,   1.00,   0.12),
+]
+
+
+def _sub2800_trans_block(
+    params: Dict[str, Any],
+    mapper: TensorBasisMapper,
+    enable_v2_tracts: bool = False,
+    enable_lit_delays: bool = False,
+):
+    """29D (or 35D w/ v2 tracts, 49D w/ lit delays & alpha_lead) baseline + HF/delay parameters."""
     eig = mapper.read_eigen_from_params(params)
     scalar_spec = [
         ("p_ton",               4.0,   28.0,  1.8),
@@ -1099,11 +1133,13 @@ def _sub2800_trans_block(params: Dict[str, Any], mapper: TensorBasisMapper, enab
         ("kappa_buckle",        0.35,   2.0,  0.10),
         ("tau_lead_pole",       0.015,  0.095, 0.0050),
         ("tau_premotor_ode",    0.005,  0.028, 0.0020),
+        ("p_ccr",               8.0,   95.0,  6.0),
         ("c_inert_sc",          0.0,    0.85, 0.06),
         ("z_sc",                0.0,    0.12, 0.009),
         ("z_ccr",               0.002,  0.18, 0.012),
         ("vcr_compliant_share", 0.0,    0.25, 0.018),
     ]
+    default_init: Dict[str, float] = {}
     if enable_v2_tracts:
         scalar_spec += [
             ("k_spinovest_pos",           0.0,    2.5,  0.16),
@@ -1113,15 +1149,20 @@ def _sub2800_trans_block(params: Dict[str, Any], mapper: TensorBasisMapper, enab
             ("d_retic_postural",          0.0,    0.08, 0.006),
             ("k_size_principle",          0.0,    0.75, 0.055),
         ]
+    if enable_lit_delays:
+        for k, nom, lo, hi, sig in LIT_DELAY_LEAD_SPEC:
+            scalar_spec.append((k, lo, hi, sig))
+            default_init[k] = nom
     spec = [
         (float(np.clip(eig["K_ton"][0],       1.0,  7.0)),  1.0,  7.0,  0.45),
-        (float(np.clip(eig["K_ton"][1],       1.0,  7.0)),  1.0,  7.0,  0.45),
+        (float(np.clip(eig["K_ton"][1],       0.0,  7.0)),  0.0,  7.0,  0.55),
         (float(np.clip(eig["K_ton"][2],       3.0, 14.0)),  3.0, 14.0,  0.80),
         (float(np.clip(eig["Ki_ton_xz"][1],   0.0,  9.0)),  0.0,  9.0,  0.70),
         (float(np.clip(eig["D_sc"][0],        0.20, 2.4)),  0.20, 2.4,  0.16),
         (float(np.clip(eig["D_sc"][1],        0.01, 2.4)),  0.01, 2.4,  0.12),
         (float(np.clip(eig["D_sc"][2],        0.02, 2.4)),  0.02, 2.4,  0.12),
         (float(np.clip(eig["p_sc_yaw"],       0.35, 3.0)),  0.35, 3.0,  0.20),
+        (float(np.clip(eig["dp_sc_xz"][0],    1.0, 15.0)),  1.0, 15.0,  1.0),
         (float(np.clip(eig["dp_sc_xz"][1],    1.0, 15.0)),  1.0, 15.0,  1.0),
         (float(np.clip(eig["K_phas"][0],      1.0, 26.0)),  1.0, 26.0,  1.8),
         (float(np.clip(eig["K_phas"][2],      0.0, 18.0)),  0.0, 18.0,  1.3),
@@ -1129,7 +1170,7 @@ def _sub2800_trans_block(params: Dict[str, Any], mapper: TensorBasisMapper, enab
         (float(np.clip(eig["K_ccr"][1],       0.10, 4.0)),  0.10, 4.0,  0.25),
         (float(np.clip(eig["K_ccr"][2],       0.10, 4.0)),  0.10, 4.0,  0.25),
     ] + [
-        (float(np.clip(params.get(k, lo), lo, hi)), lo, hi, sig)
+        (float(np.clip(params.get(k, default_init.get(k, lo)), lo, hi)), lo, hi, sig)
         for k, lo, hi, sig in scalar_spec
     ]
     s_keys = [k for k, _, _, _ in scalar_spec]
@@ -1137,12 +1178,13 @@ def _sub2800_trans_block(params: Dict[str, Any], mapper: TensorBasisMapper, enab
     def apply_fn(p, x, mp, be):
         mp.solve_weights_into_params(
             p, k_ton=x[0:3], ki_ton_xz=[be["Ki_ton_xz"][0], x[3]],
-            d_sc=x[4:7], p_sc_yaw=x[7], dp_sc_xz=[be["dp_sc_xz"][0], x[8]],
-            k_phas_xz=x[9:11], k_ccr=x[11:14],
+            d_sc=x[4:7], p_sc_yaw=x[7], dp_sc_xz=[x[8], x[9]],
+            k_phas_xz=x[10:12], k_ccr=x[12:15],
         )
-        for nm, val in zip(s_keys, x[14:14 + len(s_keys)]):
+        for nm, val in zip(s_keys, x[15:15 + len(s_keys)]):
             p[nm] = float(val)
 
+    apply_fn.scalar_keys = s_keys
     return spec, apply_fn
 
 
@@ -1194,6 +1236,7 @@ def run_sub2800_curriculum(
     joint_gens: int = 5,
     reset_es: bool = False,
     enable_v2_tracts: bool = False,
+    enable_lit_delays: bool = False,
     state_out: str = STATE_OUT,
     champ_out: str = CHAMP_OUT,
     es_ckpt: str = SUB2800_ES_CKPT,
@@ -1210,12 +1253,24 @@ def run_sub2800_curriculum(
             print(f"[SUB2800_AB] Cleared stale ES checkpoint {es_ckpt}", flush=True)
 
         # Stage A: translational/yaw HF & phase parameters ("auto")
-        spec_a, apply_a = _sub2800_trans_block(params, mapper, enable_v2_tracts=enable_v2_tracts)
-        seed_a = None
+        spec_a, apply_a = _sub2800_trans_block(
+            params, mapper, enable_v2_tracts=enable_v2_tracts, enable_lit_delays=enable_lit_delays
+        )
+        seed_a = []
+        s_keys_a = getattr(apply_a, "scalar_keys", ())
         if enable_v2_tracts:
             x0_zero_tracts = np.array([s[0] for s in spec_a], dtype=float)
-            x0_zero_tracts[-6:] = 0.0
-            seed_a = [x0_zero_tracts]
+            for k_idx, k_nm in enumerate(s_keys_a):
+                if k_nm in V2_TRACT_KEYS:
+                    x0_zero_tracts[15 + k_idx] = 0.0
+            seed_a.append(x0_zero_tracts)
+        if enable_lit_delays:
+            x0_zero_lead = np.array([s[0] for s in spec_a], dtype=float)
+            for k_idx, k_nm in enumerate(s_keys_a):
+                if k_nm.startswith("alpha_lead_"):
+                    x0_zero_lead[15 + k_idx] = 0.0
+            seed_a.append(x0_zero_lead)
+        seed_a = seed_a or None
         params, _, _ = run_plane_cma(
             pool, mapper, params, spec_a, ("APEO", "LatEC", "YawMA"), apply_a,
             max_gens=3, popsize=pop_a, seed_samples=seed_a, pert_dur="auto", sigma_mult=1.0,
@@ -1254,7 +1309,9 @@ def run_sub2800_curriculum(
         lbl: str,
         es_ckpt_path: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        sa, aa = _sub2800_trans_block(cur_params, mapper, enable_v2_tracts=enable_v2_tracts)
+        sa, aa = _sub2800_trans_block(
+            cur_params, mapper, enable_v2_tracts=enable_v2_tracts, enable_lit_delays=enable_lit_delays
+        )
         sb, ab = _sub2800_tilt_block(cur_params, mapper)
         spec_c = sa + sb
 
@@ -1340,6 +1397,7 @@ def main() -> int:
     ap.add_argument("--champ-out", default=CHAMP_OUT)
     ap.add_argument("--es-ckpt", default=SUB2800_ES_CKPT)
     ap.add_argument("--v2-tracts", action="store_true")
+    ap.add_argument("--lit-delays", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -1373,11 +1431,20 @@ def main() -> int:
         params.setdefault("c_spinovest_rfn", 0.015)
         params.setdefault("retic_ccr_compliant_share", 0.15)
         params.setdefault("d_retic_postural", 0.008)
+    if args.lit_delays:
+        for _k, _nom, _lo, _hi, _sig in LIT_DELAY_LEAD_SPEC:
+            params.setdefault(_k, _nom)
 
     if args.dry_run:
-        sa_d, _ = _sub2800_trans_block(params, mapper, enable_v2_tracts=args.v2_tracts)
+        sa_d, _ = _sub2800_trans_block(
+            params, mapper, enable_v2_tracts=args.v2_tracts, enable_lit_delays=args.lit_delays
+        )
         sb_d, _ = _sub2800_tilt_block(params, mapper)
-        print(f"[DRY_RUN] model={active_model} v2_tracts={args.v2_tracts} trans_dim={len(sa_d)} tilt_dim={len(sb_d)} joint_dim={len(sa_d)+len(sb_d)}", flush=True)
+        print(
+            f"[DRY_RUN] model={active_model} v2_tracts={args.v2_tracts} lit_delays={args.lit_delays} "
+            f"trans_dim={len(sa_d)} tilt_dim={len(sb_d)} joint_dim={len(sa_d)+len(sb_d)}",
+            flush=True,
+        )
         return 0
     eig0 = mapper.read_eigen_from_params(params)
     print(
@@ -1469,6 +1536,7 @@ def main() -> int:
                 joint_gens=args.gens,
                 reset_es=args.reset_es,
                 enable_v2_tracts=args.v2_tracts,
+                enable_lit_delays=args.lit_delays,
                 state_out=state_out,
                 champ_out=champ_out,
                 es_ckpt=es_ckpt,
