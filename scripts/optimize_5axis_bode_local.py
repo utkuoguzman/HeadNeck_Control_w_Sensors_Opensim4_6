@@ -1120,8 +1120,9 @@ def _sub2800_trans_block(
     mapper: TensorBasisMapper,
     enable_v2_tracts: bool = False,
     enable_lit_delays: bool = False,
+    freeze_delays_tracts: bool = False,
 ):
-    """29D (or 35D w/ v2 tracts, 49D w/ lit delays & alpha_lead) baseline + HF/delay parameters."""
+    """29D (or 35D w/ v2 tracts, 49D w/ lit delays & alpha_lead, 33D w/ freeze_delays_tracts)."""
     eig = mapper.read_eigen_from_params(params)
     scalar_spec = [
         ("p_ton",               4.0,   28.0,  1.8),
@@ -1140,7 +1141,7 @@ def _sub2800_trans_block(
         ("vcr_compliant_share", 0.0,    0.25, 0.018),
     ]
     default_init: Dict[str, float] = {}
-    if enable_v2_tracts:
+    if enable_v2_tracts and not freeze_delays_tracts:
         scalar_spec += [
             ("k_spinovest_pos",           0.0,    2.5,  0.16),
             ("d_spinovest_vel",           0.0,   12.0,  0.75),
@@ -1151,6 +1152,8 @@ def _sub2800_trans_block(
         ]
     if enable_lit_delays:
         for k, nom, lo, hi, sig in LIT_DELAY_LEAD_SPEC:
+            if freeze_delays_tracts and k.startswith("tau_"):
+                continue
             scalar_spec.append((k, lo, hi, sig))
             default_init[k] = nom
     spec = [
@@ -1243,6 +1246,8 @@ def run_sub2800_curriculum(
     ab_gens: int = 3,
     ab_pert_dur: Any = "auto",
     pop_a_override: int = 0,
+    freeze_delays_tracts: bool = False,
+    joint_sigma: float = 0.45,
 ) -> Dict[str, Any]:
     """Checkpointed 3-stage curriculum targeting <2800 across all 5 axes with HF<=0.85 deg/s."""
     sc_sub = lambda bm, mds: score_candidate(bm, mds, target_hinge=2600.0, hf_thresh=0.85)
@@ -1350,7 +1355,8 @@ def run_sub2800_curriculum(
         es_ckpt_path: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         sa, aa = _sub2800_trans_block(
-            cur_params, mapper, enable_v2_tracts=enable_v2_tracts, enable_lit_delays=enable_lit_delays
+            cur_params, mapper, enable_v2_tracts=enable_v2_tracts, enable_lit_delays=enable_lit_delays,
+            freeze_delays_tracts=freeze_delays_tracts,
         )
         sb, ab = _sub2800_tilt_block(cur_params, mapper)
         spec_c = sa + sb
@@ -1387,7 +1393,7 @@ def run_sub2800_curriculum(
             print(f"[SUB2800_JOINT] Reset ES checkpoint {es_ckpt}", flush=True)
         g_run = 20 if step == "all" else int(joint_gens)
         params, _ = _run_joint_c(
-            params, "auto", g_run, 0.45, "SUB2800_JOINT", es_ckpt_path=es_ckpt
+            params, "auto", g_run, float(joint_sigma), "SUB2800_JOINT", es_ckpt_path=es_ckpt
         )
         if step == "joint":
             return params
@@ -1441,6 +1447,8 @@ def main() -> int:
     ap.add_argument("--es-ckpt", default=SUB2800_ES_CKPT)
     ap.add_argument("--v2-tracts", action="store_true")
     ap.add_argument("--lit-delays", action="store_true")
+    ap.add_argument("--freeze-delays-tracts", action="store_true")
+    ap.add_argument("--joint-sigma", type=float, default=0.45)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -1480,12 +1488,13 @@ def main() -> int:
 
     if args.dry_run:
         sa_d, _ = _sub2800_trans_block(
-            params, mapper, enable_v2_tracts=args.v2_tracts, enable_lit_delays=args.lit_delays
+            params, mapper, enable_v2_tracts=args.v2_tracts, enable_lit_delays=args.lit_delays,
+            freeze_delays_tracts=args.freeze_delays_tracts,
         )
         sb_d, _ = _sub2800_tilt_block(params, mapper)
         print(
             f"[DRY_RUN] model={active_model} v2_tracts={args.v2_tracts} lit_delays={args.lit_delays} "
-            f"trans_dim={len(sa_d)} tilt_dim={len(sb_d)} joint_dim={len(sa_d)+len(sb_d)}",
+            f"freeze={args.freeze_delays_tracts} trans_dim={len(sa_d)} tilt_dim={len(sb_d)} joint_dim={len(sa_d)+len(sb_d)}",
             flush=True,
         )
         return 0
@@ -1586,6 +1595,8 @@ def main() -> int:
                 ab_gens=args.ab_gens,
                 ab_pert_dur=args.ab_pert_dur,
                 pop_a_override=args.pop_a,
+                freeze_delays_tracts=args.freeze_delays_tracts,
+                joint_sigma=args.joint_sigma,
             )
     finally:
         if hasattr(pool, "close"):
