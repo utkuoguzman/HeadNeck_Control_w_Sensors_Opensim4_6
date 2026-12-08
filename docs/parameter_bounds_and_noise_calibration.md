@@ -46,8 +46,8 @@ One of the clearest lessons from our diagnostic work was that timing cannot be h
 | Spindle Group Ia afferent (`tau_spindle_ia`) | `1.0 ms` | `2.5 ms` | `[1.0, 8.0] ms` | Fast myelinated neck stretch afferent (Ito et al., 1997) |
 | Spindle Group II afferent (`tau_spindle_ii`) | `2.5 ms` | `6.0 ms` | `[2.0, 15.0] ms` | Slower secondary spindle afferent to ECN/cord |
 | Ventral root $\alpha$-motor axon (`tau_7a_alpha`) | `2.5 ms` | `2.5 ms` | `[2.0, 4.5] ms` | Spinal cord → neuromuscular junction |
-| **Electromechanical delay (`tau_emd_s`)** | `0.0 ms` | **`12.0 ms`** | `[0.0, 22.0] ms` | NMJ + E–C coupling + slack (Cavanagh & Komi, 1979; Brault et al., 2000) |
-| **Pathway lead strengths (`alpha_lead_*`)** | `1.00` | `0.35` (`motor: 0.10`) | `[0.00, 1.00]` | Partial cerebellar predictive lead across vestib, MVST, CB, and motor tracts (Miall et al., 1993) |
+| **Electromechanical delay (`tau_emd_s`)** | `0.0 ms` | **`12.0 ms`** | `[8.0, 22.0] ms` | NMJ + E–C coupling + slack (Cavanagh & Komi, 1979; Brault et al., 2000) |
+| **Pathway lead strengths (`alpha_lead_*`)** | `1.00` | `0.20` (`motor: 0.05`) | `[0.00, 0.35]` (`motor: [0.00, 0.25]`) | Partial cerebellar predictive lead across vestib, MVST, CB, and motor tracts (Miall et al., 1993) |
 
 ---
 
@@ -73,11 +73,11 @@ Our controller uses **zero Euler-axis branches**; instead, scalar invariants wei
 | `K_phas[Roll, Pitch]` | `[1.0, 26.0]`, `[0.0, 18.0]` | $\mathrm{Nms/m}$ | Fernández & Goldberg (1976); Schor et al. (1988) |
 | `K_ccr[Roll, Yaw, Pitch]` | `[0.10, 4.0]` each | $\mathrm{Nm/rad}$ | Peng et al. (1996); Forbes et al. (2013) |
 | `p_ton` / `p_phas` / `p_ccr` | `[4.0, 28.0]` / `[0.08, 3.5]` / `[8.0, 95.0]` | $\mathrm{rad/s}$ | Fernández & Goldberg (1976); Peng et al. (1996); Forbes et al. (2013) |
-| `z_phas` / `z_sc` / `z_ccr` | `[0.0, 0.08]` / `[0.0, 0.12]` / `[0.002, 0.18]` | $\mathrm{s}$ | Fernández & Goldberg (1971, 1976); Mileusnic et al. (2006) |
+| `z_phas` / `z_sc` / `z_ccr` | `[0.0, 0.08]` / `[0.0, 0.025]` *(lit-delay)* / `[0.002, 0.18]` | $\mathrm{s}$ | Fernández & Goldberg (1971, 1976); Mileusnic et al. (2006) |
 | `c_oto_schur` / `tau_oto_schur` | `[4.0, 45.0]` / `[0.50, 2.8]` | `–` / $\mathrm{s}$ | Angelaki et al. (1999, 2004); Bos & Bles (2002) |
 | `kappa_obliq_ccr` / `kappa_buckle` | `[0.0, 4.0]` / `[0.35, 2.0]` | `–` | Vasavada et al. (1998); Kuo et al. (2019, 2024) |
 | `tau_lead_pole` / `tau_premotor_ode` | `[0.015, 0.095]` / `[0.005, 0.028]` | $\mathrm{s}$ | Peng et al. (1996); Forbes et al. (2013); Happee et al. (2017) |
-| `c_inert_sc` / `vcr_compliant_share` | `[0.0, 0.85]` / `[0.0, 0.25]` | `–` | Fernández & Goldberg (1971); Kuo et al. (2019) |
+| `c_inert_sc` / `vcr_compliant_share` | `[0.0, 0.35]` *(lit-delay)* / `[0.0, 0.25]` | `–` | Fernández & Goldberg (1971); Kuo et al. (2019) |
 
 #### B. Continuous `s_rw` Tilt Reweighting Increments (`12D`)
 | Parameter | Audited `[lo, hi]` | Units | Key Literature Anchor |

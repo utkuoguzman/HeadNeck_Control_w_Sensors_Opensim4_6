@@ -1107,11 +1107,11 @@ LIT_DELAY_LEAD_SPEC = [
     ("tau_spindle_ia",    0.0025, 0.0010, 0.0080, 0.00075),
     ("tau_spindle_ii",    0.0060, 0.0020, 0.0150, 0.00140),
     ("tau_7a_alpha",      0.0025, 0.0020, 0.0045, 0.00030),
-    ("tau_emd_s",         0.0120, 0.0000, 0.0220, 0.00240),
-    ("alpha_lead_vestib", 0.35,   0.00,   1.00,   0.14),
-    ("alpha_lead_mvst",   0.35,   0.00,   1.00,   0.14),
-    ("alpha_lead_cb",     0.35,   0.00,   1.00,   0.14),
-    ("alpha_lead_motor",  0.10,   0.00,   1.00,   0.12),
+    ("tau_emd_s",         0.0120, 0.0080, 0.0220, 0.00220),
+    ("alpha_lead_vestib", 0.20,   0.00,   0.35,   0.06),
+    ("alpha_lead_mvst",   0.20,   0.00,   0.35,   0.06),
+    ("alpha_lead_cb",     0.20,   0.00,   0.35,   0.06),
+    ("alpha_lead_motor",  0.05,   0.00,   0.25,   0.05),
 ]
 
 
@@ -1134,8 +1134,8 @@ def _sub2800_trans_block(
         ("tau_lead_pole",       0.015,  0.095, 0.0050),
         ("tau_premotor_ode",    0.005,  0.028, 0.0020),
         ("p_ccr",               8.0,   95.0,  6.0),
-        ("c_inert_sc",          0.0,    0.85, 0.06),
-        ("z_sc",                0.0,    0.12, 0.009),
+        ("c_inert_sc",          0.0,    0.35 if enable_lit_delays else 0.85, 0.045 if enable_lit_delays else 0.06),
+        ("z_sc",                0.0,    0.025 if enable_lit_delays else 0.12, 0.004 if enable_lit_delays else 0.009),
         ("z_ccr",               0.002,  0.18, 0.012),
         ("vcr_compliant_share", 0.0,    0.25, 0.018),
     ]
@@ -1240,56 +1240,96 @@ def run_sub2800_curriculum(
     state_out: str = STATE_OUT,
     champ_out: str = CHAMP_OUT,
     es_ckpt: str = SUB2800_ES_CKPT,
+    ab_gens: int = 3,
+    ab_pert_dur: Any = "auto",
+    pop_a_override: int = 0,
 ) -> Dict[str, Any]:
     """Checkpointed 3-stage curriculum targeting <2800 across all 5 axes with HF<=0.85 deg/s."""
     sc_sub = lambda bm, mds: score_candidate(bm, mds, target_hinge=2600.0, hf_thresh=0.85)
-    pop_a = max(12, int(workers) // 3)
+    pop_a = int(pop_a_override) if int(pop_a_override) > 0 else max(12, int(workers) // 3)
     pop_b = max(18, int(workers) // 2)
     pop_c = max(11, int(workers) // 5)
 
-    if step in ("all", "ab"):
+    if step in ("all", "ab", "trans", "b"):
         if os.path.exists(es_ckpt):
             os.remove(es_ckpt)
             print(f"[SUB2800_AB] Cleared stale ES checkpoint {es_ckpt}", flush=True)
 
-        # Stage A: translational/yaw HF & phase parameters ("auto")
-        spec_a, apply_a = _sub2800_trans_block(
-            params, mapper, enable_v2_tracts=enable_v2_tracts, enable_lit_delays=enable_lit_delays
-        )
-        seed_a = []
-        s_keys_a = getattr(apply_a, "scalar_keys", ())
-        if enable_v2_tracts:
-            x0_zero_tracts = np.array([s[0] for s in spec_a], dtype=float)
-            for k_idx, k_nm in enumerate(s_keys_a):
-                if k_nm in V2_TRACT_KEYS:
-                    x0_zero_tracts[15 + k_idx] = 0.0
-            seed_a.append(x0_zero_tracts)
-        if enable_lit_delays:
-            x0_zero_lead = np.array([s[0] for s in spec_a], dtype=float)
-            for k_idx, k_nm in enumerate(s_keys_a):
-                if k_nm.startswith("alpha_lead_"):
-                    x0_zero_lead[15 + k_idx] = 0.0
-            seed_a.append(x0_zero_lead)
-        seed_a = seed_a or None
-        params, _, _ = run_plane_cma(
-            pool, mapper, params, spec_a, ("APEO", "LatEC", "YawMA"), apply_a,
-            max_gens=3, popsize=pop_a, seed_samples=seed_a, pert_dur="auto", sigma_mult=1.0,
-            phase_label="SUB2800_TRANS", score_fn=sc_sub,
-            save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_trans": {m: bres[m]["total_score"] for m in ("APEO", "LatEC", "YawMA") if m in bres}}), save_state(bp, state_summary, mapper, state_out=state_out)),
-            early_stop_fn=lambda bres: all((m in bres and (not bres[m]["aborted"]) and bres[m]["total_score"] < 2500.0 and float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) < 2.2) for m in ("APEO", "LatEC", "YawMA")),
-        )
+        if step in ("all", "ab", "trans"):
+            # Stage A: translational/yaw HF & phase parameters
+            spec_a, apply_a = _sub2800_trans_block(
+                params, mapper, enable_v2_tracts=enable_v2_tracts, enable_lit_delays=enable_lit_delays
+            )
+            seed_a = []
+            s_keys_a = getattr(apply_a, "scalar_keys", ())
+            if enable_v2_tracts:
+                x0_zero_tracts = np.array([s[0] for s in spec_a], dtype=float)
+                for k_idx, k_nm in enumerate(s_keys_a):
+                    if k_nm in V2_TRACT_KEYS:
+                        x0_zero_tracts[15 + k_idx] = 0.0
+                seed_a.append(x0_zero_tracts)
+            if enable_lit_delays:
+                x0_zero_lead = np.array([s[0] for s in spec_a], dtype=float)
+                for k_idx, k_nm in enumerate(s_keys_a):
+                    if k_nm.startswith("alpha_lead_"):
+                        x0_zero_lead[15 + k_idx] = 0.0
+                    elif k_nm == "tau_emd_s":
+                        x0_zero_lead[15 + k_idx] = 0.0140
+                    elif k_nm == "z_sc":
+                        x0_zero_lead[15 + k_idx] = 0.0050
+                seed_a.append(x0_zero_lead)
+                # Active VCR-damped seeds for low-passive-damping v2p1/v2p2 plant (D_sc in denominator only)
+                for d_sc_seed, k_ton_seed, lead_seed, zsc_seed in (
+                    ((0.75, 0.45, 0.65), (3.5, 4.8, 5.2), 0.20, 0.010),
+                    ((1.05, 0.65, 0.95), (3.8, 5.2, 5.8), 0.10, 0.005),
+                ):
+                    x0_vcr = np.array([s[0] for s in spec_a], dtype=float)
+                    x0_vcr[0], x0_vcr[1], x0_vcr[2] = k_ton_seed
+                    x0_vcr[4], x0_vcr[5], x0_vcr[6] = d_sc_seed
+                    x0_vcr[12], x0_vcr[13], x0_vcr[14] = (0.35, 0.30, 0.25)
+                    for k_idx, k_nm in enumerate(s_keys_a):
+                        if k_nm in ("alpha_lead_vestib", "alpha_lead_mvst", "alpha_lead_cb"):
+                            x0_vcr[15 + k_idx] = lead_seed
+                        elif k_nm == "alpha_lead_motor":
+                            x0_vcr[15 + k_idx] = 0.05
+                        elif k_nm == "tau_emd_s":
+                            x0_vcr[15 + k_idx] = 0.0120
+                        elif k_nm == "z_sc":
+                            x0_vcr[15 + k_idx] = zsc_seed
+                        elif k_nm == "c_inert_sc":
+                            x0_vcr[15 + k_idx] = 0.20
+                    seed_a.append(x0_vcr)
+            seed_a = seed_a or None
+            params, _, _ = run_plane_cma(
+                pool, mapper, params, spec_a, ("APEO", "LatEC", "YawMA"), apply_a,
+                max_gens=int(ab_gens), popsize=pop_a, seed_samples=seed_a, pert_dur=ab_pert_dur, sigma_mult=1.0,
+                phase_label="SUB2800_TRANS", score_fn=sc_sub,
+                save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_trans": {m: bres[m]["total_score"] for m in ("APEO", "LatEC", "YawMA") if m in bres}}), save_state(bp, state_summary, mapper, state_out=state_out)),
+                early_stop_fn=lambda bres: all((m in bres and (not bres[m]["aborted"]) and bres[m]["total_score"] < 2500.0 and float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) < 2.2) for m in ("APEO", "LatEC", "YawMA")),
+            )
 
-        # Stage B: 12D orthogonal s_rw tilt operators ("auto")
+            if step == "trans":
+                t0 = time.time()
+                tr_res = eval_batch_modes(pool, [("trans_5mode", params)], ALL_5_MODES, pert_dur=ab_pert_dur)["trans_5mode"]
+                obj, _ = sc_sub(tr_res, ALL_5_MODES)
+                print(f"\n[SUB2800_TRANS 5-MODE SNAPSHOT] ({time.time()-t0:.1f}s):", flush=True)
+                print(format_mode_line("trans_5mode", tr_res, ALL_5_MODES, obj), flush=True)
+                state_summary["sub2800_trans_5mode"] = {m: tr_res[m]["total_score"] for m in ALL_5_MODES if m in tr_res}
+                save_state(params, state_summary, mapper, state_out=state_out)
+                save_champion(params, tr_res, mapper, ab_pert_dur, champ_out=champ_out)
+                return params
+
+        # Stage B: 12D orthogonal s_rw tilt operators
         spec_b, apply_b = _sub2800_tilt_block(params, mapper)
         params, _, _ = run_plane_cma(
             pool, mapper, params, spec_b, ("PitchMA", "RollEC"), apply_b,
-            max_gens=3, popsize=pop_b, pert_dur="auto", sigma_mult=1.0,
+            max_gens=int(ab_gens), popsize=pop_b, pert_dur=ab_pert_dur, sigma_mult=1.0,
             phase_label="SUB2800_TILT", score_fn=sc_sub,
             save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_tilt": {m: bres[m]["total_score"] for m in ("PitchMA", "RollEC") if m in bres}}), save_state(bp, state_summary, mapper, state_out=state_out)),
             early_stop_fn=lambda bres: all((m in bres and (not bres[m]["aborted"]) and bres[m]["total_score"] < 2400.0 and float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) < 2.2) for m in ("PitchMA", "RollEC")),
         )
 
-        if step == "ab":
+        if step in ("ab", "b"):
             t0 = time.time()
             ab_res = eval_batch_modes(pool, [("ab_5mode", params)], ALL_5_MODES, pert_dur="auto")["ab_5mode"]
             obj, _ = sc_sub(ab_res, ALL_5_MODES)
@@ -1381,12 +1421,15 @@ def main() -> int:
         "--phase",
         choices=[
             "baseline", "wave0", "trans", "tilt", "polish", "final",
-            "search_all", "sub2800", "sub2800_ab", "sub2800_joint", "sub2800_final",
+            "search_all", "sub2800", "sub2800_trans", "sub2800_b", "sub2800_ab", "sub2800_joint", "sub2800_final",
         ],
         default="search_all",
     )
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--gens", type=int, default=5)
+    ap.add_argument("--ab-gens", type=int, default=3)
+    ap.add_argument("--ab-pert-dur", default="auto")
+    ap.add_argument("--pop-a", type=int, default=0)
     ap.add_argument("--reset-es", action="store_true")
     ap.add_argument("--slurm-ipc-dir", default="")
     ap.add_argument("--fresh", action="store_true")
@@ -1523,7 +1566,7 @@ def main() -> int:
 
             save_champion(params, final_res, mapper, 20.8)
 
-        if args.phase in ("sub2800", "sub2800_ab", "sub2800_joint", "sub2800_final"):
+        if args.phase in ("sub2800", "sub2800_trans", "sub2800_b", "sub2800_ab", "sub2800_joint", "sub2800_final"):
             sub_step = "all" if args.phase == "sub2800" else args.phase.split("_", 1)[1]
             params = run_sub2800_curriculum(
                 pool,
@@ -1540,6 +1583,9 @@ def main() -> int:
                 state_out=state_out,
                 champ_out=champ_out,
                 es_ckpt=es_ckpt,
+                ab_gens=args.ab_gens,
+                ab_pert_dur=args.ab_pert_dur,
+                pop_a_override=args.pop_a,
             )
     finally:
         if hasattr(pool, "close"):
