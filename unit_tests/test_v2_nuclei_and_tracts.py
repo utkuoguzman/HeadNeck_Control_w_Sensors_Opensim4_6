@@ -14,6 +14,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 import numpy as np
 import opensim as osim
 
@@ -27,7 +28,7 @@ osim.Logger.setLevelString("error")
 
 V1_OSIM = os.path.join(REPO_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Kuo20DOF.osim")
 V2_OSIM = os.path.join(REPO_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Kuo20DOF_v2.osim")
-BASELINE_JSON = r"C:\Users\User\.gemini\antigravity\brain\89fb8d56-9d12-4051-a256-02497ef8d6ae\scratch\v1_bit_baseline.json"
+BASELINE_JSON = os.path.join(REPO_ROOT, "unit_tests", "fixtures", "v1_bit_baseline.json")
 TRUNK_COORDS = ("gndpitch", "gndroll", "gndyaw", "spine_tx", "spine_ty", "spine_tz")
 EYE_COORDS = ("r_eye_add_abd", "r_eye_sup_inf", "r_eye_inc_exc", "l_eye_add_abd", "l_eye_sup_inf", "l_eye_inc_exc")
 
@@ -359,11 +360,11 @@ def test_N4_spinovestibular_and_3g_sled() -> dict:
 
 
 def test_N5_adaptive_abi_parity() -> dict:
-    tmp_path = r"C:\Users\User\.gemini\antigravity\brain\89fb8d56-9d12-4051-a256-02497ef8d6ae\scratch\tmp_adaptive_v2.osim"
+    fd, tmp_path = tempfile.mkstemp(suffix="_adaptive_v2.osim")
+    os.close(fd)
     try:
         xml_txt = open(V2_OSIM, "r", encoding="utf-8").read()
         adp_txt = re.sub(r"<(/?)HeadNeckNeuralController\b", r"<\1HeadNeckNeuralControllerAdaptive", xml_txt)
-        os.makedirs(os.path.dirname(tmp_path), exist_ok=True)
         with open(tmp_path, "w", encoding="utf-8") as f:
             f.write(adp_txt)
         adp_m = osim.Model(tmp_path)
@@ -383,6 +384,27 @@ def test_N5_adaptive_abi_parity() -> dict:
                 pass
 
 
+def test_N6_zero_runtime_oracles() -> dict:
+    cpp_path = os.path.join(REPO_ROOT, "HeadNeckNeuralController_plugin", "HeadNeckNeuralController.cpp")
+    txt = _strip_cpp_comments(open(cpp_path, "r", encoding="utf-8", errors="ignore").read())
+    # Remove initializeGeometryAndBaseline (t=0 anatomical calibration only)
+    txt_runtime = re.sub(
+        r"void\s+HeadNeckNeuralController::initializeGeometryAndBaseline\b.*?(?=void\s+HeadNeckNeuralController::)",
+        " ",
+        txt,
+        flags=re.DOTALL,
+    )
+    trunk_hits = len(re.findall(r"\bcached_trunk\s*->", txt_runtime))
+    act_hits = len(re.findall(r"\.\s*getActivation\s*\(", txt_runtime))
+    strain_052_hits = len(re.findall(r"\b0\.052\b", txt))
+    return {
+        "passed": (trunk_hits == 0) and (act_hits == 0) and (strain_052_hits == 0),
+        "runtime_cached_trunk_hits": trunk_hits,
+        "runtime_getActivation_hits": act_hits,
+        "legacy_0p052_strain_hits": strain_052_hits,
+    }
+
+
 def main() -> int:
     tests = [
         ("N1_v1_bit_exact", test_N1_v1_bit_exact),
@@ -390,6 +412,7 @@ def main() -> int:
         ("N3_henneman_size_principle", test_N3_henneman_size_principle),
         ("N4_spinovestibular_and_3g_sled", test_N4_spinovestibular_and_3g_sled),
         ("N5_adaptive_abi_parity", test_N5_adaptive_abi_parity),
+        ("N6_zero_runtime_oracles", test_N6_zero_runtime_oracles),
     ]
     all_ok = True
     for name, fn in tests:

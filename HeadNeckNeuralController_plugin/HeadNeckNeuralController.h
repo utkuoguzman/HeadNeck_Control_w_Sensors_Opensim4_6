@@ -192,6 +192,10 @@ public:
         "Continuous rFN tilt-evoked cervical velocity damping weight on Kg3 [s] (default: 0.0)");
     OpenSim_DECLARE_PROPERTY(rfn_dccr_musc_gain, double,
         "Continuous rFN tilt-evoked cervical velocity damping weight on Gmu_horiz [s] (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(rfn_ccr_filt_hz, double,
+        "2nd-order Butterworth synaptic bandwidth [Hz] for spinal tilt-CCR (K_ccr_rw/D_ccr_rw); 0=bypass (default: 0.0)");
+    OpenSim_DECLARE_PROPERTY(p_sc_fast_pole, double,
+        "Central MVST/rFN semicircular canal derivative bandwidth pole [rad/s] for v_sc (default: 250.0)");
     OpenSim_DECLARE_PROPERTY(phasic_oto_tanh_mps2, double,
         "C^infty utricular hair-bundle tangential shear tanh ceiling [m/s^2] before macular lead (0=off; default: 16.0)");
     OpenSim_DECLARE_PROPERTY(phasic_oto_sat_mps2, double,
@@ -418,6 +422,8 @@ public:
         "Muscle spindle Group II afferent delay to cuneate/spinal cord [s] (default: 0.0025; human lit: 0.0020-0.0150)");
     OpenSim_DECLARE_PROPERTY(tau_7a_alpha, double,
         "Ventral root A-alpha motor axon conduction delay to NMJ [s] (default: 0.0025; human lit: 0.0020-0.0045)");
+    OpenSim_DECLARE_PROPERTY(tau_7b_gamma, double,
+        "Ventral root A-gamma fusimotor axon conduction delay to spindle [s] (default: 0.0025 legacy; human lit: 0.0040-0.0100)");
     OpenSim_DECLARE_PROPERTY(tau_emd_s, double,
         "Neuromuscular electromechanical delay (NMJ + E-C coupling + slack) added to tau_7a_alpha [s] (default: 0.0; human lit: 0.008-0.022)");
     OpenSim_DECLARE_PROPERTY(alpha_lead_vestib, double,
@@ -749,6 +755,14 @@ protected:
     mutable SimTK::Vec3 gf_unit_dirs[NUM_GF_PROTOS];
     mutable double gf_thetas[NUM_GF_PROTOS] = {0.0};
     mutable bool gf_initialized = false;
+    mutable bool is_calibrating_baseline = false;
+    mutable SimTK::Vec3 gf_xi_true_dir[NUM_GF_PROTOS];
+    mutable double gf_theta_mid[NUM_GF_PROTOS] = {0.0};
+    mutable double gf_theta_hi[NUM_GF_PROTOS] = {0.0};
+    mutable SimTK::Vec3 gf_tau_eq3_mid[NUM_GF_PROTOS];
+    mutable SimTK::Vec3 gf_tau_eq3_hi[NUM_GF_PROTOS];
+    mutable std::vector<double> gf_w_eq_null_mid[NUM_GF_PROTOS];
+    mutable std::vector<double> gf_w_eq_null_hi[NUM_GF_PROTOS];
     mutable std::vector<double> gf_A[NUM_GF_PROTOS];
     mutable std::vector<double> gf_P[NUM_GF_PROTOS];
     mutable SimTK::Matrix W_chain_inv_d;                        // d x d inverse of (Kdisc + eps_musc_metric * Gmu)
@@ -874,6 +888,7 @@ protected:
     mutable const StateVariable* state_variable_drive_cov[7] = {nullptr};
     mutable const StateVariable* state_variable_cuneate_rot[3] = {nullptr};
     mutable const StateVariable* state_variable_bkl_null[32] = {nullptr};
+    mutable const StateVariable* state_variable_cuneate_q[32] = {nullptr};
     mutable const StateVariable* state_variable_premotor_pos[32] = {nullptr};
     mutable const StateVariable* state_variable_premotor_neg[32] = {nullptr};
     mutable double premotor_err_curr[32] = {0.0};
@@ -906,6 +921,10 @@ protected:
     mutable const StateVariable* state_variable_phasic_vel[3] = {nullptr};
     mutable const StateVariable* state_variable_cb_grav_adapt[3] = {nullptr};
     mutable const StateVariable* state_variable_spinovest_vel[3] = {nullptr};
+    mutable const StateVariable* state_variable_rfn_ccr_f0[3] = {nullptr};
+    mutable const StateVariable* state_variable_rfn_ccr_f1[3] = {nullptr};
+    mutable const StateVariable* state_variable_rfn_tr_xi[3] = {nullptr};
+    mutable const StateVariable* state_variable_rfn_tr_om[3] = {nullptr};
     mutable const StateVariable* state_variable_retic_tone = nullptr;
 
     mutable const StateVariable* state_variable_gvs_adp[2] = {nullptr, nullptr};
@@ -959,6 +978,7 @@ protected:
     mutable std::vector<double> baseline_tendon_afferent_rates;
     mutable std::vector<const StateVariable*> state_variable_gto_ib;
     mutable std::vector<const StateVariable*> state_variable_renshaw;
+    mutable std::vector<const StateVariable*> state_variable_eff_act;
     mutable const StateVariable* state_variable_lig_reflex[4] = {nullptr};
 
     struct LigamentCacheEntry {
@@ -1161,7 +1181,16 @@ protected:
         const double sig = s_scale * std::hypot(base_sd * active_env, rel_sd * rate);
         rate = std::max(0.0, rate + sig * noise_bank.eval(t_sec, ch_offset + mus_idx));
     }
+    bool isV2PlantMode() const {
+        return (get_premotor_allocator_mode() == 4) && get_enable_size_principle_recruitment();
+    }
+    void evalEquilibriumFeedforwardFromGF(const SimTK::Vec3& xi_des_T, int d_cap,
+                                          SimTK::Vec3& out_tau_eq3, double* out_w_eq_null) const;
     SimTK::Vec3 computeRfnTrunkTiltVec(const SimTK::State& state, const SimTK::Rotation& R_est_HW) const;
+    void evalPoENeckKinematics(const double* q_d, const double* qd_d, int n_d,
+                               SimTK::Vec3& out_xi, SimTK::Vec3* out_om = nullptr) const;
+    void evalSensorNeckKinematics(const SimTK::State& state, SimTK::Vec3& out_xi_neck, SimTK::Vec3& out_om_neck,
+                                  double* out_q_d = nullptr, double* out_qd_d = nullptr) const;
     void applyMotorNoise(double& exc, int mus_idx, int n_mus, double t_sec, double m_scale) const {
         if (m_scale <= 0.0) return;
         const double fmax_m = (mus_idx >= 0 && mus_idx < static_cast<int>(cached_maximum_isometric_forces.size()))

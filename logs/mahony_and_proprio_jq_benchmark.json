@@ -1,0 +1,110 @@
+{
+  "proprioceptive_jq": [
+    {
+      "posture": "Small Bode (\u00b13\u00b0)",
+      "true_norm_deg": 6.49,
+      "pos_err_J0_only_deg": 0.071,
+      "pos_err_before_fix_deg": 0.089,
+      "pos_err_upgraded_PoE_deg": 0.014,
+      "vel_err_J0_only_pct": 1.54,
+      "vel_err_before_fix_pct": 1.16,
+      "vel_err_upgraded_PoE_pct": 0.09
+    },
+    {
+      "posture": "Moderate Turn (20\u00b0 Y, 12\u00b0 P)",
+      "true_norm_deg": 25.06,
+      "pos_err_J0_only_deg": 1.01,
+      "pos_err_before_fix_deg": 1.192,
+      "pos_err_upgraded_PoE_deg": 0.327,
+      "vel_err_J0_only_pct": 4.92,
+      "vel_err_before_fix_pct": 2.52,
+      "vel_err_upgraded_PoE_pct": 0.17
+    },
+    {
+      "posture": "Large Gaze (40\u00b0 Y, 25\u00b0 P)",
+      "true_norm_deg": 49.95,
+      "pos_err_J0_only_deg": 4.241,
+      "pos_err_before_fix_deg": 6.054,
+      "pos_err_upgraded_PoE_deg": 2.79,
+      "vel_err_J0_only_pct": 15.45,
+      "vel_err_before_fix_pct": 5.17,
+      "vel_err_upgraded_PoE_pct": 1.38
+    },
+    {
+      "posture": "3G Sled Flexion (42\u00b0 P)",
+      "true_norm_deg": 43.2,
+      "pos_err_J0_only_deg": 0.268,
+      "pos_err_before_fix_deg": 0.751,
+      "pos_err_upgraded_PoE_deg": 0.242,
+      "vel_err_J0_only_pct": 22.84,
+      "vel_err_before_fix_pct": 26.82,
+      "vel_err_upgraded_PoE_pct": 0.17
+    },
+    {
+      "posture": "Extreme 3D (45\u00b0Y,32\u00b0P,21\u00b0R)",
+      "true_norm_deg": 61.29,
+      "pos_err_J0_only_deg": 7.799,
+      "pos_err_before_fix_deg": 9.493,
+      "pos_err_upgraded_PoE_deg": 5.379,
+      "vel_err_J0_only_pct": 23.83,
+      "vel_err_before_fix_pct": 5.18,
+      "vel_err_upgraded_PoE_pct": 3.19
+    }
+  ],
+  "mahony_states": [
+    {
+      "state": "1. Quiet Upright Stance (u=0, EC)",
+      "peak_head_rot_deg": 0.44,
+      "mahony_3d_rms_err_deg": 0.061,
+      "mahony_3d_max_err_deg": 0.087,
+      "mahony_grav_tilt_rms_deg": 0.061,
+      "lin_vel_rms_err_mps": 0.0117,
+      "mean_s_rw": 0.0
+    },
+    {
+      "state": "2. Voluntary 3D Gaze Turn (32\u00b0Y+18\u00b0P+10\u00b0R, EO)",
+      "peak_head_rot_deg": 36.9,
+      "mahony_3d_rms_err_deg": 3.132,
+      "mahony_3d_max_err_deg": 4.725,
+      "mahony_grav_tilt_rms_deg": 0.793,
+      "lin_vel_rms_err_mps": 0.13,
+      "mean_s_rw": 0.574
+    },
+    {
+      "state": "3. Static 10\u00b0 Trunk Roll Tilt (EC)",
+      "peak_head_rot_deg": 12.3,
+      "mahony_3d_rms_err_deg": 0.811,
+      "mahony_3d_max_err_deg": 0.997,
+      "mahony_grav_tilt_rms_deg": 0.522,
+      "lin_vel_rms_err_mps": 0.0704,
+      "mean_s_rw": 0.962
+    },
+    {
+      "state": "4. AP Linear Sled Translation (EO)",
+      "peak_head_rot_deg": 6.79,
+      "mahony_3d_rms_err_deg": 1.724,
+      "mahony_3d_max_err_deg": 2.985,
+      "mahony_grav_tilt_rms_deg": 1.724,
+      "lin_vel_rms_err_mps": 0.5815,
+      "mean_s_rw": 0.307
+    },
+    {
+      "state": "5. Lateral Linear Sled Translation (EC)",
+      "peak_head_rot_deg": 5.57,
+      "mahony_3d_rms_err_deg": 0.362,
+      "mahony_3d_max_err_deg": 0.596,
+      "mahony_grav_tilt_rms_deg": 0.344,
+      "lin_vel_rms_err_mps": 0.0661,
+      "mean_s_rw": 0.198
+    },
+    {
+      "state": "6. Combined Chair Yaw + Pitch Tilt (EC)",
+      "peak_head_rot_deg": 20.1,
+      "mahony_3d_rms_err_deg": 1.014,
+      "mahony_3d_max_err_deg": 2.142,
+      "mahony_grav_tilt_rms_deg": 0.941,
+      "lin_vel_rms_err_mps": 0.1257,
+      "mean_s_rw": 0.397
+    }
+  ]
+}

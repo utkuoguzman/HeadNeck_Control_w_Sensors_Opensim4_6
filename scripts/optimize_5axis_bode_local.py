@@ -43,6 +43,7 @@ from scripts.run_kuo20dof_hyoid72_bode import MODEL_20DOF_PATH, run_kuo20_axis_w
 from unit_tests.common import read_out_vec3
 
 ALL_5_MODES = ("APEO", "LatEC", "YawMA", "PitchMA", "RollEC")
+ALL_6_MODES = ("APEO", "LatEC", "YawMA", "PitchMA", "RollEC", "Vol3D")
 CHAMP_IN = os.path.join(_ROOT, "logs", "kuo20_coop_m4night_final_champion.json")
 STATE_OUT = os.path.join(_ROOT, "logs", "kuo20_5axis_local_opt_state.json")
 CHAMP_OUT = os.path.join(_ROOT, "logs", "kuo20_5axis_clean_sub5k_champion.json")
@@ -495,13 +496,17 @@ def score_candidate(
     target_hinge: float = 4500.0,
     hf_thresh: float = 0.8,
     hf_rel_thresh_pct: float = 6.0,
+    hf_rel_weight: float = 35.0,
+    w_vol: float = 1.0,
+    vol_hinge: float = 2200.0,
 ) -> Tuple[float, Dict[str, float]]:
+    bode_modes = tuple(m for m in modes if m != "Vol3D")
     totals = {}
     hfs = {}
     end_hfs = {}
     hf_rels = {}
     aborted = False
-    for md in modes:
+    for md in bode_modes:
         r = by_mode[md]
         aborted = aborted or bool(r["aborted"])
         totals[md] = float(r["total_score"])
@@ -514,14 +519,14 @@ def score_candidate(
             )
         )
     vals = list(totals.values())
-    s_sum = float(sum(vals))
-    s_max = float(max(vals))
+    s_sum = float(sum(vals)) if vals else 0.0
+    s_max = float(max(vals)) if vals else 0.0
     if target_hinge < 3500.0:
         hf_pen = (
             250.0 * sum(max(0.0, h - hf_thresh) ** 2 for h in hfs.values())
             + 40.0 * sum(h ** 2 for h in hfs.values())
             + 120.0 * sum(max(0.0, eh - hf_thresh) ** 2 for eh in end_hfs.values())
-            + 35.0 * sum(max(0.0, rel - hf_rel_thresh_pct) ** 2 for rel in hf_rels.values())
+            + float(hf_rel_weight) * sum(max(0.0, rel - hf_rel_thresh_pct) ** 2 for rel in hf_rels.values())
             + 4.0 * sum(rel ** 2 for rel in hf_rels.values())
         )
         hinge = sum(12.0 * max(0.0, v - target_hinge) + 0.004 * (max(0.0, v - target_hinge) ** 2) for v in vals)
@@ -532,13 +537,30 @@ def score_candidate(
             + 150.0 * sum(max(0.0, eh - 0.7) ** 2 for eh in end_hfs.values())
         )
         hinge = sum(8.0 * max(0.0, v - target_hinge) + 0.002 * (max(0.0, v - target_hinge) ** 2) for v in vals)
-    obj = s_sum + 2.0 * s_max + hf_pen + hinge + (500000.0 if aborted else 0.0)
+
+    vol_pen = 0.0
+    vol_score = 0.0
+    if "Vol3D" in modes and "Vol3D" in by_mode:
+        rv = by_mode["Vol3D"]
+        aborted = aborted or bool(rv["aborted"])
+        vol_score = float(rv["total_score"])
+        s_max = max(s_max, float(w_vol) * vol_score)
+        vol_ex = max(0.0, vol_score - vol_hinge)
+        vol_pen = float(w_vol) * (
+            vol_score
+            + 0.5 * max(0.0, vol_score - 1500.0)
+            + 10.0 * vol_ex
+            + 0.004 * (vol_ex ** 2)
+        )
+
+    obj = s_sum + 2.0 * s_max + hf_pen + hinge + vol_pen + (500000.0 if aborted else 0.0)
     return obj, {
-        "sum": s_sum,
+        "sum": s_sum + vol_score,
         "max": s_max,
-        "hf_max": max(hfs.values()),
-        "end_hf_max": max(end_hfs.values()),
-        "hf_rel_max": max(hf_rels.values()),
+        "vol_score": vol_score,
+        "hf_max": max(hfs.values()) if hfs else 0.0,
+        "end_hf_max": max(end_hfs.values()) if end_hfs else 0.0,
+        "hf_rel_max": max(hf_rels.values()) if hf_rels else 0.0,
     }
 
 
@@ -546,6 +568,14 @@ def format_mode_line(tag: str, by_mode: Dict[str, Any], modes: Tuple[str, ...], 
     parts = []
     for md in modes:
         r = by_mode[md]
+        if md == "Vol3D":
+            vm = r.get("vol_metrics", {})
+            ss = vm.get("sub_scores", {})
+            parts.append(
+                f"Vol3D={r['total_score']:.0f}(SS={ss.get('steady_err_pts',0):.0f}/OSC={ss.get('osc_settle_pts',0):.0f}/TRJ={ss.get('traj_track_pts',0):.0f}/OV={ss.get('overshoot_windup_pts',0):.0f}/KIN={ss.get('kin_buckle_pts',0):.0f}"
+                f"|e=[{vm.get('e_wp1_deg',0):.1f},{vm.get('e_wp2_deg',0):.1f},{vm.get('e_neut_deg',0):.1f}] p2p=[{vm.get('p2p_wp1_deg',0):.1f},{vm.get('p2p_wp2_deg',0):.1f}])"
+            )
+            continue
         hf = r.get("hf_gt8p5_rms_degs", r["hf_noise_rms"])
         hf_e = r.get("hf_gt8p5_early3s_degs", 0.0)
         hf_l = r.get("hf_gt8p5_last3s_degs", 0.0)
@@ -584,7 +614,7 @@ def run_plane_cma(
 
     # Normalize coordinates onto [0, 10] so CMA uses isotropic sigma ~ 1.0 scaled by sig0 / span
     span = np.maximum(1e-6, hi - lo)
-    stds = np.clip(sig0 / span * 10.0, 0.25, 3.0)
+    stds = np.clip(sig0 / span * 10.0, 0.08, 3.0)
     to_u = lambda x: 10.0 * (np.asarray(x, dtype=float) - lo) / span
     to_x = lambda u: np.clip(lo + (np.asarray(u, dtype=float) / 10.0) * span, lo, hi)
 
@@ -780,7 +810,7 @@ def save_champion(
         "pert_duration_s": pert_dur_s,
         "target_time_s": round(0.8 + tdur, 2),
         "effective_eigen_gains": _serialize_eig(eig),
-        "modes": {md: {k: v for k, v in final_res[md].items() if k != "traces"} for md in ALL_5_MODES if md in final_res},
+        "modes": {md: {k: v for k, v in final_res[md].items() if k != "traces"} for md in ALL_6_MODES if md in final_res},
         "params": params,
     }
     os.makedirs(os.path.dirname(champ_out), exist_ok=True)
@@ -1107,6 +1137,7 @@ LIT_DELAY_LEAD_SPEC = [
     ("tau_spindle_ia",    0.0025, 0.0010, 0.0080, 0.00075),
     ("tau_spindle_ii",    0.0060, 0.0020, 0.0150, 0.00140),
     ("tau_7a_alpha",      0.0025, 0.0020, 0.0045, 0.00030),
+    ("tau_7b_gamma",      0.0060, 0.0040, 0.0100, 0.00065),
     ("tau_emd_s",         0.0120, 0.0080, 0.0220, 0.00220),
     ("alpha_lead_vestib", 0.20,   0.00,   0.35,   0.06),
     ("alpha_lead_mvst",   0.20,   0.00,   0.35,   0.06),
@@ -1121,11 +1152,12 @@ def _sub2800_trans_block(
     enable_v2_tracts: bool = False,
     enable_lit_delays: bool = False,
     freeze_delays_tracts: bool = False,
+    freeze_delays_only: bool = False,
 ):
-    """29D (or 35D w/ v2 tracts, 49D w/ lit delays & alpha_lead, 33D w/ freeze_delays_tracts)."""
+    """29D (35D w/ v2 tracts, 49D w/ lit delays & alpha_lead, 39D w/ freeze_delays_only, 33D w/ freeze_delays_tracts)."""
     eig = mapper.read_eigen_from_params(params)
     scalar_spec = [
-        ("p_ton",               4.0,   28.0,  1.8),
+        ("p_ton",               2.0,   28.0,  1.8),
         ("p_phas",              0.08,   3.5,  0.22),
         ("z_phas",              0.0,    0.08, 0.007),
         ("c_oto_schur",         4.0,   45.0,  2.5),
@@ -1134,10 +1166,10 @@ def _sub2800_trans_block(
         ("kappa_buckle",        0.35,   2.0,  0.10),
         ("tau_lead_pole",       0.015,  0.095, 0.0050),
         ("tau_premotor_ode",    0.005,  0.028, 0.0020),
-        ("p_ccr",               8.0,   95.0,  6.0),
+        ("p_ccr",               15.0,  95.0,  6.0),
         ("c_inert_sc",          0.0,    0.35 if enable_lit_delays else 0.85, 0.045 if enable_lit_delays else 0.06),
         ("z_sc",                0.0,    0.025 if enable_lit_delays else 0.12, 0.004 if enable_lit_delays else 0.009),
-        ("z_ccr",               0.002,  0.18, 0.012),
+        ("z_ccr",               0.002,  0.15, 0.012),
         ("vcr_compliant_share", 0.0,    0.25, 0.018),
     ]
     default_init: Dict[str, float] = {}
@@ -1152,22 +1184,22 @@ def _sub2800_trans_block(
         ]
     if enable_lit_delays:
         for k, nom, lo, hi, sig in LIT_DELAY_LEAD_SPEC:
-            if freeze_delays_tracts and k.startswith("tau_"):
+            if (freeze_delays_tracts or freeze_delays_only) and k.startswith("tau_"):
                 continue
             scalar_spec.append((k, lo, hi, sig))
             default_init[k] = nom
     spec = [
         (float(np.clip(eig["K_ton"][0],       1.0,  7.0)),  1.0,  7.0,  0.45),
         (float(np.clip(eig["K_ton"][1],       0.0,  7.0)),  0.0,  7.0,  0.55),
-        (float(np.clip(eig["K_ton"][2],       3.0, 14.0)),  3.0, 14.0,  0.80),
+        (float(np.clip(eig["K_ton"][2],       1.5, 14.0)),  1.5, 14.0,  0.80),
         (float(np.clip(eig["Ki_ton_xz"][1],   0.0,  9.0)),  0.0,  9.0,  0.70),
         (float(np.clip(eig["D_sc"][0],        0.20, 2.4)),  0.20, 2.4,  0.16),
-        (float(np.clip(eig["D_sc"][1],        0.01, 2.4)),  0.01, 2.4,  0.12),
-        (float(np.clip(eig["D_sc"][2],        0.02, 2.4)),  0.02, 2.4,  0.12),
+        (float(np.clip(eig["D_sc"][1],        0.05, 2.4)),  0.05, 2.4,  0.12),
+        (float(np.clip(eig["D_sc"][2],        0.05, 2.4)),  0.05, 2.4,  0.12),
         (float(np.clip(eig["p_sc_yaw"],       0.35, 3.0)),  0.35, 3.0,  0.20),
         (float(np.clip(eig["dp_sc_xz"][0],    1.0, 15.0)),  1.0, 15.0,  1.0),
         (float(np.clip(eig["dp_sc_xz"][1],    1.0, 15.0)),  1.0, 15.0,  1.0),
-        (float(np.clip(eig["K_phas"][0],      1.0, 26.0)),  1.0, 26.0,  1.8),
+        (float(np.clip(eig["K_phas"][0],      1.0, 28.0)),  1.0, 28.0,  1.8),
         (float(np.clip(eig["K_phas"][2],      0.0, 18.0)),  0.0, 18.0,  1.3),
         (float(np.clip(eig["K_ccr"][0],       0.10, 4.0)),  0.10, 4.0,  0.25),
         (float(np.clip(eig["K_ccr"][1],       0.10, 4.0)),  0.10, 4.0,  0.25),
@@ -1197,18 +1229,18 @@ def _sub2800_tilt_block(params: Dict[str, Any], mapper: TensorBasisMapper):
     scalar_spec = [
         ("rfn_vcr_boost_gain",   0.0, 2.5,  0.18),
         ("rfn_ccr_soften_frac",  0.0, 0.55, 0.042),
-        ("rfn_canal_lead_add_s", 0.0, 0.22, 0.018),
+        ("rfn_canal_lead_add_s", 0.0, 0.085, 0.012),
         ("rfn_psc_boost_gain",   0.0, 2.5,  0.20),
     ]
     spec = [
         (float(np.clip(eig["K_ton_rw_xz"][0],  0.0, 12.0)),  0.0, 12.0, 0.85),
         (float(np.clip(eig["K_ton_rw_xz"][1],  0.5, 30.0)),  0.5, 30.0, 2.0),
         (float(np.clip(eig["D_sc_rw_xz"][0],   0.0,  2.5)),  0.0,  2.5, 0.18),
-        (float(np.clip(eig["D_sc_rw_xz"][1],   0.5,  4.8)),  0.5,  4.8, 0.30),
-        (float(np.clip(eig["K_ccr_rw_xz"][0],  6.0, 50.0)),  6.0, 50.0, 3.0),
+        (float(np.clip(eig["D_sc_rw_xz"][1],   0.5,  5.5)),  0.5,  5.5, 0.35),
+        (float(np.clip(eig["K_ccr_rw_xz"][0],  1.0, 35.0)),  1.0, 35.0, 3.0),
         (float(np.clip(eig["K_ccr_rw_xz"][1],  0.5, 24.0)),  0.5, 24.0, 1.7),
-        (float(np.clip(eig["D_ccr_rw_xz"][0],  0.5,  6.5)),  0.5,  6.5, 0.45),
-        (float(np.clip(eig["D_ccr_rw_xz"][1],  0.2,  6.0)),  0.2,  6.0, 0.42),
+        (float(np.clip(eig["D_ccr_rw_xz"][0],  0.0,  5.0)),  0.0,  5.0, 0.45),
+        (float(np.clip(eig["D_ccr_rw_xz"][1],  0.2,  5.0)),  0.2,  5.0, 0.42),
     ] + [
         (float(np.clip(params.get(k, lo), lo, hi)), lo, hi, sig)
         for k, lo, hi, sig in scalar_spec
@@ -1223,6 +1255,150 @@ def _sub2800_tilt_block(params: Dict[str, Any], mapper: TensorBasisMapper):
             p[nm] = float(val)
 
     return spec, apply_fn
+
+
+def _sub2800_sagittal_block(
+    params: Dict[str, Any],
+    mapper: TensorBasisMapper,
+    enable_v2_tracts: bool = True,
+):
+    """19D Sagittal block (APEO + PitchMA): 10 pure-Pitch eigen-gains + 9 sagittal-dominant scalars.
+    Holds all Roll(X) and Yaw(Y) eigenvalues exactly constant via TensorBasisMapper.
+    """
+    eig = mapper.read_eigen_from_params(params)
+    scalar_spec = [
+        ("p_ton",                2.0,  28.0, 1.5),
+        ("kappa_buckle",         0.35,  2.0, 0.10),
+        ("z_ccr",                0.002, 0.12, 0.010),
+        ("rfn_canal_lead_add_s", 0.0,   0.085, 0.012),
+        ("rfn_psc_boost_gain",   0.0,   2.5,  0.20),
+        ("rfn_vcr_boost_gain",   0.0,   2.5,  0.18),
+        ("rfn_ccr_soften_frac",  0.0,   0.55, 0.042),
+    ]
+    if enable_v2_tracts:
+        scalar_spec += [
+            ("d_spinovest_vel",  0.0,  12.0, 0.75),
+            ("k_spinovest_pos",  0.0,   2.5, 0.16),
+        ]
+    spec = [
+        (float(np.clip(eig["K_ton"][2],        1.5, 14.0)), 1.5, 14.0, 0.80),  # 0: K_ton[Pitch]
+        (float(np.clip(eig["Ki_ton_xz"][1],    0.0,  9.0)), 0.0,  9.0, 0.70),  # 1: Ki_ton[Pitch]
+        (float(np.clip(eig["D_sc"][2],         0.05, 2.4)), 0.05, 2.4, 0.14),  # 2: D_sc[Pitch]
+        (float(np.clip(eig["dp_sc_xz"][1],     1.0, 15.0)), 1.0, 15.0, 1.10),  # 3: dp_sc[Pitch]
+        (float(np.clip(eig["K_phas"][2],       0.0, 18.0)), 0.0, 18.0, 1.30),  # 4: K_phas[Pitch]
+        (float(np.clip(eig["K_ccr"][2],        0.10, 4.0)), 0.10, 4.0, 0.25),  # 5: K_ccr[Pitch]
+        (float(np.clip(eig["K_ton_rw_xz"][1],  0.5, 30.0)), 0.5, 30.0, 1.80),  # 6: K_ton_rw[Pitch]
+        (float(np.clip(eig["D_sc_rw_xz"][1],   0.5,  5.5)), 0.5,  5.5, 0.35),  # 7: D_sc_rw[Pitch]
+        (float(np.clip(eig["K_ccr_rw_xz"][1],  0.5, 24.0)), 0.5, 24.0, 1.50),  # 8: K_ccr_rw[Pitch]
+        (float(np.clip(eig["D_ccr_rw_xz"][1],  0.2,  5.0)), 0.2,  5.0, 0.40),  # 9: D_ccr_rw[Pitch]
+    ] + [
+        (float(np.clip(params.get(k, lo), lo, hi)), lo, hi, sig)
+        for k, lo, hi, sig in scalar_spec
+    ]
+    s_keys = [k for k, _, _, _ in scalar_spec]
+
+    def apply_fn(p, x, mp, be):
+        mp.solve_weights_into_params(
+            p,
+            k_ton=[be["K_ton"][0], be["K_ton"][1], x[0]],
+            ki_ton_xz=[be["Ki_ton_xz"][0], x[1]],
+            d_sc=[be["D_sc"][0], be["D_sc"][1], x[2]],
+            dp_sc_xz=[be["dp_sc_xz"][0], x[3]],
+            k_phas_xz=[be["K_phas"][0], x[4]],
+            k_ccr=[be["K_ccr"][0], be["K_ccr"][1], x[5]],
+            k_ton_rw_xz=[be["K_ton_rw_xz"][0], x[6]],
+            d_sc_rw_xz=[be["D_sc_rw_xz"][0], x[7]],
+            k_ccr_rw_xz=[be["K_ccr_rw_xz"][0], x[8]],
+            d_ccr_rw_xz=[be["D_ccr_rw_xz"][0], x[9]],
+        )
+        for nm, val in zip(s_keys, x[10:10 + len(s_keys)]):
+            p[nm] = float(val)
+
+    apply_fn.scalar_keys = s_keys
+    return spec, apply_fn
+
+
+def _sub2800_coronal_block(params: Dict[str, Any], mapper: TensorBasisMapper):
+    """10D 100% pure-Roll Coronal block (LatEC + RollEC). Zero collateral effect on Pitch or Yaw."""
+    eig = mapper.read_eigen_from_params(params)
+    spec = [
+        (float(np.clip(eig["K_ton"][0],        1.0,  7.0)), 1.0,  7.0, 0.45),  # 0: K_ton[Roll]
+        (float(np.clip(eig["Ki_ton_xz"][0],    0.0,  4.0)), 0.0,  4.0, 0.35),  # 1: Ki_ton[Roll]
+        (float(np.clip(eig["D_sc"][0],         0.20, 2.4)), 0.20, 2.4, 0.18),  # 2: D_sc[Roll]
+        (float(np.clip(eig["dp_sc_xz"][0],     1.0, 15.0)), 1.0, 15.0, 1.10),  # 3: dp_sc[Roll]
+        (float(np.clip(eig["K_phas"][0],       1.0, 28.0)), 1.0, 28.0, 2.00),  # 4: K_phas[Roll]
+        (float(np.clip(eig["K_ccr"][0],        0.10, 4.0)), 0.10, 4.0, 0.25),  # 5: K_ccr[Roll]
+        (float(np.clip(eig["K_ton_rw_xz"][0],  0.0, 12.0)), 0.0, 12.0, 0.85),  # 6: K_ton_rw[Roll]
+        (float(np.clip(eig["D_sc_rw_xz"][0],   0.0,  2.5)), 0.0,  2.5, 0.22),  # 7: D_sc_rw[Roll]
+        (float(np.clip(eig["K_ccr_rw_xz"][0],  1.0, 35.0)), 1.0, 35.0, 2.50),  # 8: K_ccr_rw[Roll]
+        (float(np.clip(eig["D_ccr_rw_xz"][0],  0.0,  5.0)), 0.0,  5.0, 0.50),  # 9: D_ccr_rw[Roll]
+    ]
+
+    def apply_fn(p, x, mp, be):
+        mp.solve_weights_into_params(
+            p,
+            k_ton=[x[0], be["K_ton"][1], be["K_ton"][2]],
+            ki_ton_xz=[x[1], be["Ki_ton_xz"][1]],
+            d_sc=[x[2], be["D_sc"][1], be["D_sc"][2]],
+            dp_sc_xz=[x[3], be["dp_sc_xz"][1]],
+            k_phas_xz=[x[4], be["K_phas"][2]],
+            k_ccr=[x[5], be["K_ccr"][1], be["K_ccr"][2]],
+            k_ton_rw_xz=[x[6], be["K_ton_rw_xz"][1]],
+            d_sc_rw_xz=[x[7], be["D_sc_rw_xz"][1]],
+            k_ccr_rw_xz=[x[8], be["K_ccr_rw_xz"][1]],
+            d_ccr_rw_xz=[x[9], be["D_ccr_rw_xz"][1]],
+        )
+
+    return spec, apply_fn
+
+
+def _sub2800_axial_block(params: Dict[str, Any], mapper: TensorBasisMapper):
+    """4D 100% pure-Yaw Axial block (YawMA). Zero collateral effect on Pitch or Roll."""
+    eig = mapper.read_eigen_from_params(params)
+    spec = [
+        (float(np.clip(eig["K_ton"][1], 0.5, 7.0)),  0.5,  7.0, 0.50),  # 0: K_ton[Yaw]
+        (float(np.clip(eig["D_sc"][1],  0.05, 2.4)), 0.05, 2.4, 0.14),  # 1: D_sc[Yaw]
+        (float(np.clip(eig["p_sc_yaw"], 0.35, 3.0)), 0.35, 3.0, 0.22),  # 2: p_sc_yaw
+        (float(np.clip(eig["K_ccr"][1], 0.10, 4.0)), 0.10, 4.0, 0.25),  # 3: K_ccr[Yaw]
+    ]
+
+    def apply_fn(p, x, mp, be):
+        mp.solve_weights_into_params(
+            p,
+            k_ton=[be["K_ton"][0], x[0], be["K_ton"][2]],
+            d_sc=[be["D_sc"][0], x[1], be["D_sc"][2]],
+            p_sc_yaw=x[2],
+            k_ccr=[be["K_ccr"][0], x[3], be["K_ccr"][2]],
+        )
+
+    return spec, apply_fn
+
+
+def _sub2800_vol_block(params: Dict[str, Any]):
+    """8D literature-bounded cortical voluntary impedance block (zero effect when urgency == 0)."""
+    vol_spec_raw = [
+        ("omega_task",      2.5,   5.5,   0.35,  4.0),
+        ("zeta_task",       0.75,  1.28,  0.07,  1.05),
+        ("ki_task",         0.50,  2.80,  0.25,  1.30),
+        ("c_grav_task",     0.15,  0.70,  0.08,  0.35),
+        ("c_musc_task",     0.10,  0.65,  0.08,  0.30),
+        ("c_disc_task",     0.10,  0.65,  0.08,  0.32),
+        ("fc_voluntary",    2.00,  4.80,  0.35,  3.82),
+        ("beta_buckle_vol", 0.001, 0.015, 0.002, 0.0042),
+    ]
+    spec = []
+    keys = []
+    for k, lo, hi, sig, nom in vol_spec_raw:
+        v0 = float(np.clip(params.get(k, nom), lo, hi))
+        spec.append((v0, lo, hi, sig))
+        keys.append(k)
+
+    def apply_v(p, x, _mp, _be):
+        for idx, k in enumerate(keys):
+            p[k] = float(x[idx])
+
+    apply_v.scalar_keys = tuple(keys)
+    return spec, apply_v
 
 
 SUB2800_ES_CKPT = os.path.join(_ROOT, "logs", "sub2800_joint_es.pkl")
@@ -1247,13 +1423,112 @@ def run_sub2800_curriculum(
     ab_pert_dur: Any = "auto",
     pop_a_override: int = 0,
     freeze_delays_tracts: bool = False,
+    freeze_delays_only: bool = False,
     joint_sigma: float = 0.45,
+    with_vol3d: bool = False,
+    w_vol: float = 1.0,
+    opt_vol_params: bool = False,
+    hf_rel_weight: float = 35.0,
 ) -> Dict[str, Any]:
-    """Checkpointed 3-stage curriculum targeting <2800 across all 5 axes with HF<=0.85 deg/s."""
-    sc_sub = lambda bm, mds: score_candidate(bm, mds, target_hinge=2600.0, hf_thresh=0.85)
+    """Checkpointed multi-stage curriculum targeting <2800 across all 5 Bode axes (+ optional Vol3D)."""
+    active_modes = ALL_6_MODES if with_vol3d else ALL_5_MODES
+    sc_sub = lambda bm, mds: score_candidate(
+        bm, mds, target_hinge=2600.0, hf_thresh=0.75, hf_rel_thresh_pct=7.0,
+        hf_rel_weight=float(hf_rel_weight), w_vol=float(w_vol), vol_hinge=2600.0,
+    )
     pop_a = int(pop_a_override) if int(pop_a_override) > 0 else max(12, int(workers) // 3)
     pop_b = max(18, int(workers) // 2)
-    pop_c = max(11, int(workers) // 5)
+    pop_c = int(pop_a_override) if (int(pop_a_override) > 0 and step == "joint") else max(9, int(workers) // len(active_modes))
+    pop_ax = min(36, max(18, int(workers)))
+
+    if step in ("sagittal", "coronal", "axial", "corax"):
+        if os.path.exists(es_ckpt):
+            os.remove(es_ckpt)
+            print(f"[SUB2800_PLANES] Cleared stale ES checkpoint {es_ckpt}", flush=True)
+
+        if step == "sagittal":
+            spec_s, apply_s = _sub2800_sagittal_block(params, mapper, enable_v2_tracts=enable_v2_tracts)
+            sk_s = getattr(apply_s, "scalar_keys", ())
+            seeds_s = []
+            # Physics-informed seeds keeping D_sc_tot * z_s <= 0.26 kg*m^2 (strictly below 16 Hz acceleration-loop threshold)
+            for dsc_p, kton_p, ktrw_p, dsrw_p, kcrw_p, dcrw_p, rlead, zc in (
+                (0.42, 2.9, 6.2, 2.5, 2.2, 0.95, 0.068, 0.020),
+                (0.35, 2.7, 7.4, 2.3, 2.5, 0.85, 0.060, 0.022),
+                (0.48, 3.1, 5.4, 2.8, 1.9, 1.05, 0.072, 0.018),
+                (0.38, 2.8, 8.5, 2.1, 2.8, 0.80, 0.052, 0.025),
+            ):
+                xs = np.array([s[0] for s in spec_s], dtype=float)
+                xs[0] = kton_p
+                xs[2] = dsc_p
+                xs[6] = ktrw_p
+                xs[7] = dsrw_p
+                xs[8] = kcrw_p
+                xs[9] = dcrw_p
+                for k_i, k_n in enumerate(sk_s):
+                    if k_n == "rfn_canal_lead_add_s":
+                        xs[10 + k_i] = rlead
+                    elif k_n == "z_ccr":
+                        xs[10 + k_i] = zc
+                seeds_s.append(xs)
+            params, _, _ = run_plane_cma(
+                pool, mapper, params, spec_s, ("APEO", "PitchMA"), apply_s,
+                max_gens=int(ab_gens), popsize=pop_b, seed_samples=seeds_s, pert_dur=ab_pert_dur, sigma_mult=0.85,
+                phase_label="SUB2800_SAG", score_fn=sc_sub,
+                save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_sagittal": {m: bres[m]["total_score"] for m in ("APEO", "PitchMA") if m in bres}}), save_state(bp, state_summary, mapper, state_out=state_out)),
+                early_stop_fn=lambda bres: all((m in bres and (not bres[m]["aborted"]) and bres[m]["total_score"] < 2300.0 and float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) < 1.25) for m in ("APEO", "PitchMA")),
+            )
+
+        if step in ("coronal", "corax"):
+            spec_r, apply_r = _sub2800_coronal_block(params, mapper)
+            seeds_r = []
+            # Low-HF coronal seeds: shift Roll tilt stiffness from delayed K_ccr_rw (8.5 -> 2.5-6.0)
+            # toward clean vestibular K_ton_rw (0.03 -> 1.5-5.0) + stronger D_sc_rw / D_ccr_rw damping
+            for dsc_r, kph_r, ktrw_r, dsrw_r, kcrw_r, dcrw_r in (
+                (0.55, 15.5, 2.0, 0.85,  5.5, 1.80),
+                (0.65, 15.0, 3.5, 1.15,  4.0, 2.00),
+                (0.50, 15.8, 4.8, 1.40,  2.8, 2.20),
+                (0.75, 14.5, 1.8, 0.75,  6.2, 1.60),
+                (0.45, 16.0, 2.8, 1.00,  4.8, 1.50),
+                (0.85, 13.5, 1.2, 0.45,  6.8, 1.45),
+            ):
+                xr = np.array([s[0] for s in spec_r], dtype=float)
+                xr[2] = dsc_r
+                xr[4] = kph_r
+                xr[6] = ktrw_r
+                xr[7] = dsrw_r
+                xr[8] = kcrw_r
+                xr[9] = dcrw_r
+                seeds_r.append(xr)
+            pop_cor = int(pop_a_override) if int(pop_a_override) > 0 else pop_b
+            sig_cor = float(joint_sigma) if step == "coronal" else 0.90
+            params, _, _ = run_plane_cma(
+                pool, mapper, params, spec_r, ("LatEC", "RollEC"), apply_r,
+                max_gens=int(ab_gens), popsize=pop_cor, seed_samples=seeds_r, pert_dur=ab_pert_dur, sigma_mult=sig_cor,
+                phase_label="SUB2800_COR", score_fn=sc_sub,
+                save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_coronal": {m: bres[m]["total_score"] for m in ("LatEC", "RollEC") if m in bres}}), save_state(bp, state_summary, mapper, state_out=state_out)),
+                early_stop_fn=lambda bres: all((m in bres and (not bres[m]["aborted"]) and bres[m]["total_score"] < 2400.0 and float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) < 1.15) for m in ("LatEC", "RollEC")),
+            )
+
+        if step in ("axial", "corax"):
+            spec_y, apply_y = _sub2800_axial_block(params, mapper)
+            ax_gens = 3 if step == "corax" else int(ab_gens)
+            params, _, _ = run_plane_cma(
+                pool, mapper, params, spec_y, ("YawMA",), apply_y,
+                max_gens=ax_gens, popsize=pop_ax, pert_dur=ab_pert_dur, sigma_mult=0.80,
+                phase_label="SUB2800_AX", score_fn=sc_sub,
+                save_fn=lambda bp, bres, _o, _g: (state_summary.update({"sub2800_axial": {m: bres[m]["total_score"] for m in ("YawMA",) if m in bres}}), save_state(bp, state_summary, mapper, state_out=state_out)),
+                early_stop_fn=lambda bres: ("YawMA" in bres and (not bres["YawMA"]["aborted"]) and bres["YawMA"]["total_score"] < 1900.0),
+            )
+
+        t0 = time.time()
+        pl_res = eval_batch_modes(pool, [(f"{step}_snap", params)], active_modes, pert_dur="auto")[f"{step}_snap"]
+        obj, _ = sc_sub(pl_res, active_modes)
+        print(f"\n[SUB2800_{step.upper()} {len(active_modes)}-MODE SNAPSHOT] ({time.time()-t0:.1f}s):", flush=True)
+        print(format_mode_line(f"{step}_snap", pl_res, active_modes, obj), flush=True)
+        state_summary[f"sub2800_{step}_snap"] = {m: pl_res[m]["total_score"] for m in active_modes if m in pl_res}
+        save_state(params, state_summary, mapper, state_out=state_out)
+        save_champion(params, pl_res, mapper, "auto", champ_out=champ_out)
+        return params
 
     if step in ("all", "ab", "trans", "b"):
         if os.path.exists(es_ckpt):
@@ -1345,7 +1620,7 @@ def run_sub2800_curriculum(
             save_champion(params, ab_res, mapper, "auto", champ_out=champ_out)
             return params
 
-    # Stage C: Joint 5-axis minimax polish ("auto")
+    # Stage C: Joint 5-axis (+ optional Vol3D 6th mode) minimax polish ("auto")
     def _run_joint_c(
         cur_params: Dict[str, Any],
         dur_arg: Any,
@@ -1356,36 +1631,66 @@ def run_sub2800_curriculum(
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         sa, aa = _sub2800_trans_block(
             cur_params, mapper, enable_v2_tracts=enable_v2_tracts, enable_lit_delays=enable_lit_delays,
-            freeze_delays_tracts=freeze_delays_tracts,
+            freeze_delays_tracts=freeze_delays_tracts, freeze_delays_only=freeze_delays_only,
         )
         sb, ab = _sub2800_tilt_block(cur_params, mapper)
-        spec_c = sa + sb
+        sv, av = _sub2800_vol_block(cur_params) if (with_vol3d and opt_vol_params) else ([], None)
+        spec_c = sa + sb + sv
+        n_a, n_b = len(sa), len(sb)
 
         def apply_c(p, x, mp, be):
-            aa(p, x[:len(sa)], mp, be)
-            ab(p, x[len(sa):], mp, be)
+            aa(p, x[:n_a], mp, be)
+            ab(p, x[n_a:n_a + n_b], mp, be)
+            if av is not None:
+                av(p, x[n_a + n_b:], mp, be)
 
         def _on_save_c(bp, bres, _o, _g):
-            state_summary[lbl.lower()] = {m: bres[m]["total_score"] for m in ALL_5_MODES if m in bres}
+            state_summary[lbl.lower()] = {m: bres[m]["total_score"] for m in active_modes if m in bres}
             save_state(bp, state_summary, mapper, state_out=state_out)
-            if all(m in bres for m in ALL_5_MODES):
+            if all(m in bres for m in active_modes):
                 save_champion(bp, bres, mapper, dur_arg, champ_out=champ_out)
 
         def _done_c(bres) -> bool:
-            return (
+            bode_ok = (
                 all((m in bres and (not bres[m]["aborted"])) for m in ALL_5_MODES)
                 and max(bres[m]["total_score"] for m in ALL_5_MODES) < 2700.0
                 and max(float(bres[m].get("hf_gt8p5_rms_degs", 0.0)) for m in ALL_5_MODES) < 1.00
                 and max(float(bres[m].get("hf_gt8p5_rel_pct", 100.0)) for m in ALL_5_MODES) < 8.0
             )
+            if not with_vol3d:
+                return bode_ok
+            return bode_ok and ("Vol3D" in bres) and (not bres["Vol3D"]["aborted"]) and (bres["Vol3D"]["total_score"] < 1400.0)
 
         out_p, out_res, _ = run_plane_cma(
-            pool, mapper, cur_params, spec_c, ALL_5_MODES, apply_c,
+            pool, mapper, cur_params, spec_c, active_modes, apply_c,
             max_gens=gens, popsize=pop_c, pert_dur=dur_arg, sigma_mult=smult,
             phase_label=lbl, score_fn=sc_sub, save_fn=_on_save_c, early_stop_fn=_done_c,
             es_ckpt_path=es_ckpt_path,
         )
         return out_p, out_res
+
+    if step == "vol_only":
+        spec_v, apply_v = _sub2800_vol_block(params)
+        pop_v = int(pop_a_override) if int(pop_a_override) > 0 else min(36, max(18, int(workers)))
+        params, vol_res, _ = run_plane_cma(
+            pool, mapper, params, spec_v, ("Vol3D",), apply_v,
+            max_gens=int(joint_gens), popsize=pop_v, pert_dur="auto", sigma_mult=float(joint_sigma),
+            phase_label="SUB2800_VOL8D", score_fn=sc_sub,
+            save_fn=lambda bp, bres, _o, _g: (
+                state_summary.update({"sub2800_vol_only": {"Vol3D": bres["Vol3D"]["total_score"]}}),
+                save_state(bp, state_summary, mapper, state_out=state_out),
+            ),
+            early_stop_fn=lambda bres: ("Vol3D" in bres and (not bres["Vol3D"]["aborted"]) and bres["Vol3D"]["total_score"] < 1100.0),
+        )
+        t0 = time.time()
+        v6_res = eval_batch_modes(pool, [("vol8d_6mode", params)], ALL_6_MODES, pert_dur="auto")["vol8d_6mode"]
+        obj, _ = sc_sub(v6_res, ALL_6_MODES)
+        print(f"\n[SUB2800_VOL8D 6-MODE SNAPSHOT] ({time.time()-t0:.1f}s):", flush=True)
+        print(format_mode_line("vol8d_6mode", v6_res, ALL_6_MODES, obj), flush=True)
+        state_summary["sub2800_vol_only_6mode"] = {m: v6_res[m]["total_score"] for m in ALL_6_MODES if m in v6_res}
+        save_state(params, state_summary, mapper, state_out=state_out)
+        save_champion(params, v6_res, mapper, "auto", champ_out=champ_out)
+        return params
 
     if step in ("all", "joint"):
         if reset_es and os.path.exists(es_ckpt):
@@ -1401,20 +1706,21 @@ def run_sub2800_curriculum(
     if step in ("all", "final"):
         # Stage D: Canonical uniform 20.8 s verification + up to 3 polish gens if max >= 2790
         t0 = time.time()
-        final_res = eval_batch_modes(pool, [("final_20p8s", params)], ALL_5_MODES, pert_dur=20.8)["final_20p8s"]
-        obj, _ = sc_sub(final_res, ALL_5_MODES)
+        final_res = eval_batch_modes(pool, [("final_20p8s", params)], active_modes, pert_dur=20.8)["final_20p8s"]
+        obj, _ = sc_sub(final_res, active_modes)
         print(f"\n[FINAL CANONICAL 20.8s (target_time=21.6s)] ({time.time()-t0:.1f}s):", flush=True)
-        print(format_mode_line("final_20p8s", final_res, ALL_5_MODES, obj), flush=True)
+        print(format_mode_line("final_20p8s", final_res, active_modes, obj), flush=True)
 
         wall_budget_s = 64800.0 if step == "all" else 9000.0
         if (time.time() - script_t0) < wall_budget_s and (
-            any(final_res[m]["aborted"] for m in ALL_5_MODES)
+            any(final_res[m]["aborted"] for m in active_modes)
             or max(final_res[m]["total_score"] for m in ALL_5_MODES) >= 2790.0
+            or (with_vol3d and final_res["Vol3D"]["total_score"] >= 2200.0)
         ):
-            print("[STAGE D] Uniform 20.8s polish triggered (target < 2790 on all 5 modes)...", flush=True)
+            print("[STAGE D] Uniform 20.8s polish triggered (target < 2790 on all 5 Bode modes & < 2200 on Vol3D)...", flush=True)
             params, final_res = _run_joint_c(params, 20.8, 3, 0.32, "FINAL20P8_SUB2800")
 
-        state_summary["sub2800_final"] = {m: final_res[m]["total_score"] for m in ALL_5_MODES if m in final_res}
+        state_summary["sub2800_final"] = {m: final_res[m]["total_score"] for m in active_modes if m in final_res}
         save_state(params, state_summary, mapper, state_out=state_out)
         save_champion(params, final_res, mapper, 20.8, champ_out=champ_out)
 
@@ -1427,7 +1733,9 @@ def main() -> int:
         "--phase",
         choices=[
             "baseline", "wave0", "trans", "tilt", "polish", "final",
-            "search_all", "sub2800", "sub2800_trans", "sub2800_b", "sub2800_ab", "sub2800_joint", "sub2800_final",
+            "search_all", "sub2800", "sub2800_trans", "sub2800_b", "sub2800_ab",
+            "sub2800_sagittal", "sub2800_coronal", "sub2800_axial", "sub2800_corax",
+            "sub2800_joint", "sub2800_vol_only", "sub2800_final",
         ],
         default="search_all",
     )
@@ -1448,7 +1756,13 @@ def main() -> int:
     ap.add_argument("--v2-tracts", action="store_true")
     ap.add_argument("--lit-delays", action="store_true")
     ap.add_argument("--freeze-delays-tracts", action="store_true")
+    ap.add_argument("--freeze-delays-only", action="store_true")
     ap.add_argument("--joint-sigma", type=float, default=0.45)
+    ap.add_argument("--merge-corax-state", default="")
+    ap.add_argument("--with-vol3d", action="store_true")
+    ap.add_argument("--w-vol", type=float, default=1.0)
+    ap.add_argument("--hf-rel-weight", type=float, default=35.0)
+    ap.add_argument("--opt-vol-params", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -1473,6 +1787,44 @@ def main() -> int:
 
     use_fresh_seed = bool(args.fresh or (args.phase == "search_all" and not args.skip_wave0))
     params = load_starting_params(fresh_seed=use_fresh_seed, seed_json=seed_json, state_out=state_out)
+    if use_fresh_seed and seed_json and os.path.exists(seed_json):
+        _sdoc = json.load(open(seed_json, encoding="utf-8"))
+        _seig = _sdoc.get("effective_eigen_gains")
+        if _seig and _sdoc.get("model") and _sdoc.get("model") != os.path.basename(active_model):
+            mapper.solve_weights_into_params(
+                params,
+                k_ton=_seig.get("K_ton"),
+                ki_ton_xz=_seig.get("Ki_ton_xz"),
+                d_sc=_seig.get("D_sc"),
+                p_sc_yaw=_seig.get("p_sc_yaw"),
+                dp_sc_xz=_seig.get("dp_sc_xz"),
+                k_phas_xz=[_seig["K_phas"][0], _seig["K_phas"][2]] if "K_phas" in _seig else None,
+                k_ccr=_seig.get("K_ccr"),
+                k_ton_rw_xz=_seig.get("K_ton_rw_xz"),
+                d_sc_rw_xz=_seig.get("D_sc_rw_xz"),
+                k_ccr_rw_xz=_seig.get("K_ccr_rw_xz"),
+                d_ccr_rw_xz=_seig.get("D_ccr_rw_xz"),
+            )
+            print(f"[BASIS_REMAP] Projected effective_eigen_gains from {_sdoc.get('model')} -> {os.path.basename(active_model)}", flush=True)
+    if args.merge_corax_state and os.path.exists(args.merge_corax_state):
+        corax_p = dict(json.load(open(os.path.abspath(args.merge_corax_state), encoding="utf-8"))["params"])
+        esag = mapper.read_eigen_from_params(params)
+        ecor = mapper.read_eigen_from_params(corax_p)
+        mapper.solve_weights_into_params(
+            params,
+            k_ton=[ecor["K_ton"][0], ecor["K_ton"][1], esag["K_ton"][2]],
+            ki_ton_xz=[ecor["Ki_ton_xz"][0], esag["Ki_ton_xz"][1]],
+            d_sc=[ecor["D_sc"][0], ecor["D_sc"][1], esag["D_sc"][2]],
+            p_sc_yaw=ecor["p_sc_yaw"],
+            dp_sc_xz=[ecor["dp_sc_xz"][0], esag["dp_sc_xz"][1]],
+            k_phas_xz=[ecor["K_phas"][0], esag["K_phas"][2]],
+            k_ccr=[ecor["K_ccr"][0], ecor["K_ccr"][1], esag["K_ccr"][2]],
+            k_ton_rw_xz=[ecor["K_ton_rw_xz"][0], esag["K_ton_rw_xz"][1]],
+            d_sc_rw_xz=[ecor["D_sc_rw_xz"][0], esag["D_sc_rw_xz"][1]],
+            k_ccr_rw_xz=[ecor["K_ccr_rw_xz"][0], esag["K_ccr_rw_xz"][1]],
+            d_ccr_rw_xz=[ecor["D_ccr_rw_xz"][0], esag["D_ccr_rw_xz"][1]],
+        )
+        print(f"[MERGE_CORAX] Merged orthogonal Roll+Yaw eigen-gains from {args.merge_corax_state} into Sagittal state!", flush=True)
     if args.v2_tracts:
         params["enable_size_principle_recruitment"] = True
         params["enable_retic_dynamics"] = True
@@ -1484,17 +1836,28 @@ def main() -> int:
         params.setdefault("d_retic_postural", 0.008)
     if args.lit_delays:
         for _k, _nom, _lo, _hi, _sig in LIT_DELAY_LEAD_SPEC:
-            params.setdefault(_k, _nom)
+            params[_k] = float(np.clip(params.get(_k, _nom), _lo, _hi))
+        params["k_act_feedback"] = 0.0
+        params["rfn_ccr_filt_hz"] = 0.0
+        params["p_sc_fast_pole"] = 250.0
+        params["rfn_lin_acc_weight"] = float(np.clip(params.get("rfn_lin_acc_weight", 0.0011), 0.0009, 0.0030))
 
     if args.dry_run:
         sa_d, _ = _sub2800_trans_block(
             params, mapper, enable_v2_tracts=args.v2_tracts, enable_lit_delays=args.lit_delays,
-            freeze_delays_tracts=args.freeze_delays_tracts,
+            freeze_delays_tracts=args.freeze_delays_tracts, freeze_delays_only=args.freeze_delays_only,
         )
         sb_d, _ = _sub2800_tilt_block(params, mapper)
+        sv_d, _ = _sub2800_vol_block(params) if (args.with_vol3d and args.opt_vol_params) else ([], None)
+        ss_d, _ = _sub2800_sagittal_block(params, mapper, enable_v2_tracts=args.v2_tracts)
+        sc_d, _ = _sub2800_coronal_block(params, mapper)
+        sy_d, _ = _sub2800_axial_block(params, mapper)
         print(
             f"[DRY_RUN] model={active_model} v2_tracts={args.v2_tracts} lit_delays={args.lit_delays} "
-            f"freeze={args.freeze_delays_tracts} trans_dim={len(sa_d)} tilt_dim={len(sb_d)} joint_dim={len(sa_d)+len(sb_d)}",
+            f"freeze_dt={args.freeze_delays_tracts} freeze_d={args.freeze_delays_only} "
+            f"with_vol3d={args.with_vol3d} w_vol={args.w_vol} opt_vol={args.opt_vol_params} "
+            f"trans_dim={len(sa_d)} tilt_dim={len(sb_d)} vol_dim={len(sv_d)} joint_dim={len(sa_d)+len(sb_d)+len(sv_d)} "
+            f"sag_dim={len(ss_d)} cor_dim={len(sc_d)} ax_dim={len(sy_d)}",
             flush=True,
         )
         return 0
@@ -1575,7 +1938,11 @@ def main() -> int:
 
             save_champion(params, final_res, mapper, 20.8)
 
-        if args.phase in ("sub2800", "sub2800_trans", "sub2800_b", "sub2800_ab", "sub2800_joint", "sub2800_final"):
+        if args.phase in (
+            "sub2800", "sub2800_trans", "sub2800_b", "sub2800_ab",
+            "sub2800_sagittal", "sub2800_coronal", "sub2800_axial", "sub2800_corax",
+            "sub2800_joint", "sub2800_vol_only", "sub2800_final",
+        ):
             sub_step = "all" if args.phase == "sub2800" else args.phase.split("_", 1)[1]
             params = run_sub2800_curriculum(
                 pool,
@@ -1596,7 +1963,12 @@ def main() -> int:
                 ab_pert_dur=args.ab_pert_dur,
                 pop_a_override=args.pop_a,
                 freeze_delays_tracts=args.freeze_delays_tracts,
+                freeze_delays_only=args.freeze_delays_only,
                 joint_sigma=args.joint_sigma,
+                with_vol3d=args.with_vol3d,
+                w_vol=args.w_vol,
+                opt_vol_params=args.opt_vol_params,
+                hf_rel_weight=args.hf_rel_weight,
             )
     finally:
         if hasattr(pool, "close"):

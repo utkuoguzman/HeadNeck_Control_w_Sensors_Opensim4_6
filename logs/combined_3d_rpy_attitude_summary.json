@@ -1,0 +1,83 @@
+{
+  "waypoint_1_oblique_pos_12R_30Y_18P": {
+    "cmd_rpy_deg": [
+      12.0,
+      30.0,
+      18.0
+    ],
+    "achieved_rpy_deg": [
+      12.6,
+      25.95,
+      17.74
+    ],
+    "mahony_rpy_deg": [
+      12.42,
+      24.55,
+      17.63
+    ],
+    "cuneate_poe_rpy_deg": [
+      12.2,
+      21.0,
+      16.23
+    ],
+    "steady_3d_err_deg": 4.074,
+    "mahony_3d_err_deg": 1.417,
+    "cuneate_poe_3d_err_deg": 5.238
+  },
+  "waypoint_2_oblique_neg_10R_26Y_14P": {
+    "cmd_rpy_deg": [
+      -10.0,
+      -26.0,
+      -14.0
+    ],
+    "achieved_rpy_deg": [
+      -8.27,
+      -25.69,
+      -14.14
+    ],
+    "mahony_rpy_deg": [
+      -7.72,
+      -23.99,
+      -14.24
+    ],
+    "cuneate_poe_rpy_deg": [
+      -7.38,
+      -22.06,
+      -14.33
+    ],
+    "steady_3d_err_deg": 1.746,
+    "mahony_3d_err_deg": 1.779,
+    "cuneate_poe_3d_err_deg": 3.781
+  },
+  "waypoint_3_return_neutral": {
+    "cmd_rpy_deg": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "achieved_rpy_deg": [
+      -0.01,
+      -0.59,
+      0.85
+    ],
+    "mahony_rpy_deg": [
+      0.08,
+      0.55,
+      0.78
+    ],
+    "cuneate_poe_rpy_deg": [
+      0.01,
+      -0.56,
+      0.91
+    ],
+    "steady_3d_err_deg": 1.032,
+    "mahony_3d_err_deg": 1.146,
+    "cuneate_poe_3d_err_deg": 1.011
+  },
+  "full_trajectory_rms": {
+    "planned_vs_achieved_3d_rms_deg": 5.656,
+    "mahony_3d_rms_deg": 1.299,
+    "cuneate_poe_3d_rms_deg": 4.295,
+    "eff_copy_activation_rms_err": 0.00397
+  }
+}

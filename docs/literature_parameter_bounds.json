@@ -1,0 +1,1274 @@
+{
+  "schema_version": "1.0",
+  "description": "Comprehensive literature-derived lower/upper bounds, nominal values, units, and peer-reviewed citations for every biomechanical, sensory, latency, reflex, observer, and voluntary parameter in the 20-DOF Head-Neck Neuromuscular Control model.",
+  "evidence_tiers": {
+    "direct_measurement": "Directly measured in human or mammalian experimental neurophysiology / biomechanics.",
+    "system_id_model": "Identified from published human head-neck / postural frequency-response system identification studies.",
+    "physiological_constraint": "Architecture or neural-circuit parameter bounded by membrane/synaptic physiology and mechanical stability."
+  },
+  "plant_biomechanics": {
+    "skull_mass_kg": {
+      "lit_lo": 3.5,
+      "lit_hi": 5.3,
+      "lit_nominal": 4.3,
+      "units": "kg",
+      "evidence": "direct_measurement",
+      "citations": ["Walker et al. (1973)", "Beier et al. (1980)", "Yoganandan et al. (2009)"],
+      "notes": "50th-percentile adult human head mass ~4.1-4.6 kg (range ~3.5-5.3 kg across adult percentiles)."
+    },
+    "skull_Ixx_roll_kgm2": {
+      "lit_lo": 0.0150,
+      "lit_hi": 0.0290,
+      "lit_nominal": 0.0218,
+      "units": "kg*m^2",
+      "evidence": "direct_measurement",
+      "citations": ["Beier et al. (1980)", "Yoganandan et al. (2009)", "McConville et al. (1980)"],
+      "notes": "Adult human head principal roll inertia I_xx ~0.018-0.025 kg*m^2 (Beier 1980 mean 0.0204, SD 0.0037)."
+    },
+    "skull_Iyy_yaw_kgm2": {
+      "lit_lo": 0.0120,
+      "lit_hi": 0.0240,
+      "lit_nominal": 0.0165,
+      "units": "kg*m^2",
+      "evidence": "direct_measurement",
+      "citations": ["Beier et al. (1980)", "Yoganandan et al. (2009)", "McConville et al. (1980)"],
+      "notes": "Adult human head principal yaw inertia I_yy ~0.014-0.020 kg*m^2 (Beier 1980 mean 0.0144-0.0175)."
+    },
+    "skull_Izz_pitch_kgm2": {
+      "lit_lo": 0.0170,
+      "lit_hi": 0.0310,
+      "lit_nominal": 0.0235,
+      "units": "kg*m^2",
+      "evidence": "direct_measurement",
+      "citations": ["Beier et al. (1980)", "Yoganandan et al. (2009)", "McConville et al. (1980)"],
+      "notes": "Adult human head principal pitch inertia I_zz ~0.020-0.027 kg*m^2 (Beier 1980 mean 0.0233, SD 0.0038)."
+    },
+    "muscle_max_contraction_velocity_L0s": {
+      "lit_lo": 6.0,
+      "lit_hi": 14.0,
+      "lit_nominal": 10.0,
+      "units": "L0/s",
+      "evidence": "direct_measurement",
+      "citations": ["Winters & Stark (1985)", "Zajac (1989)", "Millard et al. (2013)", "Vasavada et al. (1998)"],
+      "notes": "Slow-twitch ~4-8 L0/s, mixed human skeletal ~10 L0/s, fast-twitch mammalian neck fibers up to 12-14 L0/s. Default OpenSim Millard is 10 L0/s."
+    },
+    "muscle_fiber_damping": {
+      "lit_lo": 0.005,
+      "lit_hi": 0.10,
+      "lit_nominal": 0.03,
+      "units": "F0/(vmax)",
+      "evidence": "direct_measurement",
+      "citations": ["Millard et al. (2013)", "Winters & Stark (1985)", "Happee et al. (2017)"],
+      "notes": "Passive viscous muscle fiber damping in Millard 2012 normalized units (standard Millard default 0.01-0.10)."
+    },
+    "muscle_fv_isometric_slope": {
+      "lit_lo": 2.0,
+      "lit_hi": 7.5,
+      "lit_nominal": 4.0,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Millard et al. (2013)", "Hill (1938)", "Winters (1990)"],
+      "notes": "Normalized force-velocity slope df_V/dv_N at v=0. Hill shape factor Af=0.25 gives slope ~5.0; Af=0.35-0.5 (fast-mixed) gives ~2.8-3.8; Millard default 5.0."
+    },
+    "muscle_eccentric_max_multiplier": {
+      "lit_lo": 1.3,
+      "lit_hi": 1.8,
+      "lit_nominal": 1.4,
+      "units": "F0",
+      "evidence": "direct_measurement",
+      "citations": ["Millard et al. (2013)", "Katz (1939)", "Zajac (1989)"],
+      "notes": "Peak eccentric force plateau relative to F0 (human in-vivo 1.3-1.5; isolated animal fiber up to 1.8)."
+    },
+    "muscle_tendon_strain_at_one_norm_force": {
+      "lit_lo": 0.033,
+      "lit_hi": 0.060,
+      "lit_nominal": 0.049,
+      "units": "strain (dL/L_slack)",
+      "evidence": "direct_measurement",
+      "citations": ["Zajac (1989)", "Millard et al. (2013)", "Maganaris & Paul (2002)"],
+      "notes": "Millard 2012 default is 0.049 (4.9%); Zajac classic is 0.033 (3.3%). Controller efference copy should match the muscle XML (0.049, NOT 0.052)."
+    },
+    "muscle_tau_act_slow_s": {
+      "lit_lo": 0.015,
+      "lit_hi": 0.040,
+      "lit_nominal": 0.024,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Winters & Stark (1985)", "Kamibayashi & Richmond (1998)", "Boyd-Clark et al. (2001)"],
+      "notes": "Deep postural slow-twitch cervical muscles (longus colli, multifidus, suboccipitals; ~60-75% Type I)."
+    },
+    "muscle_tau_act_fast_s": {
+      "lit_lo": 0.008,
+      "lit_hi": 0.020,
+      "lit_nominal": 0.010,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Winters & Stark (1985)", "Millard et al. (2013)", "Kamibayashi & Richmond (1998)"],
+      "notes": "Superficial prime movers (SCM, trapezius, splenius; higher Type II share)."
+    },
+    "muscle_tau_deact_s": {
+      "lit_lo": 0.030,
+      "lit_hi": 0.075,
+      "lit_nominal": 0.045,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Winters & Stark (1985)", "Millard et al. (2013)", "Zajac (1989)"],
+      "notes": "Calcium re-uptake deactivation time constant (2.5x-4x slower than activation; fast ~32 ms, intermediate ~45 ms, slow ~58-70 ms)."
+    },
+    "muscle_k_srs": {
+      "lit_lo": 10.0,
+      "lit_hi": 30.0,
+      "lit_nominal": 23.4,
+      "units": "F0 / L0 (dimensionless)",
+      "evidence": "direct_measurement",
+      "citations": ["Cui et al. (2008)", "De Groote et al. (2017)", "Rack & Westbury (1974)"],
+      "notes": "Dimensionless cross-bridge short-range stiffness constant gamma (Cui 2008: 23.4 +/- 2.6). CRITICAL AUDIT NOTE: v2p3.osim currently has 0.18 (130x too small, effectively disabling SRS!)."
+    },
+    "muscle_delta_srs": {
+      "lit_lo": 0.012,
+      "lit_hi": 0.030,
+      "lit_nominal": 0.019,
+      "units": "L0",
+      "evidence": "direct_measurement",
+      "citations": ["Rack & Westbury (1974)", "Cui et al. (2008)", "De Groote et al. (2017)"],
+      "notes": "Cross-bridge elastic yield stretch (~1.5-2.5% of optimal fiber length)."
+    },
+    "muscle_tau_srs_reset_s": {
+      "lit_lo": 0.050,
+      "lit_hi": 0.500,
+      "lit_nominal": 0.250,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Campbell & Lakie (1998)", "De Groote et al. (2017)"],
+      "notes": "Cross-bridge detachment/turnover time constant under small stretches."
+    },
+    "muscle_srs_thix_min": {
+      "lit_lo": 0.10,
+      "lit_hi": 0.45,
+      "lit_nominal": 0.25,
+      "units": "fraction",
+      "evidence": "direct_measurement",
+      "citations": ["Proske et al. (1993)", "Loram et al. (2007)", "Lakie & Campbell (2019)"],
+      "notes": "Thixotropic residual SRS fraction during continuous movement (drops to 15-35% of rested postural value)."
+    },
+    "bushing_pitch_stiffness_per_level_Nm_rad": {
+      "lit_lo": 1.0,
+      "lit_hi": 20.0,
+      "lit_nominal": 4.5,
+      "units": "Nm/rad",
+      "evidence": "direct_measurement",
+      "citations": ["Moroney et al. (1988)", "Panjabi et al. (2001)", "Wheeldon et al. (2006)", "McGill et al. (1994)"],
+      "notes": "Neutral-zone to low-load cervical IVD flexion-extension rotational stiffness per level (total passive C0-T1 neck stiffness 0.57-17.8 Nm/rad in McGill 1994)."
+    },
+    "bushing_roll_stiffness_per_level_Nm_rad": {
+      "lit_lo": 2.0,
+      "lit_hi": 28.0,
+      "lit_nominal": 13.75,
+      "units": "Nm/rad",
+      "evidence": "direct_measurement",
+      "citations": ["Moroney et al. (1988)", "Panjabi et al. (2001)", "Kuo et al. (2019)"],
+      "notes": "Cervical IVD lateral bending stiffness; uncovertebral joints stiffen lower cervical lateral bending."
+    },
+    "bushing_damping_per_level_Nms_rad": {
+      "lit_lo": 0.03,
+      "lit_hi": 1.50,
+      "lit_nominal": 0.35,
+      "units": "Nms/rad",
+      "evidence": "direct_measurement",
+      "citations": ["Kuo et al. (2019)", "Mortensen et al. (2018)", "Happee et al. (2017)", "de Jager (1996)"],
+      "notes": "Viscoelastic disc + capsular damping per intervertebral level (Kuo/de Jager ~0.2-1.0 Nms/rad)."
+    },
+    "ligament_modulus_scale": {
+      "lit_lo": 0.60,
+      "lit_hi": 1.60,
+      "lit_nominal": 1.00,
+      "units": "ratio to Kuo 2019 mean",
+      "evidence": "direct_measurement",
+      "citations": ["Yoganandan et al. (2000)", "Mattucci et al. (2012)", "Kuo et al. (2019)"],
+      "notes": "Inter-specimen cervical ligament stiffness SD is ~35-55% of mean; 1.20x is well within +/-1 SD."
+    }
+  },
+  "peripheral_sensors_frozen": {
+    "scc_cupula_Tc_s": {
+      "lit_lo": 4.0,
+      "lit_hi": 7.0,
+      "lit_nominal": 5.7,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1971)", "Dai et al. (1999)"],
+      "notes": "FROZEN peripheral end-organ constant (do not optimize)."
+    },
+    "scc_reg_t1_s": {
+      "lit_lo": 0.012,
+      "lit_hi": 0.025,
+      "lit_nominal": 0.0175,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1971)", "Hullar et al. (2005)"],
+      "notes": "FROZEN regular SCC afferent lead zero time constant."
+    },
+    "scc_irr_t1_s": {
+      "lit_lo": 0.020,
+      "lit_hi": 0.050,
+      "lit_nominal": 0.030,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1971)", "Sadeghi et al. (2007)"],
+      "notes": "FROZEN irregular SCC calyx afferent lead zero time constant."
+    },
+    "otolith_reg_adp_tau_s": {
+      "lit_lo": 0.5,
+      "lit_hi": 2.0,
+      "lit_nominal": 1.0,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1976)"],
+      "notes": "FROZEN regular otolith adaptation time constant."
+    },
+    "otolith_irr_adp_tau_s": {
+      "lit_lo": 0.15,
+      "lit_hi": 0.50,
+      "lit_nominal": 0.25,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1976)", "Jamali et al. (2019)"],
+      "notes": "FROZEN irregular otolith adaptation time constant."
+    },
+    "tau_oto_acc_filt": {
+      "lit_lo": 0.002,
+      "lit_hi": 0.015,
+      "lit_nominal": 0.004,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Grant & Best (1987)", "Fernandez & Goldberg (1976)"],
+      "notes": "Otolith membrane mechanical fluid-inertia washout time constant (~2-10 ms)."
+    },
+    "phasic_oto_tanh_mps2": {
+      "lit_lo": 10.0,
+      "lit_hi": 25.0,
+      "lit_nominal": 16.0,
+      "units": "m/s^2",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1976)", "Yu et al. (2012)"],
+      "notes": "Utricular hair-bundle tangential shear saturation (~1-2.5 g)."
+    },
+    "spindle_mileusnic06_constants": {
+      "lit_lo": 1.0,
+      "lit_hi": 1.0,
+      "lit_nominal": 1.0,
+      "units": "exact published table",
+      "evidence": "direct_measurement",
+      "citations": ["Mileusnic et al. (2006)"],
+      "notes": "FROZEN Mileusnic 2006 bag1/bag2/chain intrafusal constants (K_SR=10.4649, K_PR=0.15, S=0.156, etc.)."
+    },
+    "gto_lin02_constants": {
+      "lit_lo": 1.0,
+      "lit_hi": 1.0,
+      "lit_nominal": 1.0,
+      "units": "exact published table",
+      "evidence": "direct_measurement",
+      "citations": ["Lin & Crago (2002)", "Mileusnic & Loeb (2009)"],
+      "notes": "FROZEN Lin & Crago 2002 Ib transfer function poles (2.0, 0.2 rad/s) and static log nonlinearity (Gg=60)."
+    }
+  },
+  "neural_delays_and_lead": {
+    "tau_2a_vn": {
+      "lit_lo": 0.0015,
+      "lit_hi": 0.0045,
+      "lit_nominal": 0.0025,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Colebatch et al. (1994)", "Wilson et al. (1995)"],
+      "notes": "Primary CN VIII vestibular nerve -> MVN/LVN monosynaptic latency (~1.5-4.5 ms)."
+    },
+    "tau_2b_cb": {
+      "lit_lo": 0.0020,
+      "lit_hi": 0.0060,
+      "lit_nominal": 0.0035,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Brooks & Cullen (2009)", "Barmack (2003)"],
+      "notes": "Primary vestibular mossy fiber -> nodulus/uvula/rFN cerebellum."
+    },
+    "tau_3b_cun": {
+      "lit_lo": 0.0025,
+      "lit_hi": 0.0080,
+      "lit_nominal": 0.0045,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Bankoul & Neuhuber (1990)", "Edney & Porter (1986)"],
+      "notes": "External cuneate nucleus (ECN) ascending cervical proprioception -> cerebellum."
+    },
+    "tau_4a_unc": {
+      "lit_lo": 0.0010,
+      "lit_hi": 0.0040,
+      "lit_nominal": 0.0020,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Brooks & Cullen (2013)", "Wilson et al. (1995)"],
+      "notes": "Uncinate fasciculus rFN -> MVN/LVN."
+    },
+    "tau_4b_thal": {
+      "lit_lo": 0.0100,
+      "lit_hi": 0.0180,
+      "lit_nominal": 0.0130,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Miall et al. (1993)", "Manto (2009)"],
+      "notes": "Cerebello-thalamo-cortical pathway (rFN/dentate -> VL thalamus -> M1)."
+    },
+    "tau_5_mvst": {
+      "lit_lo": 0.0020,
+      "lit_hi": 0.0120,
+      "lit_nominal": 0.0050,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Colebatch et al. (1994)", "Forbes et al. (2013, 2020)", "Wilson et al. (1995)"],
+      "notes": "Medial vestibulospinal tract brainstem -> cervical motoneurons (combined 2a+5+7a = 7-19 ms EMG onset)."
+    },
+    "tau_spindle_ia": {
+      "lit_lo": 0.0010,
+      "lit_hi": 0.0080,
+      "lit_nominal": 0.0025,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Ito et al. (1997)", "Brault et al. (2000)", "Matthews (1991)"],
+      "notes": "Myelinated Group Ia neck spindle afferent (~70-120 m/s over ~15 cm + 1-2 synapses)."
+    },
+    "tau_spindle_ii": {
+      "lit_lo": 0.0020,
+      "lit_hi": 0.0150,
+      "lit_nominal": 0.0060,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Matthews (1991)", "Ito et al. (1997)", "Prochazka (1999)"],
+      "notes": "Group II secondary spindle afferent (~30-70 m/s over ~15-20 cm)."
+    },
+    "tau_7a_alpha": {
+      "lit_lo": 0.0020,
+      "lit_hi": 0.0045,
+      "lit_nominal": 0.0025,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Colebatch et al. (1994)", "Kandel et al. (2013)"],
+      "notes": "Ventral root A-alpha efferent conduction to neck NMJ (~60-100 m/s over ~15-20 cm)."
+    },
+    "tau_7b_gamma": {
+      "lit_lo": 0.0040,
+      "lit_hi": 0.0100,
+      "lit_nominal": 0.0060,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Matthews (1991)", "Boyd (1980)", "Kandel et al. (2013)"],
+      "notes": "Ventral root A-gamma fusimotor axon conduction delay (15-40 m/s over ~15-20 cm -> 4-10 ms, nominal 6.0 ms)."
+    },
+    "tau_1c_cst_hardcoded": {
+      "lit_lo": 0.0100,
+      "lit_hi": 0.0220,
+      "lit_nominal": 0.0145,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Berardelli et al. (1991)", "Gandevia & Applegate (1988)"],
+      "notes": "Corticospinal tract M1 -> cervical SCM/splenius motor evoked potential latency (~10-18 ms)."
+    },
+    "tau_emd_s": {
+      "lit_lo": 0.0080,
+      "lit_hi": 0.0220,
+      "lit_nominal": 0.0120,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Cavanagh & Komi (1979)", "Brault et al. (2000)", "Siegmund et al. (2003)"],
+      "notes": "Neuromuscular electromechanical delay (NMJ + E-C coupling + slack). Human cervical muscles ~10-20 ms; lower limit ~8 ms under pre-activated tone."
+    },
+    "alpha_lead_vestib": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.35,
+      "lit_nominal": 0.15,
+      "units": "fraction",
+      "evidence": "physiological_constraint",
+      "citations": ["Miall et al. (1993)", "Fernandez & Goldberg (1971)"],
+      "notes": "Bounded partial synaptic/Smith-predictor lead fraction on vestibular tracts (<=0.35 prevents non-biological phase inversion)."
+    },
+    "alpha_lead_mvst": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.35,
+      "lit_nominal": 0.15,
+      "units": "fraction",
+      "evidence": "physiological_constraint",
+      "citations": ["Miall et al. (1993)", "Baker et al. (1985)"],
+      "notes": "Bounded partial lead fraction on MVST tract."
+    },
+    "alpha_lead_cb": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.35,
+      "lit_nominal": 0.15,
+      "units": "fraction",
+      "evidence": "physiological_constraint",
+      "citations": ["Miall et al. (1993)", "Wolpert et al. (1998)"],
+      "notes": "Bounded cerebellar forward-model predictive lead fraction."
+    },
+    "alpha_lead_motor": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.25,
+      "lit_nominal": 0.05,
+      "units": "fraction",
+      "evidence": "physiological_constraint",
+      "citations": ["Miall et al. (1993)", "Cavanagh & Komi (1979)"],
+      "notes": "Bounded motor-pool pre-compensation (kept <=0.25 so EMD cannot be cancelled away)."
+    },
+    "tau_lead_pole": {
+      "lit_lo": 0.015,
+      "lit_hi": 0.095,
+      "lit_nominal": 0.030,
+      "units": "s",
+      "evidence": "physiological_constraint",
+      "citations": ["Peng et al. (1996)", "Forbes et al. (2013)", "Happee et al. (2017)"],
+      "notes": "Causal biproper lead compensator pole time constant (~1.7-10.6 Hz cutoff; prevents HF noise differentiation)."
+    }
+  },
+  "brainstem_vcr_and_reweighting": {
+    "K_ton_Roll": {
+      "lit_lo": 0.5,
+      "lit_hi": 10.0,
+      "lit_nominal": 3.5,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["McGill et al. (1994)", "Happee et al. (2017, 2023)", "Forbes et al. (2013)"],
+      "notes": "Baseline tonic graviceptive VCR roll stiffness (must exceed ~1.5 Nm/rad gravitational toppling stiffness with passive neck)."
+    },
+    "K_ton_Yaw": {
+      "lit_lo": 0.0,
+      "lit_hi": 7.0,
+      "lit_nominal": 2.0,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["Peng et al. (1996)", "Keshner & Peterson (1995)"],
+      "notes": "Yaw has zero gravity restoring torque; tonic VCR yaw reflects velocity-storage spatial-anchor stiffness."
+    },
+    "K_ton_Pitch": {
+      "lit_lo": 1.5,
+      "lit_hi": 15.0,
+      "lit_nominal": 5.0,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["McGill et al. (1994)", "Happee et al. (2017)", "Peng et al. (1999)"],
+      "notes": "Baseline tonic graviceptive VCR pitch stiffness (gravitational toppling torque in neutral ~2.6 Nm/rad)."
+    },
+    "Ki_ton_Roll": {
+      "lit_lo": 0.0,
+      "lit_hi": 5.0,
+      "lit_nominal": 0.5,
+      "units": "Nm/(rad*s)",
+      "evidence": "system_id_model",
+      "citations": ["Happee et al. (2017)", "Crawford et al. (1991)"],
+      "notes": "INC leaky neural verticality integrator gain in coronal plane."
+    },
+    "Ki_ton_Pitch": {
+      "lit_lo": 0.0,
+      "lit_hi": 9.0,
+      "lit_nominal": 3.5,
+      "units": "Nm/(rad*s)",
+      "evidence": "system_id_model",
+      "citations": ["Happee et al. (2017)", "Crawford et al. (1991)"],
+      "notes": "INC leaky neural verticality integrator gain in sagittal plane."
+    },
+    "tau_ton_int": {
+      "lit_lo": 1.0,
+      "lit_hi": 12.0,
+      "lit_nominal": 4.0,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Crawford et al. (1991)", "Klier et al. (2002)"],
+      "notes": "Interstitial nucleus of Cajal (INC) neural integrator leak time constant (~2-10 s)."
+    },
+    "p_ton": {
+      "lit_lo": 2.0,
+      "lit_hi": 28.0,
+      "lit_nominal": 8.0,
+      "units": "rad/s",
+      "evidence": "system_id_model",
+      "citations": ["Fernandez & Goldberg (1976)", "Happee et al. (2017)", "Peng et al. (1996)"],
+      "notes": "Tonic vestibulocollic pathway low-pass pole (~0.3-4.5 Hz)."
+    },
+    "D_sc_Roll": {
+      "lit_lo": 0.15,
+      "lit_hi": 3.0,
+      "lit_nominal": 0.9,
+      "units": "Nms/rad",
+      "evidence": "system_id_model",
+      "citations": ["Winters & Stark (1985)", "Simoneau et al. (2008)", "Forbes et al. (2013)"],
+      "notes": "Semicircular canal VCR angular damping in roll."
+    },
+    "D_sc_Yaw": {
+      "lit_lo": 0.05,
+      "lit_hi": 3.0,
+      "lit_nominal": 0.8,
+      "units": "Nms/rad",
+      "evidence": "system_id_model",
+      "citations": ["Peng et al. (1996)", "Keshner & Peterson (1995)", "Simoneau et al. (2008)"],
+      "notes": "Semicircular canal VCR angular damping in yaw (Peng 1996 ~0.4-1.2 Nms/rad)."
+    },
+    "D_sc_Pitch": {
+      "lit_lo": 0.05,
+      "lit_hi": 3.0,
+      "lit_nominal": 0.6,
+      "units": "Nms/rad",
+      "evidence": "system_id_model",
+      "citations": ["Peng et al. (1999)", "Happee et al. (2017)", "Forbes et al. (2013)"],
+      "notes": "Semicircular canal VCR angular damping in pitch."
+    },
+    "p_sc_yaw": {
+      "lit_lo": 0.35,
+      "lit_hi": 6.0,
+      "lit_nominal": 1.5,
+      "units": "rad/s",
+      "evidence": "system_id_model",
+      "citations": ["Raphan et al. (1979)", "Dai et al. (1999)", "Peng et al. (1996)"],
+      "notes": "Horizontal-canal central velocity-storage / VCR pole. NOTE: values <1.2 rad/s cause 85+ deg phase lag at 2.87 Hz YawMA (converting damping to spring stiffness)."
+    },
+    "dp_sc_Roll": {
+      "lit_lo": 1.0,
+      "lit_hi": 18.0,
+      "lit_nominal": 6.5,
+      "units": "rad/s",
+      "evidence": "system_id_model",
+      "citations": ["Dai et al. (1999)", "Laurens & Angelaki (2011)"],
+      "notes": "Gravity-coupled vertical-canal additional pole shift in roll."
+    },
+    "dp_sc_Pitch": {
+      "lit_lo": 1.0,
+      "lit_hi": 18.0,
+      "lit_nominal": 7.0,
+      "units": "rad/s",
+      "evidence": "system_id_model",
+      "citations": ["Dai et al. (1999)", "Laurens & Angelaki (2011)"],
+      "notes": "Gravity-coupled vertical-canal additional pole shift in pitch."
+    },
+    "z_sc": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.030,
+      "lit_nominal": 0.012,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1971)", "Baker et al. (1985)"],
+      "notes": "Central MVST canal velocity-lead zero (strictly <=25-30 ms in lit-delay regime)."
+    },
+    "c_inert_sc": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.35,
+      "lit_nominal": 0.15,
+      "units": "dimensionless fraction of I_3",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1971)", "Sadeghi et al. (2007)"],
+      "notes": "Irregular calyx-afferent fractional angular-acceleration (inertial relief) share."
+    },
+    "p_sc_fast_pole": {
+      "lit_lo": 25.0,
+      "lit_hi": 260.0,
+      "lit_nominal": 250.0,
+      "units": "rad/s",
+      "evidence": "direct_measurement",
+      "citations": ["Straka et al. (2005)", "Sekirnjak & du Lac (2002)", "Bagnall et al. (2008)"],
+      "notes": "Central phasic B-type MVN/MVST fast AMPA synaptic pole (~4 ms = 250 rad/s preserves phase margin up to 15 Hz; slower <60 rad/s drags 180-deg phase crossover down into 4-11 Hz)."
+    },
+    "K_phas_Roll": {
+      "lit_lo": 0.0,
+      "lit_hi": 28.0,
+      "lit_nominal": 14.0,
+      "units": "Nms^2/m (equiv Nm per g)",
+      "evidence": "system_id_model",
+      "citations": ["Schor et al. (1988)", "Fernandez & Goldberg (1976)", "Happee et al. (2017)"],
+      "notes": "Phasic irregular otolith whiplash-cancellation gain in coronal translation."
+    },
+    "K_phas_Pitch": {
+      "lit_lo": 0.0,
+      "lit_hi": 18.0,
+      "lit_nominal": 2.0,
+      "units": "Nms^2/m (equiv Nm per g)",
+      "evidence": "system_id_model",
+      "citations": ["Schor et al. (1988)", "Happee et al. (2017)"],
+      "notes": "Phasic irregular otolith whiplash-cancellation gain in sagittal translation."
+    },
+    "p_phas": {
+      "lit_lo": 0.08,
+      "lit_hi": 4.0,
+      "lit_nominal": 0.8,
+      "units": "rad/s",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1976)", "Schor et al. (1988)"],
+      "notes": "Phasic otolith central filter pole."
+    },
+    "z_phas": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.080,
+      "lit_nominal": 0.015,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fernandez & Goldberg (1976)", "Yu et al. (2012)"],
+      "notes": "Phasic otolith irregular afferent dynamic lead zero."
+    },
+    "c_oto_schur": {
+      "lit_lo": 0.0,
+      "lit_hi": 45.0,
+      "lit_nominal": 20.0,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Angelaki et al. (1999, 2004)", "Bos & Bles (2002)"],
+      "notes": "Low-frequency somatogravic otolith-tilt horizontal unloading gain."
+    },
+    "tau_oto_schur": {
+      "lit_lo": 0.50,
+      "lit_hi": 3.0,
+      "lit_nominal": 1.3,
+      "units": "s",
+      "evidence": "system_id_model",
+      "citations": ["Angelaki et al. (1999, 2004)", "Bos & Bles (2002)"],
+      "notes": "Somatogravic tilt-vs-translation crossover time constant (~0.1-0.3 Hz)."
+    },
+    "c_ton_schur": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.50,
+      "lit_nominal": 0.15,
+      "units": "dimensionless",
+      "evidence": "physiological_constraint",
+      "citations": ["Angelaki et al. (1999)", "Vasavada et al. (1998)"],
+      "notes": "Tonic Schur-complement oblique unloading gain."
+    },
+    "tau_ton_schur": {
+      "lit_lo": 0.30,
+      "lit_hi": 2.50,
+      "lit_nominal": 1.25,
+      "units": "s",
+      "evidence": "system_id_model",
+      "citations": ["Bos & Bles (2002)"],
+      "notes": "Tonic Schur low-pass time constant."
+    },
+    "beta_ton_schur": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.25,
+      "lit_nominal": 0.07,
+      "units": "s",
+      "evidence": "physiological_constraint",
+      "citations": ["Vasavada et al. (1998)"],
+      "notes": "Band-limited tonic-velocity Schur unloading time scale."
+    },
+    "vcr_compliant_share": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.35,
+      "lit_nominal": 0.07,
+      "units": "fraction",
+      "evidence": "physiological_constraint",
+      "citations": ["Kuo et al. (2019)", "Peterson et al. (1979)"],
+      "notes": "Inertial-compliant chain torque distribution share of VCR."
+    },
+    "rfn_tilt_sigma_rad": {
+      "lit_lo": 0.010,
+      "lit_hi": 0.050,
+      "lit_nominal": 0.019,
+      "units": "rad",
+      "evidence": "system_id_model",
+      "citations": ["Peterka (2002, 2018)", "Brooks & Cullen (2009, 2013)"],
+      "notes": "Bimodal trunk-in-space tilt sensory-reweighting threshold (~0.6-2.9 deg; 0.019 rad = 1.09 deg)."
+    },
+    "rfn_lin_acc_weight": {
+      "lit_lo": 0.0005,
+      "lit_hi": 0.0050,
+      "lit_nominal": 0.0012,
+      "units": "(rad/(m/s^2))^2",
+      "evidence": "system_id_model",
+      "citations": ["Peterka (2002, 2018)"],
+      "notes": "Inverse-variance weight suppressing tilt reweighting during pure linear translations (APEO/LatEC)."
+    },
+    "rfn_reweight_tau_s": {
+      "lit_lo": 0.20,
+      "lit_hi": 1.50,
+      "lit_nominal": 0.45,
+      "units": "s",
+      "evidence": "system_id_model",
+      "citations": ["Peterka (2002)", "Asslander & Peterka (2014)"],
+      "notes": "Sensory-reweighting envelope release time constant (~0.3-1.0 s)."
+    },
+    "rfn_vcr_boost_gain": {
+      "lit_lo": 0.0,
+      "lit_hi": 2.5,
+      "lit_nominal": 0.3,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Peterka (2002)", "Brooks & Cullen (2014)"],
+      "notes": "Fractional VCR gain increase under support-surface tilt."
+    },
+    "rfn_ccr_soften_frac": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.55,
+      "lit_nominal": 0.15,
+      "units": "fraction",
+      "evidence": "system_id_model",
+      "citations": ["Peterka (2002)", "Happee et al. (2017)"],
+      "notes": "Fractional proprioceptive baseline softening under trunk tilt (keeps w_CCR >= 0.45)."
+    },
+    "rfn_canal_lead_add_s": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.22,
+      "lit_nominal": 0.12,
+      "units": "s",
+      "evidence": "system_id_model",
+      "citations": ["Baker et al. (1985)", "Wilson et al. (1995)", "Happee et al. (2017)"],
+      "notes": "Additional semicircular canal velocity-lead during active trunk tilts (drives 2-3 Hz pitch phase advance)."
+    },
+    "rfn_psc_boost_gain": {
+      "lit_lo": 0.0,
+      "lit_hi": 2.5,
+      "lit_nominal": 0.5,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Dai et al. (1999)", "Laurens & Angelaki (2011)"],
+      "notes": "Tilt-dependent canal pole broadening factor."
+    },
+    "K_ton_rw_Roll": {
+      "lit_lo": 0.0,
+      "lit_hi": 12.0,
+      "lit_nominal": 1.0,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["Peterka (2002)", "Happee et al. (2023)", "Keshner & Peterson (1995)"],
+      "notes": "Tilt-evoked tonic VCR roll stiffness increment."
+    },
+    "K_ton_rw_Pitch": {
+      "lit_lo": 0.0,
+      "lit_hi": 30.0,
+      "lit_nominal": 6.5,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["Peterka (2002)", "Happee et al. (2017)", "Keshner & Peterson (1995)"],
+      "notes": "Tilt-evoked tonic VCR pitch stiffness increment (total active+passive stays <=40 Nm/rad)."
+    },
+    "D_sc_rw_Roll": {
+      "lit_lo": 0.0,
+      "lit_hi": 2.5,
+      "lit_nominal": 0.4,
+      "units": "Nms/rad",
+      "evidence": "system_id_model",
+      "citations": ["Forbes et al. (2013)", "Simoneau et al. (2008)"],
+      "notes": "Tilt-evoked canal damping increment in roll."
+    },
+    "D_sc_rw_Pitch": {
+      "lit_lo": 0.0,
+      "lit_hi": 5.5,
+      "lit_nominal": 3.0,
+      "units": "Nms/rad",
+      "evidence": "system_id_model",
+      "citations": ["Forbes et al. (2013)", "Happee et al. (2017)"],
+      "notes": "Tilt-evoked canal damping increment in pitch (total D_sc+D_sc_rw <= 6 Nms/rad)."
+    },
+    "K_ccr_rw_Roll": {
+      "lit_lo": 1.0,
+      "lit_hi": 35.0,
+      "lit_nominal": 12.0,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["Happee et al. (2023)", "McGill et al. (1994)", "Kuo et al. (2019)"],
+      "notes": "Tilt-evoked cervical CCR roll stiffness (Happee 2023 seated trunk-roll co-contraction ~10-35 Nm/rad)."
+    },
+    "K_ccr_rw_Pitch": {
+      "lit_lo": 0.0,
+      "lit_hi": 24.0,
+      "lit_nominal": 2.0,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["Happee et al. (2017)", "McGill et al. (1994)"],
+      "notes": "Tilt-evoked cervical CCR pitch stiffness."
+    },
+    "D_ccr_rw_Roll": {
+      "lit_lo": 0.0,
+      "lit_hi": 5.0,
+      "lit_nominal": 1.5,
+      "units": "Nms/rad",
+      "evidence": "system_id_model",
+      "citations": ["Forbes et al. (2013)", "Simoneau et al. (2008)"],
+      "notes": "Tilt-evoked cervical CCR roll velocity damping."
+    },
+    "D_ccr_rw_Pitch": {
+      "lit_lo": 0.0,
+      "lit_hi": 5.0,
+      "lit_nominal": 1.8,
+      "units": "Nms/rad",
+      "evidence": "system_id_model",
+      "citations": ["Forbes et al. (2013)", "Simoneau et al. (2008)"],
+      "notes": "Tilt-evoked cervical CCR pitch velocity damping."
+    },
+    "rfn_ccr_filt_hz": {
+      "lit_lo": 0.0,
+      "lit_hi": 25.0,
+      "lit_nominal": 0.0,
+      "units": "Hz (0=bypass)",
+      "evidence": "physiological_constraint",
+      "citations": ["Powers & Binder (2001)", "Heckman & Enoka (2012)"],
+      "notes": "Optional 2nd-order Butterworth filter on spinal tilt-CCR (0.0 = bypass; note <10 Hz 2nd-order filter adds -90 to -120 deg phase lag and lowers phase-crossover)."
+    },
+    "oto_reweight_a0_mps2": {
+      "lit_lo": 6.0,
+      "lit_hi": 15.0,
+      "lit_nominal": 10.0,
+      "units": "m/s^2",
+      "evidence": "system_id_model",
+      "citations": ["Angelaki et al. (2004)", "Peterka (2002)"],
+      "notes": "Somatogravic Hill-4 horizontal linear acceleration half-power scale (~1 g)."
+    },
+    "oto_reweight_tau_s": {
+      "lit_lo": 0.10,
+      "lit_hi": 0.50,
+      "lit_nominal": 0.18,
+      "units": "s",
+      "evidence": "system_id_model",
+      "citations": ["Bos & Bles (2002)"],
+      "notes": "Somatogravic horizontal acceleration envelope recovery time constant."
+    }
+  },
+  "spinal_ccr_tracts_and_premotor": {
+    "K_ccr_Roll": {
+      "lit_lo": 0.10,
+      "lit_hi": 5.0,
+      "lit_nominal": 0.8,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["Peng et al. (1996)", "Forbes et al. (2013)", "Happee et al. (2017)"],
+      "notes": "Baseline spinal CCR stiffness in roll during quiet/translational conditions."
+    },
+    "K_ccr_Yaw": {
+      "lit_lo": 0.10,
+      "lit_hi": 5.0,
+      "lit_nominal": 0.6,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["Peng et al. (1996)", "Peterson et al. (1985)"],
+      "notes": "Baseline spinal CCR stiffness in yaw."
+    },
+    "K_ccr_Pitch": {
+      "lit_lo": 0.10,
+      "lit_hi": 5.0,
+      "lit_nominal": 0.6,
+      "units": "Nm/rad",
+      "evidence": "system_id_model",
+      "citations": ["Peng et al. (1999)", "Happee et al. (2017)"],
+      "notes": "Baseline spinal CCR stiffness in pitch."
+    },
+    "z_ccr": {
+      "lit_lo": 0.002,
+      "lit_hi": 0.150,
+      "lit_nominal": 0.015,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Mileusnic et al. (2006)", "Peng et al. (1996)", "Forbes et al. (2013)"],
+      "notes": "Spinal CCR spindle Ia velocity-to-length lead time constant."
+    },
+    "p_ccr": {
+      "lit_lo": 15.0,
+      "lit_hi": 95.0,
+      "lit_nominal": 60.0,
+      "units": "rad/s",
+      "evidence": "direct_measurement",
+      "citations": ["Powers & Binder (2001)", "Peng et al. (1996)", "Forbes et al. (2013)"],
+      "notes": "Spinal cervical interneuron/motoneuron CCR low-pass pole (~2.4-15 Hz)."
+    },
+    "kappa_ia_local": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.025,
+      "lit_nominal": 0.008,
+      "units": "excitation / (100 pps)",
+      "evidence": "direct_measurement",
+      "citations": ["Matthews (1991)", "Mileusnic et al. (2006)"],
+      "notes": "Homonymous monosynaptic Ia stretch reflex gain."
+    },
+    "kappa_ia_synergy": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.015,
+      "lit_nominal": 0.002,
+      "units": "excitation / (100 pps)",
+      "evidence": "direct_measurement",
+      "citations": ["Nichols (1994)", "Ting & Macpherson (2005)"],
+      "notes": "Heteronymous muscle-synergy Ia reflex gain."
+    },
+    "kappa_obliq_ccr": {
+      "lit_lo": 0.0,
+      "lit_hi": 4.0,
+      "lit_nominal": 1.6,
+      "units": "dimensionless",
+      "evidence": "physiological_constraint",
+      "citations": ["Vasavada et al. (1998)", "Keshner et al. (1989)"],
+      "notes": "Off-diagonal oblique neck muscle cross-axis decoupling CCR gain."
+    },
+    "beta_obliq_ccr": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.10,
+      "lit_nominal": 0.015,
+      "units": "s",
+      "evidence": "physiological_constraint",
+      "citations": ["Vasavada et al. (1998)"],
+      "notes": "Off-diagonal oblique muscle velocity decoupling time scale."
+    },
+    "c_schur_obliq_ccr": {
+      "lit_lo": 0.0,
+      "lit_hi": 2.5,
+      "lit_nominal": 0.85,
+      "units": "dimensionless",
+      "evidence": "physiological_constraint",
+      "citations": ["Vasavada et al. (1998)"],
+      "notes": "CCR Schur-complement oblique unloading gain."
+    },
+    "K_gamma_dyn": {
+      "lit_lo": 0.10,
+      "lit_hi": 1.00,
+      "lit_nominal": 0.60,
+      "units": "normalized fraction",
+      "evidence": "direct_measurement",
+      "citations": ["Mileusnic et al. (2006)", "Hulliger (1984)", "Prochazka (1999)"],
+      "notes": "Dynamic fusimotor gamma_d coactivation gain."
+    },
+    "K_gamma_stat": {
+      "lit_lo": 0.10,
+      "lit_hi": 1.00,
+      "lit_nominal": 0.70,
+      "units": "normalized fraction",
+      "evidence": "direct_measurement",
+      "citations": ["Mileusnic et al. (2006)", "Hulliger (1984)", "Prochazka (1999)"],
+      "notes": "Static fusimotor gamma_s alpha-gamma coactivation gain."
+    },
+    "kappa_buckle": {
+      "lit_lo": 0.25,
+      "lit_hi": 2.0,
+      "lit_nominal": 0.45,
+      "units": "multiple of K_disc,d",
+      "evidence": "physiological_constraint",
+      "citations": ["Kuo et al. (2019, 2024)", "Winters & Peles (1990)"],
+      "notes": "Intersegmental cervical spine curvature anti-buckling stiffness."
+    },
+    "beta_buckle": {
+      "lit_lo": 0.002,
+      "lit_hi": 0.060,
+      "lit_nominal": 0.010,
+      "units": "s",
+      "evidence": "physiological_constraint",
+      "citations": ["Kuo et al. (2019)", "Winters & Peles (1990)"],
+      "notes": "Intersegmental curvature anti-buckling damping time scale."
+    },
+    "k_spinovest_pos": {
+      "lit_lo": 0.0,
+      "lit_hi": 2.5,
+      "lit_nominal": 0.75,
+      "units": "multiple of K_disc,3",
+      "evidence": "direct_measurement",
+      "citations": ["Bankoul & Neuhuber (1990)", "Xiong & Matsushita (2001)"],
+      "notes": "C5-T1 ascending spinovestibular lower-cervical position gain into MVN/LVN."
+    },
+    "d_spinovest_vel": {
+      "lit_lo": 0.0,
+      "lit_hi": 12.0,
+      "lit_nominal": 2.6,
+      "units": "rad/s (on I_3)",
+      "evidence": "direct_measurement",
+      "citations": ["Bankoul & Neuhuber (1990)", "Xiong & Matsushita (2001)"],
+      "notes": "C5-T1 ascending spinovestibular velocity gain into MVN/LVN."
+    },
+    "c_spinovest_rfn": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.12,
+      "lit_nominal": 0.02,
+      "units": "s",
+      "evidence": "physiological_constraint",
+      "citations": ["Brooks & Cullen (2009)", "Xiong & Matsushita (2001)"],
+      "notes": "Lower-cervical base-shear input weight into rFN sensory reweighting."
+    },
+    "tau_spinovest_filt": {
+      "lit_lo": 0.008,
+      "lit_hi": 0.050,
+      "lit_nominal": 0.015,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Xiong & Matsushita (2001)"],
+      "notes": "Medullary spinovestibular low-pass time constant."
+    },
+    "tau_retic_ode": {
+      "lit_lo": 0.020,
+      "lit_hi": 0.120,
+      "lit_nominal": 0.045,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Peterson et al. (1978, 1979)"],
+      "notes": "PRF/MRF reticulospinal axial tone transition time constant."
+    },
+    "retic_ccr_compliant_share": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.85,
+      "lit_nominal": 0.10,
+      "units": "fraction",
+      "evidence": "physiological_constraint",
+      "citations": ["Peterson et al. (1978, 1979)"],
+      "notes": "Fraction of CCR wrench routed through compliant chain mode."
+    },
+    "d_retic_postural": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.08,
+      "lit_nominal": 0.01,
+      "units": "s",
+      "evidence": "physiological_constraint",
+      "citations": ["Peterson et al. (1978, 1979)"],
+      "notes": "Reticulospinal intersegmental viscous postural damping scale."
+    },
+    "k_size_principle": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.75,
+      "lit_nominal": 0.25,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Henneman et al. (1965)", "Kamibayashi & Richmond (1998)", "Boyd-Clark et al. (2001)"],
+      "notes": "Henneman slow-vs-fast motor unit recruitment modulation strength."
+    },
+    "K_gto_ib": {
+      "lit_lo": 0.0001,
+      "lit_hi": 0.0020,
+      "lit_nominal": 0.00045,
+      "units": "excitation / (imp/s)",
+      "evidence": "direct_measurement",
+      "citations": ["Lin & Crago (2002)", "Mileusnic & Loeb (2009)", "Nichols (2018)"],
+      "notes": "Disynaptic Group Ib autogenic inhibition gain."
+    },
+    "p_gto_ib": {
+      "lit_lo": 80.0,
+      "lit_hi": 250.0,
+      "lit_nominal": 150.0,
+      "units": "rad/s",
+      "evidence": "direct_measurement",
+      "citations": ["Jankowska (1992)", "Lin & Crago (2002)"],
+      "notes": "Disynaptic Ib interneuron membrane pole (~4-12 ms)."
+    },
+    "K_renshaw": {
+      "lit_lo": 0.05,
+      "lit_hi": 0.35,
+      "lit_nominal": 0.20,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Windhorst (1996)", "Alvarez & Fyffe (2007)"],
+      "notes": "Renshaw recurrent inhibition feedback gain in cervical Lamina IX."
+    },
+    "tau_renshaw": {
+      "lit_lo": 0.012,
+      "lit_hi": 0.045,
+      "lit_nominal": 0.022,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Windhorst (1996)", "Eccles et al. (1954)"],
+      "notes": "Renshaw cell IPSP decay time constant (~15-40 ms)."
+    },
+    "k_act_feedback": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.25,
+      "lit_nominal": 0.0,
+      "units": "dimensionless",
+      "evidence": "physiological_constraint",
+      "citations": ["Goldfarb (2014)"],
+      "notes": "Internal forward efference-copy motor pre-emphasis lead on (u_alpha - a_hat) (zero ground-truth muscle state read; recommended 0.0)."
+    },
+    "K_lig_protective": {
+      "lit_lo": 0.0,
+      "lit_hi": 0.25,
+      "lit_nominal": 0.05,
+      "units": "excitation",
+      "evidence": "direct_measurement",
+      "citations": ["Solomonow (2004)", "McLain (1994)"],
+      "notes": "Cervical capsular/ligamento-muscular protective reflex gain."
+    },
+    "p_lig_reflex": {
+      "lit_lo": 20.0,
+      "lit_hi": 80.0,
+      "lit_nominal": 40.0,
+      "units": "rad/s",
+      "evidence": "direct_measurement",
+      "citations": ["Solomonow (2004)"],
+      "notes": "Polysynaptic articular ligament reflex pole."
+    },
+    "tau_premotor_ode": {
+      "lit_lo": 0.005,
+      "lit_hi": 0.028,
+      "lit_nominal": 0.010,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Powers & Binder (2001)", "Heckman & Enoka (2012)"],
+      "notes": "Lamina VII premotor interneuron membrane time constant (5-25 ms)."
+    },
+    "tau_gf_ode": {
+      "lit_lo": 0.003,
+      "lit_hi": 0.020,
+      "lit_nominal": 0.005,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Pouget & Snyder (2000)", "Zipser & Andersen (1988)"],
+      "notes": "Proprioceptive gain-field ReLU neuron membrane time constant."
+    }
+  },
+  "observer_thresholds_and_voluntary": {
+    "Kp_mahony": {
+      "lit_lo": 0.10,
+      "lit_hi": 1.50,
+      "lit_nominal": 0.50,
+      "units": "rad/s",
+      "evidence": "system_id_model",
+      "citations": ["Merfeld et al. (1999)", "Laurens & Angelaki (2011)", "Mahony et al. (2008)"],
+      "notes": "Cerebellar canal-otolith gravity-fusion rate (~0.2-1.0 rad/s; somatogravic time constant 1-5 s)."
+    },
+    "Ki_mahony": {
+      "lit_lo": 0.001,
+      "lit_hi": 0.050,
+      "lit_nominal": 0.008,
+      "units": "rad/s^2",
+      "evidence": "system_id_model",
+      "citations": ["Raphan et al. (1979)", "Laurens & Angelaki (2011)"],
+      "notes": "Velocity-storage integral lock gain."
+    },
+    "w_oto_mahony": {
+      "lit_lo": 0.20,
+      "lit_hi": 1.50,
+      "lit_nominal": 0.50,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Merfeld et al. (1999)", "Peterka (2002)"],
+      "notes": "Relative otolith verticality weight in cerebellar observer."
+    },
+    "vs_leak_rate": {
+      "lit_lo": 0.03,
+      "lit_hi": 0.12,
+      "lit_nominal": 0.05,
+      "units": "1/s",
+      "evidence": "direct_measurement",
+      "citations": ["Raphan et al. (1979)", "Dai et al. (1999)"],
+      "notes": "Human horizontal velocity-storage decay rate (tau_VS = 15-25 s -> 0.04-0.067 1/s)."
+    },
+    "thresh_spindle_ia": {
+      "lit_lo": 0.10,
+      "lit_hi": 2.00,
+      "lit_nominal": 0.50,
+      "units": "imp/s",
+      "evidence": "direct_measurement",
+      "citations": ["Edin & Vallbo (1990)", "Ribot-Ciscar et al. (2000)"],
+      "notes": "Primary spindle afferent modulation threshold."
+    },
+    "thresh_spindle_ii": {
+      "lit_lo": 0.05,
+      "lit_hi": 1.00,
+      "lit_nominal": 0.25,
+      "units": "imp/s",
+      "evidence": "direct_measurement",
+      "citations": ["Burke et al. (1978)"],
+      "notes": "Secondary spindle afferent modulation threshold."
+    },
+    "thresh_vest_tilt": {
+      "lit_lo": 0.001,
+      "lit_hi": 0.015,
+      "lit_nominal": 0.002,
+      "units": "rad",
+      "evidence": "direct_measurement",
+      "citations": ["Valko et al. (2012)", "Karmali et al. (2016)"],
+      "notes": "Human vestibular tilt perception threshold (~0.1-0.8 deg)."
+    },
+    "thresh_vest_scc": {
+      "lit_lo": 0.003,
+      "lit_hi": 0.020,
+      "lit_nominal": 0.005,
+      "units": "rad/s",
+      "evidence": "direct_measurement",
+      "citations": ["Grabherr et al. (2008)", "Karmali et al. (2016)"],
+      "notes": "Human semicircular canal angular velocity threshold (~0.3-1.0 deg/s = 0.005-0.017 rad/s)."
+    },
+    "thresh_vest_oto": {
+      "lit_lo": 0.005,
+      "lit_hi": 0.080,
+      "lit_nominal": 0.005,
+      "units": "m/s^2",
+      "evidence": "direct_measurement",
+      "citations": ["Valko et al. (2012)", "Benson et al. (1986)"],
+      "notes": "Human linear acceleration otolith threshold (~0.01-0.07 m/s^2)."
+    },
+    "trajectory_tau": {
+      "lit_lo": 0.12,
+      "lit_hi": 0.50,
+      "lit_nominal": 0.28,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Zangemeister et al. (1981)", "Flash & Hogan (1985)"],
+      "notes": "Voluntary minimum-jerk head-turn trajectory time constant."
+    },
+    "fc_voluntary": {
+      "lit_lo": 1.0,
+      "lit_hi": 5.0,
+      "lit_nominal": 2.5,
+      "units": "Hz",
+      "evidence": "direct_measurement",
+      "citations": ["Keshner & Peterson (1995)", "Guitton & Volle (1987)"],
+      "notes": "Voluntary cortical head-tracking bandwidth (~1-4 Hz)."
+    },
+    "zeta_task": {
+      "lit_lo": 0.65,
+      "lit_hi": 1.30,
+      "lit_nominal": 0.90,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Winters & Stark (1985)", "Happee et al. (2017)"],
+      "notes": "Voluntary cortical attitude impedance damping ratio (near critically damped)."
+    },
+    "eye_head_deadzone_rad": {
+      "lit_lo": 0.15,
+      "lit_hi": 0.35,
+      "lit_nominal": 0.18,
+      "units": "rad",
+      "evidence": "direct_measurement",
+      "citations": ["Guitton & Volle (1987)", "Stahl (1999)"],
+      "notes": "Oculomotor comfort zone (~10-20 deg) before head gaze shift recruits."
+    }
+  },
+  "gvs_peripheral": {
+    "gvs_posterior_canal_gain": {
+      "lit_lo": 1.15,
+      "lit_hi": 1.60,
+      "lit_nominal": 1.38,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Day et al. (2011)", "Fitzpatrick & Day (2004)"],
+      "notes": "Posterior SCC relative GVS sensitivity."
+    },
+    "gvs_human_shunt_scale": {
+      "lit_lo": 0.08,
+      "lit_hi": 0.22,
+      "lit_nominal": 0.14,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Kwan et al. (2019)", "Forbes et al. (2023)"],
+      "notes": "Macaque-to-human mastoid current shunt calibration (~1.0 deg/s/mA DC)."
+    },
+    "gvs_cathode_asymmetry": {
+      "lit_lo": 0.05,
+      "lit_hi": 0.25,
+      "lit_nominal": 0.12,
+      "units": "fraction",
+      "evidence": "direct_measurement",
+      "citations": ["Forbes et al. (2023)", "Kim & Curthoys (2004)"],
+      "notes": "Cathodal excitation vs anodal inhibition sensitivity asymmetry."
+    },
+    "gvs_saturation_mA": {
+      "lit_lo": 3.0,
+      "lit_hi": 8.0,
+      "lit_nominal": 5.0,
+      "units": "mA",
+      "evidence": "direct_measurement",
+      "citations": ["Forbes et al. (2023)", "Kwan et al. (2019)"],
+      "notes": "High-current afferent firing saturation scale."
+    },
+    "gvs_adapt_pole_rad_s": {
+      "lit_lo": 0.10,
+      "lit_hi": 0.50,
+      "lit_nominal": 0.25,
+      "units": "rad/s",
+      "evidence": "direct_measurement",
+      "citations": ["Allred et al. (2024)"],
+      "notes": "Sub-0.1 Hz neural GVS adaptation pole (~2-10 s)."
+    }
+  }
+}

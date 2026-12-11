@@ -167,6 +167,399 @@ def _build_t1_pivot_splines(
     return {"gndroll": theta_spline, "spine_ty": ty_spline, "spine_tz": tz_spline}
 
 
+def _online_hf_rms_degs(sig_deg: np.ndarray, dt_s: float, f_cut_hz: float = 9.5) -> float:
+    """Hann-windowed high-pass (>f_cut_hz) angular velocity RMS (deg/s) for online runaway-HF abort."""
+    arr = np.asarray(sig_deg, dtype=float)
+    if arr.ndim == 1:
+        arr = arr[:, None]
+    n = arr.shape[0]
+    if n < 32:
+        return 0.0
+    win = np.hanning(n)
+    win_rms = float(np.sqrt(np.mean(win * win)))
+    freqs = np.fft.rfftfreq(n, d=float(dt_s))
+    hp_mask = freqs >= float(f_cut_hz)
+    sq_sum = 0.0
+    for col in range(arr.shape[1]):
+        vel = np.gradient(_unwrap_deg(arr[:, col]), float(dt_s))
+        vel = (vel - float(np.mean(vel))) * win
+        V = np.fft.rfft(vel)
+        V[~hp_mask] = 0.0
+        v_hp = np.fft.irfft(V, n=n) / max(win_rms, 1e-6)
+        sq_sum += float(np.mean(v_hp * v_hp))
+    return float(math.sqrt(max(0.0, sq_sum)))
+
+
+def _set_des_rot_deg_vol(ctrl: osim.Controller, r_deg: float, y_deg: float, p_deg: float) -> None:
+    pr = ctrl.updPropertyByName("desired_rotation_vec")
+    for idx, val_deg in enumerate((r_deg, y_deg, p_deg)):
+        osim.PropertyHelper.setValueVec3(float(math.radians(val_deg)), pr, idx)
+
+
+def run_kuo20_vol3d_worker(
+    tag: str,
+    overrides: List[Tuple[str, str]],
+    max_wall_s: Any = None,
+) -> Dict[str, Any]:
+    """Visual-off 7.2 s combined 3D (Roll + Yaw + Pitch) cross-quadrant voluntary tracking scorer.
+
+    Returns a dictionary compatible with run_kuo20_axis_worker / optimize_5axis_bode_local.py so
+    CMA-ES can co-optimize passive 5-axis Bode stability and voluntary 3D tracking simultaneously.
+    """
+    from scipy.spatial.transform import Rotation as Rot
+
+    t0 = time.time()
+    ensure_libraries_loaded()
+    wall_cap = float(max_wall_s) if max_wall_s is not None else 420.0
+    active_model_path = os.environ.get("KUO20_MODEL_PATH") or MODEL_20DOF_PATH
+    model = osim.Model(active_model_path)
+    controller = None
+    for i in range(model.getControllerSet().getSize()):
+        ctrl = model.updControllerSet().get(i)
+        if ctrl.getConcreteClassName() == "FixationController":
+            ctrl.set_enabled(False)
+        elif "HeadNeckNeuralController" in ctrl.getConcreteClassName():
+            controller = ctrl
+    if controller is None:
+        raise RuntimeError("HeadNeckNeuralController not found in Kuo20DOF model")
+
+    bool_state, false_booleans, bool_banner = apply_cli_overrides_and_inspect(controller, overrides)
+
+    # Hard visual-off isolation + voluntary task engagement at urgency = 0.65
+    for _off_prop in (
+        "enable_gvs",
+        "enable_auditory_fusion",
+        "enable_visual_fusion",
+        "enable_eye_afferents",
+        "enable_eye_head_synergy",
+        "enable_gaze_ray_priority",
+    ):
+        if controller.hasProperty(_off_prop):
+            osim.PropertyHelper.setValueBool(False, controller.updPropertyByName(_off_prop))
+            bool_state[_off_prop] = False
+
+    if controller.hasProperty("enable_task_controller"):
+        osim.PropertyHelper.setValueBool(True, controller.updPropertyByName("enable_task_controller"))
+    if controller.hasProperty("enable_size_principle_recruitment"):
+        osim.PropertyHelper.setValueBool(True, controller.updPropertyByName("enable_size_principle_recruitment"))
+    if controller.hasProperty("urgency"):
+        osim.PropertyHelper.setValueDouble(0.65, controller.updPropertyByName("urgency"))
+    _set_des_rot_deg_vol(controller, 0.0, 0.0, 0.0)
+
+    cs = model.updCoordinateSet()
+    for eye_c in EYE_COORDS:
+        if cs.contains(eye_c):
+            c = cs.get(eye_c)
+            c.setDefaultValue(0.0)
+            c.setDefaultLocked(True)
+
+    zero_func = osim.Constant(0.0)
+    for coord_name in BASE_COORDS:
+        c = cs.get(coord_name)
+        c.set_locked(False)
+        c.setDefaultIsPrescribed(True)
+        c.setPrescribedFunction(zero_func)
+
+    skip = BASE_COORDS | EYE_COORDS
+    neck_coords = []
+    for ci in range(cs.getSize()):
+        c = cs.get(ci)
+        if c.getName() not in skip:
+            c.set_locked(False)
+            c.setDefaultLocked(False)
+            c.setDefaultIsPrescribed(False)
+            neck_coords.append(c)
+
+    state = model.initSystem()
+    muscles = model.updMuscles()
+    for i in range(muscles.getSize()):
+        mu = muscles.get(i)
+        if mu.getName().startswith(("r_", "l_")):
+            mu.setAppliesForce(state, False)
+            continue
+        a0 = (
+            float(osim.PropertyHelper.getValueDouble(mu.getPropertyByName("default_activation")))
+            if mu.hasProperty("default_activation")
+            else 0.03
+        )
+        mu.setActivation(state, a0)
+    model.equilibrateMuscles(state)
+
+    skull = model.getBodySet().get("skull")
+    R_H0W = _mat33_np(skull.getTransformInGround(state).R())
+
+    env_acc = float(os.environ.get("KUO20_INTEGRATOR_ACC", "1e-3"))
+    vol_acc = 5e-4 if env_acc <= 2e-4 else 1e-3
+    vol_dtmax = 0.001 if env_acc <= 2e-4 else 0.002
+
+    mgr = osim.Manager(model)
+    mgr.setWriteToStorage(False)
+    mgr.setPerformAnalyses(False)
+    mgr.setIntegratorMethod(5)
+    mgr.setIntegratorAccuracy(vol_acc)
+    mgr.setIntegratorMaximumStepSize(vol_dtmax)
+    mgr.initialize(state)
+
+    def _wp_at(t_s: float) -> Tuple[float, float, float]:
+        if t_s < 0.30:
+            return (0.0, 0.0, 0.0)
+        if t_s < 2.70:
+            return (12.0, 30.0, 18.0)
+        if t_s < 5.10:
+            return (-10.0, -26.0, -14.0)
+        return (0.0, 0.0, 0.0)
+
+    sub_roll_idx = [i for i, c in enumerate(neck_coords) if "roll" in c.getName()]
+    sub_pitch_idx = [i for i, c in enumerate(neck_coords) if "pitch" in c.getName() and c.getName() != "C0_C1_pitch"]
+
+    ts, trues, omegas_degs, err_pt, err_mh, sub_r_hist, sub_p_hist = [], [], [], [], [], [], []
+    last_wp = (0.0, 0.0, 0.0)
+    aborted = False
+    abort_reason = ""
+    abort_time_s = 7.2
+    abort_hf_val = 0.0
+    vol_hf_abort_thresh = float(os.environ.get("KUO20_VOL_HF_ABORT_DEGS", "25.0"))
+    next_vol_hf_t = 1.50
+
+    for t_next in np.arange(0.02, 7.20 + 1e-9, 0.02):
+        if (time.time() - t0) > wall_cap:
+            aborted = True
+            abort_reason = f"wall_cap>{wall_cap:.0f}s"
+            abort_time_s = float(t_next)
+            break
+        wp = _wp_at(float(t_next))
+        if wp != last_wp:
+            _set_des_rot_deg_vol(controller, *wp)
+            last_wp = wp
+        try:
+            state = mgr.integrate(float(t_next))
+            model.realizeVelocity(state)
+        except Exception as exc:
+            aborted = True
+            abort_reason = f"integrator:{exc}"
+            abort_time_s = float(t_next)
+            break
+
+        R_HW = _mat33_np(skull.getTransformInGround(state).R())
+        if not np.all(np.isfinite(R_HW)):
+            aborted = True
+            abort_reason = "non_finite_R"
+            abort_time_s = float(t_next)
+            break
+
+        R_true_delta = R_HW @ R_H0W.T
+        xi_true = np.rad2deg(Rot.from_matrix(R_true_delta).as_rotvec())
+        if float(np.linalg.norm(xi_true)) > 95.0:
+            aborted = True
+            abort_reason = f"blowup_deg={float(np.linalg.norm(xi_true)):.1f}"
+            abort_time_s = float(t_next)
+            break
+
+        xi_plan = np.rad2deg([
+            float(controller.getStateVariableValue(state, "traj_rot_x")),
+            float(controller.getStateVariableValue(state, "traj_rot_y")),
+            float(controller.getStateVariableValue(state, "traj_rot_z")),
+        ])
+        q_obs = [float(controller.getStateVariableValue(state, f"obs_q{k}")) for k in range(4)]
+        qn = math.sqrt(sum(x * x for x in q_obs))
+        q_obs = [x / max(1e-9, qn) for x in q_obs]
+        R_est = Rot.from_quat([q_obs[1], q_obs[2], q_obs[3], q_obs[0]]).as_matrix()
+
+        R_plan_delta = Rot.from_rotvec(np.deg2rad(xi_plan)).as_matrix()
+        e_pt = float(np.rad2deg(np.linalg.norm(Rot.from_matrix(R_plan_delta.T @ R_true_delta).as_rotvec())))
+        e_mh = float(np.rad2deg(np.linalg.norm(Rot.from_matrix(R_HW.T @ R_est).as_rotvec())))
+
+        om_g = skull.getVelocityInGround(state).get(0)
+        om_norm = math.degrees(math.sqrt(float(om_g.get(0))**2 + float(om_g.get(1))**2 + float(om_g.get(2))**2))
+
+        ts.append(float(t_next))
+        trues.append(xi_true)
+        omegas_degs.append(om_norm)
+        err_pt.append(e_pt)
+        err_mh.append(e_mh)
+        sub_r_hist.append([math.degrees(float(neck_coords[i].getValue(state))) for i in sub_roll_idx])
+        sub_p_hist.append([math.degrees(float(neck_coords[i].getValue(state))) for i in sub_pitch_idx])
+
+        if vol_hf_abort_thresh > 0.0 and om_norm > 600.0:
+            aborted = True
+            abort_hf_val = float(om_norm)
+            abort_reason = f"vol_vel_blowup={om_norm:.1f}degs_at_{float(t_next):.2f}s"
+            abort_time_s = float(t_next)
+            break
+        if vol_hf_abort_thresh > 0.0 and float(t_next) >= next_vol_hf_t and len(trues) >= 50:
+            next_vol_hf_t += 0.50
+            hf_v = _online_hf_rms_degs(np.asarray(trues[-50:], dtype=float), 0.02, f_cut_hz=9.5)
+            if hf_v > vol_hf_abort_thresh:
+                aborted = True
+                abort_hf_val = float(hf_v)
+                abort_reason = f"vol_hf_runaway={hf_v:.2f}degs_at_{float(t_next):.2f}s"
+                abort_time_s = float(t_next)
+                break
+
+    wall_s = round(time.time() - t0, 2)
+    if aborted or len(ts) < 300:
+        prog = max(0.0, min(1.0, abort_time_s / 7.2))
+        tot_ab = 1500000.0 + (1.0 - prog) * 300000.0 + 2500.0 * abort_hf_val
+        return {
+            "tag": tag,
+            "mode": "Vol3D",
+            "aborted": True,
+            "abort_time_s": round(abort_time_s, 3),
+            "abort_reason": abort_reason,
+            "false_booleans": false_booleans,
+            "bool_banner": bool_banner,
+            "classic_bode_score": tot_ab,
+            "pitch_crosstalk_penalty": 0.0,
+            "total_score": tot_ab,
+            "gain_loss_pts": tot_ab,
+            "phase_loss_pts": 0.0,
+            "hf_penalty": 0.0,
+            "hf_noise_rms": 50.0,
+            "hf_gt8p5_rms_degs": 50.0,
+            "hf_gt8p5_rel_pct": 100.0,
+            "hf_gt8p5_early3s_degs": 50.0,
+            "hf_gt8p5_last3s_degs": 50.0,
+            "hf_gt8p5_end_peak_degs": 50.0,
+            "sig_vel_rms_degs": 10.0,
+            "vol_metrics": {},
+            "wall_s": wall_s,
+        }
+
+    t_arr = np.asarray(ts, dtype=float)
+    tr_arr = np.asarray(trues, dtype=float)
+    om_arr = np.asarray(omegas_degs, dtype=float)
+    ept_arr = np.asarray(err_pt, dtype=float)
+    emh_arr = np.asarray(err_mh, dtype=float)
+    sr_arr = np.asarray(sub_r_hist, dtype=float)
+    sp_arr = np.asarray(sub_p_hist, dtype=float)
+
+    def _geo_err_deg(vec_a_deg: np.ndarray, vec_b_deg: np.ndarray) -> float:
+        Ra = Rot.from_rotvec(np.deg2rad(vec_a_deg)).as_matrix()
+        Rb = Rot.from_rotvec(np.deg2rad(vec_b_deg)).as_matrix()
+        return float(np.rad2deg(np.linalg.norm(Rot.from_matrix(Ra.T @ Rb).as_rotvec())))
+
+    # 1. Steady-state accuracy across WP1, WP2, Neutral
+    m_ss1 = (t_arr >= 2.40) & (t_arr <= 2.68)
+    m_ss2 = (t_arr >= 4.80) & (t_arr <= 5.08)
+    m_ss3 = t_arr >= 6.90
+    ss1 = tr_arr[m_ss1].mean(axis=0)
+    ss2 = tr_arr[m_ss2].mean(axis=0)
+    ss3 = tr_arr[m_ss3].mean(axis=0)
+    e1 = _geo_err_deg(np.array([12.0, 30.0, 18.0]), ss1)
+    e2 = _geo_err_deg(np.array([-10.0, -26.0, -14.0]), ss2)
+    e3 = _geo_err_deg(np.zeros(3), ss3)
+    steady_err_pts = 45.0 * (e1**2 + e2**2 + 2.0 * (e3**2))
+
+    # 2. Anti-oscillation / settling smoothness on WP1, WP2, Neutral
+    m_h1 = (t_arr >= 1.65) & (t_arr <= 2.68)
+    m_h2 = (t_arr >= 4.15) & (t_arr <= 5.05)
+    m_h3 = t_arr >= 6.10
+    p2p1 = max(float(tr_arr[m_h1, j].max() - tr_arr[m_h1, j].min()) for j in range(3))
+    p2p2 = max(float(tr_arr[m_h2, j].max() - tr_arr[m_h2, j].min()) for j in range(3))
+    p2p3 = max(float(tr_arr[m_h3, j].max() - tr_arr[m_h3, j].min()) for j in range(3))
+    om1 = float(np.sqrt(np.mean(np.square(om_arr[m_h1]))))
+    om2 = float(np.sqrt(np.mean(np.square(om_arr[m_h2]))))
+    om3 = float(np.sqrt(np.mean(np.square(om_arr[m_h3]))))
+    osc_settle_pts = 70.0 * (p2p1**2 + p2p2**2 + p2p3**2) + 1.0 * (om1**2 + om2**2 + om3**2)
+
+    # 3. Dynamic transient tracking vs. min-jerk plan
+    traj_rms_deg = float(np.sqrt(np.mean(np.square(ept_arr[t_arr >= 0.30]))))
+    traj_track_pts = 12.0 * (traj_rms_deg**2)
+
+    # 4. Wrong-way post-neutral dive & past-target overshoot barrier
+    idx_510 = int(np.argmin(np.abs(t_arr - 5.10)))
+    m_post_n = t_arr >= 5.20
+    dive_deg = 0.0
+    for j in range(3):
+        v510 = float(tr_arr[idx_510, j])
+        if v510 < -1.0:
+            dive_deg = max(dive_deg, max(0.0, v510 - float(tr_arr[m_post_n, j].min())))
+        elif v510 > 1.0:
+            dive_deg = max(dive_deg, max(0.0, float(tr_arr[m_post_n, j].max()) - v510))
+    m_p1 = (t_arr >= 0.30) & (t_arr <= 2.70)
+    m_p2 = (t_arr >= 2.70) & (t_arr <= 5.10)
+    ov_p1 = max(
+        float(tr_arr[m_p1, 0].max()) - 12.0,
+        float(tr_arr[m_p1, 1].max()) - 30.0,
+        float(tr_arr[m_p1, 2].max()) - 18.0,
+        0.0,
+    )
+    ov_p2 = max(
+        -10.0 - float(tr_arr[m_p2, 0].min()),
+        -26.0 - float(tr_arr[m_p2, 1].min()),
+        -14.0 - float(tr_arr[m_p2, 2].min()),
+        0.0,
+    )
+    ov_max = max(ov_p1, ov_p2)
+    overshoot_windup_pts = 120.0 * (max(0.0, dive_deg - 0.5) ** 2) + 30.0 * (max(0.0, ov_max - 3.0) ** 2)
+
+    # 5. Subaxial S-curve anti-buckling & Mahony observer coherence
+    # During WP1 (+R, +P) any negative subaxial roll/pitch joint is opposite-sign buckling; during WP2 (-R, -P) any positive joint.
+    sr_wp1 = sr_arr[m_ss1].mean(axis=0)
+    sp_wp1 = sp_arr[m_ss1].mean(axis=0)
+    sr_wp2 = sr_arr[m_ss2].mean(axis=0)
+    sp_wp2 = sp_arr[m_ss2].mean(axis=0)
+    s_curve_deg = float(
+        np.sum(np.maximum(0.0, -sr_wp1))
+        + np.sum(np.maximum(0.0, -sp_wp1))
+        + np.sum(np.maximum(0.0, sr_wp2))
+        + np.sum(np.maximum(0.0, sp_wp2))
+    )
+    mah_rms_deg = float(np.sqrt(np.mean(np.square(emh_arr))))
+    kin_buckle_pts = 60.0 * (s_curve_deg**2) + 25.0 * (mah_rms_deg**2)
+
+    total_score = steady_err_pts + osc_settle_pts + traj_track_pts + overshoot_windup_pts + kin_buckle_pts
+    hold_om_max = max(om1, om2, om3)
+
+    return {
+        "tag": tag,
+        "mode": "Vol3D",
+        "aborted": False,
+        "abort_time_s": 7.2,
+        "abort_reason": "",
+        "false_booleans": false_booleans,
+        "bool_banner": bool_banner,
+        "classic_bode_score": round(steady_err_pts + osc_settle_pts, 2),
+        "pitch_crosstalk_penalty": round(overshoot_windup_pts + kin_buckle_pts, 2),
+        "total_score": round(total_score, 2),
+        "gain_loss_pts": round(steady_err_pts, 2),
+        "phase_loss_pts": round(osc_settle_pts, 2),
+        "hf_penalty": round(traj_track_pts, 2),
+        "hf_noise_rms": round(hold_om_max, 3),
+        "hf_gt8p5_rms_degs": round(hold_om_max, 3),
+        "hf_gt8p5_rel_pct": 0.0,
+        "hf_gt8p5_early3s_degs": round(om1, 3),
+        "hf_gt8p5_last3s_degs": round(om2, 3),
+        "hf_gt8p5_end_peak_degs": round(max(p2p1, p2p2), 3),
+        "sig_vel_rms_degs": round(float(np.sqrt(np.mean(np.square(om_arr)))), 3),
+        "vol_metrics": {
+            "wp1_achieved_deg": np.round(ss1, 2).tolist(),
+            "wp2_achieved_deg": np.round(ss2, 2).tolist(),
+            "neutral_achieved_deg": np.round(ss3, 2).tolist(),
+            "e_wp1_deg": round(e1, 3),
+            "e_wp2_deg": round(e2, 3),
+            "e_neut_deg": round(e3, 3),
+            "p2p_wp1_deg": round(p2p1, 3),
+            "p2p_wp2_deg": round(p2p2, 3),
+            "p2p_neut_deg": round(p2p3, 3),
+            "om_rms_hold_degs": [round(om1, 2), round(om2, 2), round(om3, 2)],
+            "traj_rms_deg": round(traj_rms_deg, 3),
+            "dive_deg": round(dive_deg, 3),
+            "ov_max_deg": round(ov_max, 3),
+            "s_curve_deg": round(s_curve_deg, 3),
+            "mahony_rms_deg": round(mah_rms_deg, 3),
+            "sub_scores": {
+                "steady_err_pts": round(steady_err_pts, 2),
+                "osc_settle_pts": round(osc_settle_pts, 2),
+                "traj_track_pts": round(traj_track_pts, 2),
+                "overshoot_windup_pts": round(overshoot_windup_pts, 2),
+                "kin_buckle_pts": round(kin_buckle_pts, 2),
+            },
+        },
+        "wall_s": wall_s,
+    }
+
+
 def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     max_wall_s = None
     if len(task) == 6:
@@ -180,6 +573,8 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         tag, mode, overrides = task
         pert_duration_override = 15.0
         return_traces = False
+    if mode == "Vol3D":
+        return run_kuo20_vol3d_worker(tag, overrides, max_wall_s=max_wall_s)
     t0 = time.time()
     ensure_libraries_loaded()
 
@@ -419,6 +814,11 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
     aborted = False
     abort_time_s = float(target_time)
     abort_reason = ""
+    abort_hf_degs = 0.0
+    hf_abort_thresh = float(os.environ.get("KUO20_HF_ABORT_DEGS", "6.5"))
+    hf_check_win_n = int(round(2.0 / step))
+    next_hf_check_t = max(6.5, delay + ramp_duration + 2.5)
+    prev_hf_win: Any = None
 
     while current_time < target_time - 1e-12:
         if (time.time() - t0) > max_wall_s:
@@ -489,6 +889,39 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
                 abort_reason = f"t={current_time:.2f}s p={p_deg:+.2f} r={r_deg:+.2f} y={y_rel_deg:+.2f}"
                 break
 
+        if (
+            hf_abort_thresh > 0.0
+            and current_time >= next_hf_check_t
+            and current_time < (target_time - 1.5)
+            and len(t_list) >= hf_check_win_n
+        ):
+            next_hf_check_t += 1.0
+            if mode == "APEO":
+                _w_sig = -np.asarray(p_list[-hf_check_win_n:], dtype=float)
+            elif mode == "LatEC":
+                _w_sig = -np.asarray(r_list[-hf_check_win_n:], dtype=float)
+            elif mode == "PitchMA":
+                _w_sig = np.asarray(pg_list[-hf_check_win_n:], dtype=float)
+            elif mode in ("RollEC", "RollEC_T1"):
+                _w_sig = np.asarray(rg_list[-hf_check_win_n:], dtype=float)
+            else:
+                _w_sig = np.asarray(yg_list[-hf_check_win_n:], dtype=float)
+            hf_win = _online_hf_rms_degs(_w_sig, step, f_cut_hz=9.5)
+            is_runaway = hf_win > hf_abort_thresh
+            is_exploding = (
+                prev_hf_win is not None
+                and hf_win > (0.58 * hf_abort_thresh)
+                and hf_win > (2.2 * max(prev_hf_win, 0.25))
+            )
+            prev_hf_win = hf_win
+            if is_runaway or is_exploding:
+                aborted = True
+                abort_time_s = float(current_time)
+                abort_hf_degs = float(hf_win)
+                kind = "runaway" if is_runaway else "exploding"
+                abort_reason = f"hf_{kind}={hf_win:.2f}degs_at_{current_time:.2f}s"
+                break
+
     if live_streamer is not None:
         live_streamer.push(state, force=True)
         live_streamer.close()
@@ -550,7 +983,11 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
 
     if aborted or n_post < 50:
         progress = max(0.0, min(1.0, abort_time_s / target_time))
-        classic_score = 6.0 * (200000.0 + (1.0 - progress) * 50000.0)
+        classic_score = 6.0 * (200000.0 + (1.0 - progress) * 50000.0) + 2500.0 * abort_hf_degs
+        if abort_hf_degs > 0.0:
+            hf_gt8p5_rms_degs = abort_hf_degs
+            hf_gt8p5_last3s_degs = abort_hf_degs
+            hf_noise_rms = abort_hf_degs
         pitch_crosstalk_penalty, tol_dict = _crosstalk_penalty_with_tol(
             mode, full_pitch_dev_max, full_roll_max, full_yaw_rel_max
         )
@@ -662,10 +1099,10 @@ def run_kuo20_axis_worker(task: Tuple[Any, ...]) -> Dict[str, Any]:
         pitch_crosstalk_penalty, tol_dict = _crosstalk_penalty_with_tol(
             mode, post_pitch_dev_max, post_roll_max, post_yaw_rel_max
         )
-        if mode == "APEO":
-            hf_penalty = 5.0 * (hf_noise_rms ** 2)
-        else:
-            hf_penalty = 25.0 * (hf_noise_rms ** 2)
+        # Pure outside-band (>8.5 Hz) HF energy + outside-vs-operational ratio penalty
+        # (excludes in-band <=8.0 Hz nonlinear muscle/ligament harmonics from hf_penalty)
+        hf_rel_excess = max(0.0, hf_gt8p5_rel_pct - 5.0)
+        hf_penalty = 25.0 * (hf_gt8p5_rms_degs ** 2) + 1.5 * (hf_rel_excess ** 2)
         total_score = classic_score + pitch_crosstalk_penalty + hf_penalty
 
     out = {

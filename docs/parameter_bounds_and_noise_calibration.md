@@ -4,6 +4,8 @@
 
 Every free parameter in this model is bounded strictly by experimental neurophysiology and human cervical biomechanics before optimization ever begins. This document explains **which parts of the literature we drew upon** to anchor four pillars of the 20-DOF v2 controller—(1) biological sensorimotor noise, (2) neural delays and predictive lead compensation, (3) reflex, sensory-reweighting, and neuroanatomical tract gains, and (4) natural intervertebral coupling tolerances. For the mathematical transfer functions and block wiring of each pathway, refer directly to the corresponding tabs in the [**Interactive Neuromotor Block Explorer**](https://utkuoguzman.github.io/HeadNeck_Control_w_Sensors_Opensim4_6/neuromotor_block_explorer.html).
 
+> **Machine-Readable Registry & Automated Auditor:** Complete literature `[lit_lo, lit_hi]`, nominal values, units, evidence tiers, and primary peer-reviewed citations for all 125 biomechanical, sensory, latency, reflex, observer, and voluntary parameters are stored in [`docs/literature_parameter_bounds.json`](literature_parameter_bounds.json) and can be verified against any `.osim` plant and champion JSON via [`tools/audit_literature_bounds.py`](../tools/audit_literature_bounds.py).
+
 ---
 
 ## 1. Biological Sensorimotor Noise (`BiologicalNoiseBank`)
