@@ -39,6 +39,7 @@ from unit_tests.common import (
 from util.cmaes_worker_p22 import PER_MUSCLE_72_U0, ensure_libraries_loaded
 
 FIX_CTRL_PATH = "/controllerset/Binocular_Fixation_Controller"
+FIX_NUCLEI_H_PATH = os.path.join(REPO_ROOT, "FixationController_plugin", "OculomotorBrainstemNuclei.h")
 FIX_H_PATH = os.path.join(REPO_ROOT, "FixationController_plugin", "FixationController.h")
 FIX_CPP_PATH = os.path.join(REPO_ROOT, "FixationController_plugin", "FixationController.cpp")
 
@@ -229,23 +230,26 @@ def test_B36_oculomotor_zero_rpy_listing_saccade() -> BlockReport:
         scenario="Source audit + dark resting tonus + oblique (+18 deg H, +12 deg V) step saccade at D=2.0 m",
     )
     try:
-        # 1. Source-level Zero-RPY & Zero-Runtime-Coordinate-GT audit on FixationController.{h,cpp}
+        # 1. Source-level Zero-RPY, Zero-Oracle & 9-Compartment Neuroanatomical Audit
+        src_nuc = open(FIX_NUCLEI_H_PATH, encoding="utf-8").read()
         src_h = open(FIX_H_PATH, encoding="utf-8").read()
         src_cpp = open(FIX_CPP_PATH, encoding="utf-8").read()
-        combined = src_h + "\n" + src_cpp
+        combined = src_nuc + "\n" + src_h + "\n" + src_cpp
         rpy_hits = re.findall(r"\b(roll|pitch|yaw)\b|_(roll|pitch|yaw)", combined, flags=re.IGNORECASE)
         has_factor_lu = "FactorLU" in combined
-        # Ensure evaluateOcularCore / allocateEyeMuscles never call Coordinate::getValue or getSpeedValue
         runtime_part = src_cpp.split("FixationController::sampleHistory", 1)[-1]
-        gt_coord_hits = re.findall(r"->getValue\(state\)|\.getValue\(state\)", runtime_part)
-        # Note: sv_*->getValue(state) and *_out->getValue(state) are internal StateVariables & Outputs;
-        # check specifically for coords[...]->getValue or getSpeedValue in runtime_part!
-        gt_eye_coord_reads = re.findall(r"coords\[[^\]]+\]->get(Speed)?Value", runtime_part)
+        gt_eye_coord_reads = re.findall(r"coords\[[^\]]+\]->get(Speed)?Value|muscles\[[^\]]+\]->getActivation", runtime_part)
+        central_compartments = re.findall(r"void\s+FixationController::evaluate\w+Compartment\s*\(([^)]*)\)", src_cpp)
+        central_state_leaks = [sig for sig in central_compartments if "State" in sig]
         rep.add(
             "B36.1_zero_rpy_and_qp_free_source_audit",
-            "0 RPY tokens, 0 FactorLU QP calls, 0 runtime Coordinate::getValue reads",
-            f"rpy={len(rpy_hits)}, FactorLU={has_factor_lu}, runtime_coord_gt={len(gt_eye_coord_reads)}",
-            len(rpy_hits) == 0 and (not has_factor_lu) and len(gt_eye_coord_reads) == 0,
+            "0 RPY tokens, 0 FactorLU QP calls, 0 runtime GT reads, 7 central compartments with 0 SimTK::State args",
+            f"rpy={len(rpy_hits)}, FactorLU={has_factor_lu}, runtime_gt={len(gt_eye_coord_reads)}, central_compartments={len(central_compartments)}, state_leaks={len(central_state_leaks)}",
+            len(rpy_hits) == 0
+            and (not has_factor_lu)
+            and len(gt_eye_coord_reads) == 0
+            and len(central_compartments) == 7
+            and len(central_state_leaks) == 0,
         )
 
         # 2. Dark primary-position tonic equilibrium check (cancels -0.18 passive fiber strain!)

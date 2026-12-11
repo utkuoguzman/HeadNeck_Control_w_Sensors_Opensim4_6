@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-12-07 02:13:41",
-  "wall_s": 415.22,
+  "timestamp": "2026-12-11 19:23:22",
+  "wall_s": 282.39,
   "blocks_passed": 5,
   "blocks_total": 5,
   "assertions_passed": 15,
@@ -12,34 +12,34 @@
       "title": "Zero-RPY / Zero-GT Audit, Tonic Balance, Saccade Main Sequence & Listing's Law",
       "scenario": "Source audit + dark resting tonus + oblique (+18 deg H, +12 deg V) step saccade at D=2.0 m",
       "passed": true,
-      "wall_s": 20.59,
+      "wall_s": 41.98,
       "error": "",
       "checks": [
         {
           "check_id": "B36.1_zero_rpy_and_qp_free_source_audit",
-          "expected": "0 RPY tokens, 0 FactorLU QP calls, 0 runtime Coordinate::getValue reads",
-          "actual": "rpy=0, FactorLU=False, runtime_coord_gt=0",
+          "expected": "0 RPY tokens, 0 FactorLU QP calls, 0 runtime GT reads, 7 central compartments with 0 SimTK::State args",
+          "actual": "rpy=0, FactorLU=False, runtime_gt=0, central_compartments=7, state_leaks=0",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B36.2_dark_tonic_primary_equilibrium",
           "expected": "Dark primary gaze drift < 0.8 deg on both eyes (balanced u0_tonus)",
-          "actual": "drift_R=0.380 deg, drift_L=0.380 deg",
+          "actual": "drift_R=0.092 deg, drift_L=0.092 deg",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B36.3_saccade_latency_and_main_sequence_burst",
           "expected": "Onset move < 0.5 deg in first 26 ms & peak burst > 140 deg/s",
-          "actual": "move_26ms=0.087 deg, peak_vel=405.3 deg/s",
+          "actual": "move_26ms=0.111 deg, peak_vel=366.3 deg/s",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B36.4_binocular_foveation_and_listings_law",
           "expected": "Final binocular gaze err < 1.5 deg & Listing torsion < 1.5 deg",
-          "actual": "err_R=0.242 deg, err_L=0.166 deg, listing_torsion=0.545 deg",
+          "actual": "err_R=0.798 deg, err_L=0.781 deg, listing_torsion=0.288 deg",
           "passed": true,
           "margin": ""
         }
@@ -51,27 +51,27 @@
       "title": "Hering Binocular Vergence & Online Scalar Inverse-Depth Belief (1/D_hat)",
       "scenario": "Fixate midline world targets at D = 0.30 m (near), 1.00 m (mid), and 5.00 m (far)",
       "passed": true,
-      "wall_s": 34.91,
+      "wall_s": 73.11,
       "error": "",
       "checks": [
         {
           "check_id": "B37.1_binocular_vergence_monotonic_geometry",
           "expected": "Vergence(0.3m) in [9.5, 16.0] deg > Vergence(1.0m) in [2.5, 5.5] deg > Vergence(5.0m) < 1.8 deg",
-          "actual": "v(0.3m)=12.73 deg, v(1.0m)=3.82 deg, v(5.0m)=0.76 deg",
+          "actual": "v(0.3m)=12.34 deg, v(1.0m)=3.75 deg, v(5.0m)=0.77 deg",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B37.2_zero_gt_scalar_inv_depth_estimator",
           "expected": "1/D_hat tracks 3.33 m^-1 (near), 1.00 m^-1 (mid), 0.20 m^-1 (far) monotonically",
-          "actual": "mu(0.3m)=3.32, mu(1.0m)=0.89, mu(5.0m)=0.07 m^-1",
+          "actual": "mu(0.3m)=3.06, mu(1.0m)=0.93, mu(5.0m)=0.18 m^-1",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B37.3_binocular_stereopsis_foveation_across_depths",
           "expected": "Mean binocular foveation error < 1.5 deg across 0.30..5.0 m",
-          "actual": "max_err=0.104 deg",
+          "actual": "max_err=0.294 deg",
           "passed": true,
           "margin": ""
         }
@@ -83,34 +83,34 @@
       "title": "3-Neuron aVOR (Viirre Near Gain), Translational tVOR (1/D Scaling) & Spindle COR",
       "scenario": "Darkness (EC) 2 Hz head rotation (far vs near), 1.5 Hz lateral translation, and trunk-under-head COR",
       "passed": true,
-      "wall_s": 413.53,
+      "wall_s": 280.12,
       "error": "",
       "checks": [
         {
           "check_id": "B38.1_dark_avor_gain_and_phase_2hz",
           "expected": "Far aVOR gain in [0.72, 1.15] & counter-rotation phase lag within +/- 25 deg",
-          "actual": "gain_far=0.962, phase_err=-4.5 deg",
+          "actual": "gain_far=1.036, phase_err=-8.0 deg",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B38.2_viirre_near_target_vor_enhancement",
           "expected": "Near (22 cm) rotational VOR gain > 1.08 * Far (5 m) VOR gain via orbital lever arm",
-          "actual": "gain_near=1.175 vs gain_far=0.962 (ratio=1.22x)",
+          "actual": "gain_near=1.252 vs gain_far=1.036 (ratio=1.21x)",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B38.3_tvor_inverse_distance_scaling",
           "expected": "tVOR amplitude at 0.30 m > 2.5x amplitude at 5.0 m & > 1.0 deg",
-          "actual": "amp_30cm=6.77 deg vs amp_5m=0.41 deg",
+          "actual": "amp_30cm=6.82 deg vs amp_5m=0.36 deg",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B38.4_spindle_driven_cor_isolation",
           "expected": "Space-fixed head trunk-rotation COR > 4.0 deg/s when K_cor=0.35 & == 0 when K_cor=0",
-          "actual": "peak_cor_on=16.82 deg/s, peak_cor_off=0.0000 deg/s",
+          "actual": "peak_cor_on=4.35 deg/s, peak_cor_off=0.0000 deg/s",
           "passed": true,
           "margin": ""
         }
@@ -122,20 +122,20 @@
       "title": "Corollary-Discharge Smooth Pursuit & Coordinated Eye-Head Gaze Synergy",
       "scenario": "Constant-speed moving target pursuit (D=1.5 m, 18 deg/s) + 28 deg unlocked eye-head gaze shift",
       "passed": true,
-      "wall_s": 47.21,
+      "wall_s": 73.23,
       "error": "",
       "checks": [
         {
           "check_id": "B39.1_smooth_pursuit_accuracy_and_stability",
           "expected": "Steady pursuit gaze err < 2.2 deg, pursuit speed > 11 deg/s, low oscillation (std < 4.5 deg/s)",
-          "actual": "mean_err=0.32 deg, mean_vel=18.6 deg/s, vel_std=0.31 deg/s",
+          "actual": "mean_err=1.04 deg, mean_vel=15.3 deg/s, vel_std=0.47 deg/s",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B39.2_coordinated_eye_head_gaze_synergy",
           "expected": "Eye captures early (peak ecc > 14 deg), head follows (> 6 deg), VOR recenters eye (< peak - 4 deg), world gaze locked (< 2.5 deg)",
-          "actual": "eye_peak=37.7 deg -> eye_end=13.2 deg, head_turn=14.8 deg, gaze_err=0.05 deg",
+          "actual": "eye_peak=25.5 deg -> eye_end=9.9 deg, head_turn=16.0 deg, gaze_err=0.40 deg",
           "passed": true,
           "margin": ""
         }
@@ -147,20 +147,20 @@
       "title": "Closed-Loop EO vs. EC Mahony Fusion & Peterka Moving-Room Conflict Gate",
       "scenario": "Low-freq azimuth drift EO vs. EC + stationary head under small vs. large virtual moving-room omega",
       "passed": true,
-      "wall_s": 371.2,
+      "wall_s": 192.23,
       "error": "",
       "checks": [
         {
           "check_id": "B40.1_eo_vs_ec_horizontal_observer_drift_reduction",
           "expected": "Eyes-Open Mahony azimuth drift < 0.55 * Eyes-Closed drift",
-          "actual": "err_EO=0.84 deg vs err_EC=4.12 deg",
+          "actual": "err_EO=1.11 deg vs err_EC=4.24 deg",
           "passed": true,
           "margin": ""
         },
         {
           "check_id": "B40.2_peterka_moving_room_conflict_downweighting",
           "expected": "Small moving-room weight > 0.70 vs large conflict weight < 0.10",
-          "actual": "w_small=0.972, w_large=0.0143",
+          "actual": "w_small=0.958, w_large=0.0143",
           "passed": true,
           "margin": ""
         }

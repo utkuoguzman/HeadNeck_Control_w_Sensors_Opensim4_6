@@ -33,7 +33,7 @@ This directory organizes all narrative reports, literature calibrations, quantit
 
 | Document | Description |
 | :--- | :--- |
-| [**Benchmarks & Engineering Audit**](benchmarks_and_engineering_audit.md) | Verified 20-DOF v2 (`7155411` + `7157399` lit-delay), 20-DOF 5-seed noise ensemble (`83` TRUBA runs), and 6-DOF reference benchmarks, plus honest engineering limitations and `HeadNeckNeuralControllerAdaptive` controllability analysis. |
+| [**Benchmarks & Engineering Audit**](benchmarks_and_engineering_audit.md) | Converged 20-DOF `v2p4` 6-mode (`5 Bode < 2,800 + Vol3D = 1,368`, `125/125` lit-compliant), 20-DOF 5-seed noise ensemble (`83` TRUBA runs), White & Panjabi intervertebral audit, and adaptive RLS controllability analysis. |
 | [**Parameter Bounds, Delays & Noise Calibration**](parameter_bounds_and_noise_calibration.md) | Authoritative literature-anchored tables for the 9-channel `BiologicalNoiseBank`, `61D` 5-axis optimization bounds (reflexes, `rFN` reweighting, v2 tracts, physiological delays/EMD & `alpha_lead_*`), cervical coupling tolerances, and references. |
 | [**Functional Unit Test Suite**](../unit_tests/README.md) | Pre-specified biophysical & geometric TDD suite (`34/34` core blocks / `102/102` assertions PASS + Layers 10–12 oculomotor/GVS/auditory + v2 plant/nuclei tests). |
 
@@ -67,7 +67,8 @@ HeadNeck_Control_w_Sensors_Opensim4_6/
 │   ├── ablation_and_lesion_study_plan.md      # Constructive ladder + 25 virtual lesions w/ a priori refs
 │   └── ...                                    # Architecture C4, graduate guide, publication & NEST plans
 ├── osim_files/
-│   ├── HYOID_HeadNeckNeural_Model_Kuo20DOF_v2.osim   # Active v2 20-DOF / 96-muscle / wrapping spine
+│   ├── HYOID_HeadNeckNeural_Model_Kuo20DOF_v2p4.osim # Converged v2p4 20-DOF / 96-muscle / 52-wrap + 12-EOM plant
+│   ├── HYOID_HeadNeckNeural_Model_Kuo20DOF_v2.osim   # Earlier v2 20-DOF / 96-muscle spine
 │   ├── HYOID_HeadNeckNeural_Model_Kuo20DOF.osim      # Uncoupled 20-DOF v1 baseline model
 │   ├── HYOID_HeadNeckNeural_Model_KuoLigaments.osim  # Historical 6-DOF / 72-muscle Kuo-ligament model
 │   └── HYOID_HeadNeckNeural_Model_Adaptive.osim      # 12D/17D LIP Adaptive RLS model

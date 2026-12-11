@@ -1,0 +1,404 @@
+{
+  "schema_version": "1.0",
+  "description": "Comprehensive literature-derived lower/upper bounds, nominal values, units, and peer-reviewed citations for every biomechanical, sensory, axonal-delay, fractional-lead, reflex, pursuit, saccade, vergence, observer, and motoneuron parameter in the Coordinate-Free Binocular Oculomotor Controller (FixationController) and 12-EOM / 6-DOF Eye Plant.",
+  "evidence_tiers": {
+    "direct_measurement": "Directly measured in human or non-human primate oculomotor neurophysiology, scleral search-coil kinematics, or orbital biomechanics.",
+    "system_id_model": "Identified from published primate VOR, tVOR, smooth pursuit, vergence, and pulse-slide-step plant frequency-response studies.",
+    "physiological_constraint": "Neural-circuit or causal filter parameter bounded by membrane/synaptic physiology and closed-loop stability."
+  },
+  "eye_plant_biomechanics": {
+    "globe_mass_kg": {
+      "lit_lo": 0.0068,
+      "lit_hi": 0.0082,
+      "lit_nominal": 0.0075,
+      "units": "kg",
+      "evidence": "direct_measurement",
+      "citations": ["Robinson (1981)", "Todd et al. (1940)", "Demer (2004)"],
+      "notes": "Adult human eyeball mass ~7.5 g (6.8-8.2 g)."
+    },
+    "globe_inertia_kgm2": {
+      "lit_lo": 3.5e-07,
+      "lit_hi": 5.5e-07,
+      "lit_nominal": 4.32e-07,
+      "units": "kg*m^2",
+      "evidence": "direct_measurement",
+      "citations": ["Robinson (1981)", "Clark & Stark (1974)"],
+      "notes": "Rotational moment of inertia of ~24 mm human globe (I = 2/5 m r^2 ~ 4.32e-7 kg*m^2)."
+    },
+    "interpupillary_distance_m": {
+      "lit_lo": 0.056,
+      "lit_hi": 0.074,
+      "lit_nominal": 0.068,
+      "units": "m",
+      "evidence": "direct_measurement",
+      "citations": ["Dodgson (2004)", "Leigh & Zee (2015)"],
+      "notes": "Adult human interpupillary distance ~56-74 mm (model orbital centers +/-34.0 mm -> 68.0 mm)."
+    },
+    "orbital_stiffness_Nm_rad": {
+      "lit_lo": 0.0014,
+      "lit_hi": 0.0036,
+      "lit_nominal": 0.002225,
+      "units": "N*m/rad",
+      "evidence": "direct_measurement",
+      "citations": ["Robinson (1981)", "Collins et al. (1981)", "Goldstein & Reinecke (1994)"],
+      "notes": "Passive orbital tissue elastic stiffness ~0.25-0.65 gf/deg (~0.0014-0.0036 N*m/rad; 0.40 gf/deg = 0.002225 N*m/rad)."
+    },
+    "orbital_viscosity_Nms_rad": {
+      "lit_lo": 0.00018,
+      "lit_hi": 0.00060,
+      "lit_nominal": 0.000334,
+      "units": "N*m*s/rad",
+      "evidence": "system_id_model",
+      "citations": ["Robinson (1964, 1981)", "Sylvestre & Cullen (1999)"],
+      "notes": "Passive orbital tissue viscous damping yielding dominant Voigt relaxation tau_orb = B/K ~ 120-200 ms (nominal 150 ms)."
+    },
+    "eom_activation_tau_s": {
+      "lit_lo": 0.005,
+      "lit_hi": 0.015,
+      "lit_nominal": 0.010,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fuchs & Luschei (1970)", "Close & Luff (1974)", "Clark & Stark (1974)"],
+      "notes": "Extraocular fast-twitch muscle activation time constant (~5-15 ms; model XML 10 ms)."
+    },
+    "eom_deactivation_tau_s": {
+      "lit_lo": 0.020,
+      "lit_hi": 0.050,
+      "lit_nominal": 0.040,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Clark & Stark (1974)", "Millard et al. (2013)", "Robinson (1981)"],
+      "notes": "Extraocular muscle calcium-reuptake deactivation time constant (~20-50 ms; model XML 40 ms)."
+    }
+  },
+  "ocular_delays_and_fractional_leads": {
+    "tau_retinal_filter": {
+      "lit_lo": 0.006,
+      "lit_hi": 0.018,
+      "lit_nominal": 0.010,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Baylor et al. (1987)", "Sinha et al. (2017)"],
+      "notes": "Foveal cone photoreceptor and midget ganglion phototransduction low-pass filter constant (~6-18 ms)."
+    },
+    "tau_visual_delay": {
+      "lit_lo": 0.045,
+      "lit_hi": 0.080,
+      "lit_nominal": 0.060,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Gellman, Carl & Miles (1990)", "Busettini et al. (1996)", "Carl & Gellman (1987)", "Lisberger (2010)"],
+      "notes": "Central retino-pretectal / V1-MT-MST-floccular visual processing delay (~45-80 ms). Combined with tau_retinal_filter (10 ms) and peripheral motor+EMD (4.5 ms + 2 ms MN), yields ~76.5 ms short-latency OFR / disparity-vergence / pursuit onset."
+    },
+    "tau_saccade_extra_delay": {
+      "lit_lo": 0.035,
+      "lit_hi": 0.095,
+      "lit_nominal": 0.055,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fischer & Ramsperger (1984)", "Sparks (2002)", "Leigh & Zee (2015)"],
+      "notes": "Additional Superior Colliculus / FEF target-selection and OPN disinhibition delay added onto tau_visual_delay for visually-guided saccades, producing ~125-185 ms total saccadic reaction latency (express ~110-135 ms, regular reactive ~150-200 ms)."
+    },
+    "tau_avor_delay": {
+      "lit_lo": 0.0020,
+      "lit_hi": 0.0055,
+      "lit_nominal": 0.0035,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Aw et al. (1996)", "Huterer & Cullen (2002)", "Minor et al. (1999)"],
+      "notes": "Central 3-neuron vestibulo-ocular arc (CN VIII primary afferent + MVN/SVN synapse + MLF conduction) delay. Combined with tau_eom_motor_delay (2.0 ms) + tau_eom_emd (2.5 ms) = 8.0 ms total physical eye-onset latency (human search-coil Aw et al. 1996: 7.5 +/- 1.3 ms)."
+    },
+    "tau_tvor_delay": {
+      "lit_lo": 0.0040,
+      "lit_hi": 0.0100,
+      "lit_nominal": 0.0065,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Crane & Demer (1998)", "Angelaki (2004)", "Liao et al. (2008)"],
+      "notes": "Central polysynaptic otolith-ocular translational reflex relay delay. Combined with vestibulocerebellar observer delay (~3.1 ms) and efferent+EMD (4.5 ms), yields ~14.1 ms total tVOR onset latency (human Crane & Demer 1998: 12-18 ms)."
+    },
+    "tau_cor_delay": {
+      "lit_lo": 0.0070,
+      "lit_hi": 0.0180,
+      "lit_nominal": 0.0110,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Bronstein & Hood (1986)", "Hikosaka & Maeda (1973)"],
+      "notes": "Ascending propriospinal-vestibular delay from decoded upper-cervical spindle afferents to VN. Combined with neck Ia delay (~4.2 ms) and ocular efferent+EMD (4.5 ms), yields ~19.7 ms total COR latency."
+    },
+    "tau_eom_prop_delay": {
+      "lit_lo": 0.0025,
+      "lit_hi": 0.0065,
+      "lit_nominal": 0.0040,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Donaldson (2000)", "Wang et al. (2007)"],
+      "notes": "Trigeminal ophthalmic (CN V1) extraocular spindle/palisade afferent conduction delay to brainstem/cerebellum."
+    },
+    "tau_eom_motor_delay": {
+      "lit_lo": 0.0012,
+      "lit_hi": 0.0032,
+      "lit_nominal": 0.0020,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fuchs & Luschei (1970)", "Robinson (1970)", "Sylvestre & Cullen (1999)"],
+      "notes": "Cranial nerve III, IV, VI fast myelinated alpha-motoneuron axonal conduction delay from brainstem nuclei to EOM endplate (~50-70 mm at 30-55 m/s)."
+    },
+    "tau_eom_emd": {
+      "lit_lo": 0.0015,
+      "lit_hi": 0.0040,
+      "lit_nominal": 0.0025,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Fuchs & Luschei (1970)", "Close & Luff (1974)", "Sylvestre & Cullen (1999)"],
+      "notes": "Extraocular muscle neuromuscular synaptic transmission, fast E-C coupling, and short-tendon electromechanical delay (~1.5-4.0 ms; abducens spike-to-eye-acceleration latency is ~4.5-5.5 ms total)."
+    },
+    "tau_eom_gamma_delay": {
+      "lit_lo": 0.0020,
+      "lit_hi": 0.0060,
+      "lit_nominal": 0.0035,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Donaldson (2000)", "Buttner-Ennever et al. (2001)"],
+      "notes": "Thinner myelinated extraocular gamma-fusimotor / non-twitch motoneuron conduction delay to EOM spindles."
+    },
+    "tau_ocular_lead_pole": {
+      "lit_lo": 0.006,
+      "lit_hi": 0.022,
+      "lit_nominal": 0.010,
+      "units": "s",
+      "evidence": "physiological_constraint",
+      "citations": ["Sylvestre & Cullen (1999)", "Miall et al. (1993)"],
+      "notes": "Causal biproper fractional lead high-frequency roll-off pole tau_p across ocular pathways, matched to ~10 ms EOM activation dynamics to avoid >8.5 Hz noise amplification."
+    },
+    "alpha_lead_avor": {
+      "lit_lo": 0.05,
+      "lit_hi": 0.38,
+      "lit_nominal": 0.22,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Huterer & Cullen (2002)", "Minor et al. (1999)", "Ramachandran & Lisberger (2005)"],
+      "notes": "Fractional cerebellar floccular / irregular-pathway phase-lead strength on aVOR compensating transport + EOM activation lag up to ~10-20 Hz without high-frequency instability."
+    },
+    "alpha_lead_tvor": {
+      "lit_lo": 0.04,
+      "lit_hi": 0.35,
+      "lit_nominal": 0.18,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Angelaki (2004)", "Green & Angelaki (2004)"],
+      "notes": "Fractional predictive phase-lead strength on translational otolith-ocular velocity pathway."
+    },
+    "alpha_lead_eom_motor": {
+      "lit_lo": 0.05,
+      "lit_hi": 0.32,
+      "lit_nominal": 0.20,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Sylvestre & Cullen (1999)", "Robinson (1970)"],
+      "notes": "Fractional burst-tonic motoneuron dynamic overshoot / lead strength compensating CN III/IV/VI conduction + EOM EMD + excitation-contraction lag."
+    }
+  },
+  "ocular_reflex_pursuit_saccade_vergence_gains": {
+    "K_avor": {
+      "lit_lo": 0.88,
+      "lit_hi": 1.05,
+      "lit_nominal": 0.98,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Aw et al. (1996)", "Huterer & Cullen (2002)", "Leigh & Zee (2015)"],
+      "notes": "Far-target 3-neuron angular VOR gain in healthy humans (~0.92-1.02 visually enhanced, ~0.88-0.98 in darkness; near-target gain scales automatically >1.0 via orbital lever arm & 1/D_hat)."
+    },
+    "avor_torsion_gain": {
+      "lit_lo": 0.45,
+      "lit_hi": 0.78,
+      "lit_nominal": 0.65,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Collewijn et al. (1985)", "Seidman & Leigh (1989)", "Aw et al. (1996)"],
+      "notes": "Human torsional VOR gain around the line of sight (~0.50-0.75 at 0.5-4 Hz, distinctly lower than horizontal/vertical VOR ~0.95-1.0)."
+    },
+    "K_tvor": {
+      "lit_lo": 0.65,
+      "lit_hi": 1.05,
+      "lit_nominal": 0.95,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Paige & Tomko (1991)", "Crane & Demer (1998)", "Angelaki (2004)", "Liao et al. (2008)"],
+      "notes": "Translational VOR sensitivity factor scaling geometric (1/D_hat)*(g x v_orbit); human visually assisted near/mid tVOR reaches ~0.70-1.0 of ideal geometric requirement above 0.8-1 Hz."
+    },
+    "K_cor": {
+      "lit_lo": 0.02,
+      "lit_hi": 0.20,
+      "lit_nominal": 0.08,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Bronstein & Hood (1986)", "Kelders et al. (2003)", "Barlow & Freedman (1980)"],
+      "notes": "Cervico-ocular reflex gain in healthy labyrinthine-intact adults (~0.05-0.15 at low frequency; upregulated to 0.35-0.60 only after bilateral vestibular loss)."
+    },
+    "K_pursuit": {
+      "lit_lo": 0.80,
+      "lit_hi": 1.00,
+      "lit_nominal": 0.92,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Robinson, Gordon & Gordon (1986)", "Carl & Gellman (1987)", "Lisberger (2010)"],
+      "notes": "Steady-state floccular/MSTd internal-feedback smooth pursuit & optokinetic velocity gain (~0.85-0.98 up to 1-1.5 Hz)."
+    },
+    "K_foveal_pos": {
+      "lit_lo": 4.0,
+      "lit_hi": 15.0,
+      "lit_nominal": 8.5,
+      "units": "1/s",
+      "evidence": "system_id_model",
+      "citations": ["Krauzlis & Lisberger (1994)", "Robinson (1981)", "Leigh & Zee (2015)"],
+      "notes": "Continuous foveal/parafoveal position-error fixation drift-correction rate (~0.6-2.4 Hz closed-loop bandwidth within the omnipause deadzone)."
+    },
+    "saccade_vmax": {
+      "lit_lo": 7.85,
+      "lit_hi": 12.20,
+      "lit_nominal": 9.60,
+      "units": "rad/s",
+      "evidence": "direct_measurement",
+      "citations": ["Bahill, Clark & Stark (1975)", "Becker (1989)", "Leigh & Zee (2015)"],
+      "notes": "Asymptotic peak angular speed of human saccadic main sequence (~450-700 deg/s = 7.85-12.2 rad/s; nominal 550 deg/s = 9.60 rad/s)."
+    },
+    "saccade_theta0": {
+      "lit_lo": 0.10,
+      "lit_hi": 0.22,
+      "lit_nominal": 0.14,
+      "units": "rad",
+      "evidence": "direct_measurement",
+      "citations": ["Bahill, Clark & Stark (1975)", "Becker (1989)"],
+      "notes": "Bahill main-sequence exponential angular scale V_peak = V_max*(1 - exp(-|e|/theta0)), ~5.7-12.6 deg (nominal 8.0 deg = 0.14 rad)."
+    },
+    "saccade_deadzone_rad": {
+      "lit_lo": 0.005,
+      "lit_hi": 0.018,
+      "lit_nominal": 0.010,
+      "units": "rad",
+      "evidence": "direct_measurement",
+      "citations": ["Martinez-Conde et al. (2004)", "Krauzlis et al. (2017)", "Leigh & Zee (2015)"],
+      "notes": "Foveolar omnipause neuron (OPN) catch-up saccade threshold (~0.3-1.0 deg; nominal 0.57 deg = 0.010 rad)."
+    },
+    "K_vergence": {
+      "lit_lo": 3.5,
+      "lit_hi": 10.5,
+      "lit_nominal": 6.5,
+      "units": "1/s",
+      "evidence": "system_id_model",
+      "citations": ["Rashbass & Westheimer (1961)", "Mays et al. (1986)", "Hung, Semmlow & Ciuffreda (1986)"],
+      "notes": "Supraoculomotor Area (SOA) binocular disparity vergence closed-loop rate (~100-280 ms settling time constant)."
+    },
+    "listing_L2_vergence_tilt": {
+      "lit_lo": 0.15,
+      "lit_hi": 0.40,
+      "lit_nominal": 0.25,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Mok et al. (1992)", "Van Rijn & Van den Berg (1993)", "Tweed (1997)"],
+      "notes": "Binocular L2 extension tilting each eye's Listing plane temporally as a fraction of half-vergence angle (~0.20-0.35 in humans)."
+    },
+    "K_listing_plane": {
+      "lit_lo": 8.0,
+      "lit_hi": 24.0,
+      "lit_nominal": 14.0,
+      "units": "1/s",
+      "evidence": "system_id_model",
+      "citations": ["Tweed & Vilis (1987, 1990)", "Crawford & Vilis (1991)", "Demer et al. (2000)"],
+      "notes": "Active neural + orbital-pulley restoring rate driving ocular torsion back onto Listing's (L2) plane (~40-125 ms torsional relaxation)."
+    }
+  },
+  "neural_integrator_depth_and_motoneuron_pool": {
+    "tau_neural_integrator": {
+      "lit_lo": 15.0,
+      "lit_hi": 35.0,
+      "lit_nominal": 22.0,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Becker & Klein (1973)", "Robinson (1989)", "Leigh & Zee (2015)"],
+      "notes": "Brainstem NPH/MVN (horizontal) and INC (vertical/torsional) gaze-holding neural integrator dark centripetal drift time constant (~20-25 s in healthy humans)."
+    },
+    "tau_slide": {
+      "lit_lo": 0.025,
+      "lit_hi": 0.080,
+      "lit_nominal": 0.045,
+      "units": "s",
+      "evidence": "system_id_model",
+      "citations": ["Optican & Miles (1985)", "Goldstein & Reinecke (1994)", "Sylvestre & Cullen (1999)"],
+      "notes": "Robinson pulse-slide-step viscoelastic orbital slide relaxation time constant (~30-75 ms)."
+    },
+    "K_ocular_pulse": {
+      "lit_lo": 0.65,
+      "lit_hi": 1.45,
+      "lit_nominal": 0.95,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Robinson (1981)", "Sylvestre & Cullen (1999)", "Leigh & Zee (2015)"],
+      "notes": "Robinson brainstem burst-tonic viscous pulse feedforward gain scaling B_plant * omega_cmd to overcome orbital plant viscosity & activation lag."
+    },
+    "K_ocular_slide": {
+      "lit_lo": 0.25,
+      "lit_hi": 1.20,
+      "lit_nominal": 0.55,
+      "units": "dimensionless",
+      "evidence": "system_id_model",
+      "citations": ["Optican & Miles (1985)", "Goldstein & Reinecke (1994)"],
+      "notes": "Robinson antagonist-braking viscoelastic slide feedforward gain scaling B_plant * (omega_cmd - slide) for glissade cancellation."
+    },
+    "tau_depth_est": {
+      "lit_lo": 0.045,
+      "lit_hi": 0.160,
+      "lit_nominal": 0.080,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Snyder & King (1992)", "Paige et al. (1998)", "Busettini et al. (1996)"],
+      "notes": "Time constant for online binocular-vergence + motion-parallax inverse fixation-depth (1/D_hat) scaling of near VOR (~50-150 ms context build-up)."
+    },
+    "w_parallax_depth": {
+      "lit_lo": 0.6,
+      "lit_hi": 2.8,
+      "lit_nominal": 1.5,
+      "units": "1/s",
+      "evidence": "system_id_model",
+      "citations": ["Miles (1998)", "Angelaki & Hess (2005)"],
+      "notes": "Otolith-optic-flow motion parallax cross-calibration gain updating inverse depth 1/D_hat during translational head motion."
+    },
+    "eom_tonus_excitation": {
+      "lit_lo": 0.035,
+      "lit_hi": 0.100,
+      "lit_nominal": 0.060,
+      "units": "dimensionless",
+      "evidence": "direct_measurement",
+      "citations": ["Collins et al. (1975)", "Robinson (1975, 1981)"],
+      "notes": "Primary-position resting tonic EOM excitation (~4-9% F_max, producing ~8-15 gf resting tension per rectus muscle and ~80-110 imp/s tonic MN firing)."
+    },
+    "tau_motoneuron_ode": {
+      "lit_lo": 0.0012,
+      "lit_hi": 0.0040,
+      "lit_nominal": 0.0020,
+      "units": "s",
+      "evidence": "direct_measurement",
+      "citations": ["Robinson (1970)", "Sylvestre & Cullen (1999)"],
+      "notes": "Oculomotor/trochlear/abducens fast motoneuron membrane & synaptic low-pass time constant (~1.2-4.0 ms)."
+    },
+    "K_eom_gamma": {
+      "lit_lo": 0.20,
+      "lit_hi": 0.70,
+      "lit_nominal": 0.45,
+      "units": "dimensionless",
+      "evidence": "physiological_constraint",
+      "citations": ["Donaldson (2000)", "Lukas et al. (2000)", "Buttner-Ennever et al. (2001)"],
+      "notes": "Extraocular fusimotor / palisade coactivation gain scaling [0, 100] imp/s EOM spindle dynamic and static gamma drive."
+    },
+    "w_eom_spindle_obs": {
+      "lit_lo": 0.5,
+      "lit_hi": 3.5,
+      "lit_nominal": 1.5,
+      "units": "1/s",
+      "evidence": "direct_measurement",
+      "citations": ["Wang et al. (2007)", "Guthrie, Porter & Sparks (1983)", "Lewis et al. (2001)"],
+      "notes": "Slow trigeminal V1 EOM proprioceptive drift-calibration rate into fast corollary-discharge eye-in-orbit observer (proprioceptive eye calibration acts over ~0.3-2.0 s)."
+    }
+  }
+}

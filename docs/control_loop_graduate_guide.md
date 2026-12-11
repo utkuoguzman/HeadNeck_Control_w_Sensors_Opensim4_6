@@ -348,30 +348,26 @@ At every ODE step, Simbody invokes `computeControls` (`Stage::Velocity`, solving
 
 All delays are enforced via linear interpolation on the pre-allocated `history` deque ([lines 2076–2255](file:///d:/Akademik/PhD_Thesis/OpenSim/HeadNeck_Control_w_Sensors_Opensim4_6/HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp#L2076-L2255)):
 
-| Axonal / Synaptic Pathway | Variable | Delay | Signals Carried | Lead-Compensated? |
+| Axonal / Synaptic Pathway | Variable | Legacy / `v2p4` Converged Delay | Signals Carried | Fractional Lead (`v2p4`, `τ_p = 31.8 ms`) |
 | :--- | :--- | ---: | :--- | :--- |
-| Spindle Ia $\to$ Spinal cord | `tau_ia_del` | `1.0 ms` | Raw primary Ia rates (`M`) | No |
-| Cerebellum $\to$ Vestibular nuclei | `tau_4a_unc` | `1.5 ms` | Efference copies (`eff_ton/sc/ph`), `est_ori_4a` | Yes |
-| Vestibular periphery $\to$ VN | `tau_2a_vn` | `2.0 ms` | Irregular canal $\omega,\alpha$ & otolith $f$ | Yes |
-| Renshaw recurrent loop | `tau_ren_del` | `2.0 ms` | Previous motor excitations | No |
-| Spindle II & GTO Ib $\to$ Spinal cord | `tau_ii_del`, `tau_ib` | `2.5 ms` | Raw secondary II & tendon Ib rates | No |
-| MVST (Brainstem $\to$ Spine) | `tau_5_mvst` | `2.5 ms` | `brainstem_vcr_torque` $\in \mathbb{R}^3$ | Yes |
-| Ventral root A-$\alpha$ & A-$\gamma$ | `tau_7a`, `tau_7b` | `2.5 ms` | Motor excitations & $\gamma_{\text{dyn}}/\gamma_{\text{stat}}$ | Yes (`+10 ms` act. on $\alpha$) |
-| Vestibular periphery $\to$ Cerebellum | `tau_2b_cb` | `3.0 ms` | Regular Luenberger canal $\omega$ & otolith $f$ | Yes |
-| Cuneate $\to$ Cerebellum | `tau_3b_cun` | `3.0 ms` | `cuneate_rot` & `est_neck_omega` | Yes |
-| Cortex $\to$ Cerebellum | `tau_1a`, `tau_1b` | `9.0 / 10.0 ms` | Planned $\xi, \omega, \alpha, a_{\text{trans}}$ | Yes |
-| Cerebellum $\to$ Thalamus/Cortex | `tau_4b_thal` | `13.0 ms` | Mahony states & `cuneate_shift` | Yes |
-| Corticospinal tract (Cortex $\to$ Spine) | `tau_1c_cst` | `14.5 ms` | `vol_tau_1c`, `vol_null_wrench`, planned refs | Yes |
-| Articular ligaments $\to$ Spinal cord | `tau_lig` | `15.0 ms` | 4-cluster Pacinian + Golgi drives | No |
+| Spindle Ia $\to$ Spinal cord | `tau_spindle_ia` | `1.0` / **`4.20 ms`** | Raw primary Ia rates (`M`) | No (`0th-order`) |
+| Cerebellum $\to$ Vestibular nuclei | `tau_4a_unc` | `1.5` / **`2.00 ms`** | Efference copies (`eff_ton/sc/ph`), `est_ori_4a` | Yes (`α_cb = 0.082`) |
+| Vestibular periphery $\to$ VN | `tau_2a_vn` | `2.0` / **`2.70 ms`** | Irregular canal $\omega,\alpha$ & otolith $f$ | Yes (`α_vestib = 0.027`) |
+| Renshaw recurrent loop | `tau_ren_del` | **`2.00 ms`** | Previous motor excitations (gated `1 - 0.85·g_vol`) | No |
+| Spindle II / GTO Ib $\to$ Spinal cord | `tau_spindle_ii`, `tau_ib` | **`4.62 ms`** / `2.50 ms` | Raw secondary II & tendon Ib rates | No |
+| MVST (Brainstem $\to$ Spine) | `tau_5_mvst` | `2.5` / **`3.69 ms`** | `brainstem_vcr_torque` $\in \mathbb{R}^3$ | Yes (`α_mvst = 0.129`) |
+| Ventral root A-$\alpha$ (+ EMD) & A-$\gamma$ | `tau_7a_alpha`, `tau_emd_s`, `tau_7b_gamma` | **`2.36 + 8.49 ms`** / **`6.00 ms`** | Motor excitations & $\gamma_{\text{dyn}}/\gamma_{\text{stat}}$ | Yes (`α_motor = 0.210`, `+10 ms` act. on $\alpha$) |
+| Vestibular periphery $\to$ Cerebellum | `tau_2b_cb` | `3.0` / **`3.06 ms`** | Regular Luenberger canal $\omega$ & otolith $f$ | Yes (`α_cb = 0.082`) |
+| Cuneate $\to$ Cerebellum | `tau_3b_cun` | `3.0` / **`3.39 ms`** | `cuneate_rot` & `est_neck_omega` | Yes (`α_cb = 0.082`) |
+| Cortex $\to$ Cerebellum | `tau_1a`, `tau_1b` | **`9.00 / 10.00 ms`** | Planned $\xi, \omega, \alpha, a_{\text{trans}}$ | Yes (`α_cb = 0.082`) |
+| Cerebellum $\to$ Thalamus/Cortex | `tau_4b_thal` | `13.0` / **`11.63 ms`** | Mahony states & `cuneate_shift` | Yes (`α_cb = 0.082`) |
+| Corticospinal tract (Cortex $\to$ Spine) | `tau_1c_cst` | **`14.50 ms`** | `vol_tau_1c`, `vol_null_wrench`, planned refs | Yes (`α_cb = 0.082`) |
+| Articular ligaments $\to$ Spinal cord | `tau_lig` | **`15.00 ms`** | 4-cluster Pacinian + Golgi drives | No |
 
 ---
 
-## 6. Known 20-DOF Audit Caveats to Keep in Mind
+## 6. Key 20-DOF `v2p4` Design Interactions & Resolved Caveats
 
-When extending or tuning [HeadNeckNeuralController.cpp](file:///d:/Akademik/PhD_Thesis/OpenSim/HeadNeck_Control_w_Sensors_Opensim4_6/HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp) on the `20-DOF` plant, five subtle mathematical interactions matter most:
-
-1. **Wrench Nullspace Dual Mismatch ([lines 1510–1511](file:///d:/Akademik/PhD_Thesis/OpenSim/HeadNeck_Control_w_Sensors_Opensim4_6/HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp#L1510-L1511), [line 3952](file:///d:/Akademik/PhD_Thesis/OpenSim/HeadNeck_Control_w_Sensors_Opensim4_6/HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp#L3952)):** `Pi_null_d = I - P_comp_d * J_omega_d` is stiffness-weighted, whereas `Pi_null_wrench_d = I - J_omega_d^T * J_omega_pinv^T` is unweighted (and `use_dynamically_consistent_osc` is currently `false` on `20-DOF`). Consequently $P_{\text{comp},d}^T w_{\text{buckle},d} \neq 0$, allowing anti-buckling torque to leak directly into skull Pitch during `LatEC`. Using the exact dual $I - J_{\omega,d}^T P_{\text{comp},d}^T$ or enabling Khatib $N_1^T$ eliminates this leak.
-2. **Primary-Axis Bleed of `Pi_perp` vs `K_ton[0] = 0.01` ([lines 3897–3911](file:///d:/Akademik/PhD_Thesis/OpenSim/HeadNeck_Control_w_Sensors_Opensim4_6/HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp#L3897-L3911)):** Even `0.8%` residual bleed in `Pi_perp(0,0)` with a stiff orthogonal gain (`23 Nm/rad`) injects `+0.185 Nm/rad` (`18.5×` larger than `K_ton[0] = 0.01 Nm/rad`) onto Roll, shifting the `0.12 Hz` `LatEC` Bode gain/phase.
-3. **`kap_b` Attenuation Degrades `APEO` High-Frequency Fidelity ([line 3922](file:///d:/Akademik/PhD_Thesis/OpenSim/HeadNeck_Control_w_Sensors_Opensim4_6/HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp#L3922)):** Reducing `kap_b` from `1.65` to `0.56` during `1g` oscillation weakens sagittal S-curve anti-buckling at `5.6–7.9 Hz`, raising `APEO` HF noise and reducing high-frequency gain.
-4. **20-DOF `15 ms` Sample-and-Hold Moment-Arm Refresh ([lines 1779–1808](file:///d:/Akademik/PhD_Thesis/OpenSim/HeadNeck_Control_w_Sensors_Opensim4_6/HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp#L1779-L1808)):** Triggering `out_w_exact` at Euclidean `norm_dq > 0.03 rad` (`1.7°` across 20 DOFs) causes discrete `66.7 Hz` jumps in $A_{\text{qp}}$ during small-angle Bode trials, exciting `evalProperLead` derivative chatter; thresholding on `max_abs_dq` keeps small-angle Bode on the smooth $C^\infty$ Taylor manifold.
-5. **Flat `[9.5, 14.0] Nm/rad` Clamping of `Kdisc_neck_d` ([lines 1428–1436](file:///d:/Akademik/PhD_Thesis/OpenSim/HeadNeck_Control_w_Sensors_Opensim4_6/HeadNeckNeuralController_plugin/HeadNeckNeuralController.cpp#L1428-L1436)):** Clamping all 20 ligamentous DOFs flattens C0–C2 vs C2–C7 compliance ratios in $P_{\text{comp},d}$ and makes `Kd20` nearly collinear with `Gm20` (`Gm20/Kd20 ≈ 1.88–2.12`), ill-conditioning the `3 × 3` covariant pencil inversion.
+1. **Pose-Updated Nullspace Projectors (`Pi_null_pose^T` & `N_dyn_pose`):** Earlier unweighted `Pi_null_wrench_d` leaked anti-buckling/ROM torque into skull Pitch; `v2p4` evaluates pose-updated $J_\omega(\hat{q})$ and Khatib's $M_d^{-1}$-consistent projector `N_dyn_pose` on both static and dynamic anti-buckling terms, eliminating cross-axis attitude leak even at `30°` voluntary yaw.
+2. **2-Knot SRS-Reset $S^2$ Inverse-Statics FF (`180 ms` Slow GF Filter) + Mode 4 `sat_leak = 0.03` + Voluntary Renshaw Gating:** Resetting SRS anchors during offline `26 × 2` (`18°/36°`) $S^2$ equilibrium table calibration, filtering online voluntary GF weights at `180 ms`, lowering Mode 4 `sat_leak` from `0.10 → 0.03`, gating Renshaw inhibition by `(1 - 0.85·vol_act_gate)`, and adding slew-gated `u_g u_g^T` Yaw integral boost resolves large-angle 3D tracking without proportional `k_iso_task` delay instability (`Vol3D = 1,368` at `acc = 1e-4`, `OV = 0.0`).
+3. **Pure Outside-Band (`> 8.5 Hz`) HF Metric vs. Operational Harmonics:** Nonlinear Hill-type muscles naturally produce `2f/3f` harmonics inside `0.12–8.0 Hz`; `run_kuo20dof_hyoid72_bode.py` therefore evaluates HF chatter strictly above `8.5 Hz` alongside an online `> 9.5 Hz` early-abort guard.

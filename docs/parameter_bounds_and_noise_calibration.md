@@ -37,19 +37,21 @@ One of the clearest lessons from our diagnostic work was that timing cannot be h
 - **Electromechanical delay (EMD)**—spanning neuromuscular transmission, excitation–contraction coupling, and series-elastic slack take-up—adds another `10–22 ms` between neural drive and physical muscle force (**Cavanagh & Komi, 1979; Brault et al., 2000; Siegmund et al., 2003**).
 - **Partial predictive lead:** While **Miall et al. (1993)** proposed that the cerebellum acts like a Smith predictor to offset feedback delays, our probe proved that **100% causal inversion** of neural + muscle lag pumps artificial high-frequency phase advance (`+47–50°` at `4–8 Hz`) and amplifies high-frequency ringing (`> 8.5 Hz`). We therefore scale each pathway's lead compensator by a bounded fraction `alpha_lead_* ∈ [0, 1]` rather than forcing full inversion. *(See **`🧠 Detailed Anatomical View (Subsystems 1A–5C & Delays)`** in the Block Explorer for the complete axonal delay map.)*
 
-| Pathway / Mechanism | Legacy Default | Human Lit. Nominal | Audited `[lo, hi]` | Literature & Anatomical Basis |
-| :--- | :---: | :---: | :---: | :--- |
-| Vestibular irregular → MVN/LVN (`tau_2a_vn`) | `2.0 ms` | `2.5 ms` | `[1.5, 4.5] ms` | Primary VIIIth-nerve conduction (Colebatch et al., 1994) |
-| Vestibular mossy fiber → Cerebellum (`tau_2b_cb`) | `3.0 ms` | `3.5 ms` | `[2.0, 6.0] ms` | Vestibulocerebellar afferent transit |
-| Cuneate / ECN → Cerebellum (`tau_3b_cun`) | `3.0 ms` | `4.5 ms` | `[2.5, 8.0] ms` | Ascending dorsal-column proprioceptive decoding |
-| Uncinate fasciculus `rFN` → VN (`tau_4a_unc`) | `1.5 ms` | `2.0 ms` | `[1.0, 4.0] ms` | Deep cerebellar efference projection |
-| Cerebello-thalamo-cortical (`tau_4b_thal`) | `13.0 ms` | `13.0 ms` | `[10.0, 18.0] ms` | `rFN` → VL thalamus → M1 cortex |
-| Medial vestibulospinal tract (`tau_5_mvst`) | `2.5 ms` | `5.0 ms` | `[2.0, 12.0] ms` | Brainstem VN → cervical cord (Forbes et al., 2013, 2020) |
-| Spindle Group Ia afferent (`tau_spindle_ia`) | `1.0 ms` | `2.5 ms` | `[1.0, 8.0] ms` | Fast myelinated neck stretch afferent (Ito et al., 1997) |
-| Spindle Group II afferent (`tau_spindle_ii`) | `2.5 ms` | `6.0 ms` | `[2.0, 15.0] ms` | Slower secondary spindle afferent to ECN/cord |
-| Ventral root $\alpha$-motor axon (`tau_7a_alpha`) | `2.5 ms` | `2.5 ms` | `[2.0, 4.5] ms` | Spinal cord → neuromuscular junction |
-| **Electromechanical delay (`tau_emd_s`)** | `0.0 ms` | **`12.0 ms`** | `[8.0, 22.0] ms` | NMJ + E–C coupling + slack (Cavanagh & Komi, 1979; Brault et al., 2000) |
-| **Pathway lead strengths (`alpha_lead_*`)** | `1.00` | `0.20` (`motor: 0.05`) | `[0.00, 0.35]` (`motor: [0.00, 0.25]`) | Partial cerebellar predictive lead across vestib, MVST, CB, and motor tracts (Miall et al., 1993) |
+| Pathway / Mechanism | Legacy Default | Human Lit. Nominal | Audited `[lo, hi]` | **`v2p4` Champion** | Literature & Anatomical Basis |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Vestibular irregular → MVN/LVN (`tau_2a_vn`) | `2.0 ms` | `2.5 ms` | `[1.5, 4.5] ms` | **`2.70 ms`** | Primary VIIIth-nerve conduction (Colebatch et al., 1994) |
+| Vestibular mossy fiber → Cerebellum (`tau_2b_cb`) | `3.0 ms` | `3.5 ms` | `[2.0, 6.0] ms` | **`3.06 ms`** | Vestibulocerebellar afferent transit |
+| Cuneate / ECN → Cerebellum (`tau_3b_cun`) | `3.0 ms` | `4.5 ms` | `[2.5, 8.0] ms` | **`3.39 ms`** | Ascending dorsal-column proprioceptive decoding |
+| Uncinate fasciculus `rFN` → VN (`tau_4a_unc`) | `1.5 ms` | `2.0 ms` | `[1.0, 4.0] ms` | **`2.00 ms`** | Deep cerebellar efference projection |
+| Cerebello-thalamo-cortical (`tau_4b_thal`) | `13.0 ms` | `13.0 ms` | `[10.0, 18.0] ms` | **`11.63 ms`** | `rFN` → VL thalamus → M1 cortex |
+| Medial vestibulospinal tract (`tau_5_mvst`) | `2.5 ms` | `5.0 ms` | `[2.0, 12.0] ms` | **`3.69 ms`** | Brainstem VN → cervical cord (Forbes et al., 2013, 2020) |
+| Spindle Group Ia afferent (`tau_spindle_ia`) | `1.0 ms` | `2.5 ms` | `[1.0, 8.0] ms` | **`4.20 ms`** | Fast myelinated neck stretch afferent (Ito et al., 1997) |
+| Spindle Group II afferent (`tau_spindle_ii`) | `2.5 ms` | `6.0 ms` | `[2.0, 15.0] ms` | **`4.62 ms`** | Slower secondary spindle afferent to ECN/cord |
+| Ventral root $\alpha$-motor axon (`tau_7a_alpha`) | `2.5 ms` | `2.5 ms` | `[2.0, 4.5] ms` | **`2.36 ms`** | Spinal cord → neuromuscular junction |
+| Ventral root $\gamma$-fusimotor axon (`tau_7b_gamma`) | `2.5 ms` | `6.0 ms` | `[3.5, 10.0] ms` | **`6.00 ms`** | Slower thin myelinated $A\gamma$ efferent to spindles |
+| **Electromechanical delay (`tau_emd_s`)** | `0.0 ms` | `12.0 ms` | `[8.0, 22.0] ms` | **`8.49 ms`** | NMJ + E–C coupling + slack (Cavanagh & Komi, 1979; Brault et al., 2000) |
+| **Shared lead filter pole (`tau_lead_pole`)** | `8.0 ms` | `30.0 ms` | `[15.0, 95.0] ms` | **`31.77 ms`** | Causal biproper lead high-frequency roll-off pole |
+| **Pathway lead strengths (`alpha_lead_*`)** | `1.00` | `0.20` (`m: 0.05`) | `[0.00, 0.35]` (`m ≤ 0.25`) | **`0.027 / 0.129 / 0.082 / 0.210`** | Fractional predictive lead (`vestib / mvst / cb / motor`; Miall et al., 1993) |
 
 ---
 
@@ -103,13 +105,22 @@ Our controller uses **zero Euler-axis branches**; instead, scalar invariants wei
 
 ---
 
-## 4. Physiological Cervical Coupling Tolerances
+## 4. Physiological Cervical Coupling Tolerances & Pure Outside-Band (`> 8.5 Hz`) HF Scoring
 
 Human cervical vertebrae do not move along strictly decoupled orthogonal axes: in-vivo 3D MRI and biplane radiography show that C0–C2 exhibits contralateral coupling while C2–C7 exhibits strong ipsilateral roll–yaw coupling driven by 45°-inclined facet joints (**Ishii et al., 2004, 2006; Panjabi et al., 2001; Anderst et al., 2015**). Penalizing natural coupled roll or yaw down to `0.0°` forces artificial co-contraction. Our Bode scorer (`scripts/run_kuo20dof_hyoid72_bode.py`) therefore applies literature-grounded deadbands before crosstalk penalties activate:
 
 - **Sagittal perturbations (`APEO`, `PitchMA`):** `0.5°` symmetry floor on roll and yaw.
 - **Coronal perturbations (`LatEC`, `RollEC`):** coupled yaw allowed up to `30%` of roll (`1.5°–3.0°`), pitch up to `12%` (`0.8°–1.5°`).
 - **Axial perturbations (`YawMA`):** coupled roll allowed up to `25%` of yaw (`1.5°–3.0°`), pitch up to `12%` (`0.8°–1.5°`).
+- **Pure Outside-Band (`> 8.5 Hz`) High-Frequency Penalty & Online Runaway Guard:** Because nonlinear Hill-type muscles naturally generate `2f` and `3f` harmonics inside the `0.12–8.0 Hz` operational multisine band, high-frequency chatter is evaluated strictly **outside** the operational band (`f > 8.5 Hz` vs. operational signal RMS):
+  $$\text{HF}_{\text{pen}} = 25\,\text{RMS}_{>8.5\,\text{Hz}}^2 + 1.5\,\max\!\bigl(0,\; \%\text{HF}_{>8.5/\text{op}} - 5.0\bigr)^2$$
+  paired with an online Hann-windowed `> 9.5 Hz` early-abort guard (`6.5 °/s` on Bode; `25.0 °/s` on `Vol3D`).
+
+### Converged `v2p4` 6-Mode Champion Eigen-Gains & Cortical Parameters (`logs/kuo20_v2p4_vol6_champion.json`)
+
+- **Reflex Eigen-Gains `[Roll, Yaw, Pitch]`:** `K_ton = [2.75, 1.92, 2.65] Nm/rad`, `Ki_ton_xz = [0.06, 3.81] Nm/(rad·s)`, `D_sc = [0.40, 0.76, 0.20] Nms/rad` (`p_sc_yaw = 1.19`, `dp_sc_xz = [8.93, 8.58] rad/s`, `z_sc = 22.71 ms`), `K_phas = [14.55, 2.00, 0.56] Nms/m` (`p_phas = 0.30 rad/s`, `z_phas = 14.51 ms`), `K_ccr = [0.56, 0.37, 0.34] Nm/rad` (`p_ccr = 80.15 rad/s`, `z_ccr = 5.64 ms`).
+- **`rFN` Tilt Reweighting `[Roll, Pitch]`:** `K_ton_rw_xz = [0.08, 10.45] Nm/rad`, `D_sc_rw_xz = [0.72, 2.58] Nms/rad`, `K_ccr_rw_xz = [9.93, 0.62] Nm/rad`, `D_ccr_rw_xz = [1.17, 1.70] Nms/rad`, `rfn_canal_lead_add_s = 68.27 ms`.
+- **Observer, Spinal & Cortical Voluntary:** `Kp_mahony = 0.764 rad/s`, `w_oto_mahony = 0.537`, `tau_premotor_ode = 9.75 ms` (`Mode 4`, `sat_leak = 0.03`), `K_renshaw = 0.243` (vol-gated `1 - 0.85·g_vol`), `K_gamma_dyn/stat = 0.578 / 0.698`, `k_size_principle = 0.367`, `k_spinovest_pos/vel = 0.702 / 4.115`, `omega_task = 3.97 rad/s`, `zeta_task = 0.825`, `c_grav/musc/disc_task = 0.381 / 0.139 / 0.339`, `ki_task = 1.232` (+ `1.25·mean(K_disc3)·u_g u_g^T` w/ `int_slew_gate`), `fc_voluntary = 4.73 Hz`, `trajectory_tau = 0.296 s` (**`125/125` PASS** in `tools/audit_literature_bounds.py`).
 
 ---
 

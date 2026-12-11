@@ -133,6 +133,26 @@ inline double softplusPos(double x, double beta = 25.0) {
     return std::log1p(std::exp(bx)) / beta;
 }
 
+// Causal equilibrium-anchored fractional biproper lead compensator:
+//   C_lead(s) = (1 + (tau_p + alpha_lead * tau_d) * s) / (1 + tau_p * s)
+// Zero input differentiation; state x_tilde tracks (u - u0) at pole tau_p.
+inline double evalFractionalLeadScalar(
+    double u,
+    double u0,
+    double x_tilde,
+    double tau_d,
+    double tau_pole_base,
+    double alpha_lead,
+    double& out_tau_p)
+{
+    const double td = std::max(0.0, tau_d);
+    const double al = std::clamp(alpha_lead, 0.0, 0.60);
+    out_tau_p = std::clamp(std::max(tau_pole_base, 0.50 * td), 0.0020, 0.1000);
+    const double d_lead = (out_tau_p + al * td) / out_tau_p;
+    const double du = u - u0;
+    return u0 + d_lead * du + (1.0 - d_lead) * x_tilde;
+}
+
 } // namespace
 
 FixationController::FixationController() : Controller() {
@@ -161,14 +181,24 @@ void FixationController::constructProperties() {
     constructProperty_listing_L2_vergence_tilt(0.25);
     constructProperty_K_listing_plane(14.0);
 
-    constructProperty_tau_retinal_filter(0.008);
-    constructProperty_tau_visual_delay(0.038);
-    constructProperty_tau_avor_delay(0.007);
-    constructProperty_tau_tvor_delay(0.012);
-    constructProperty_tau_cor_delay(0.015);
-    constructProperty_tau_eom_prop_delay(0.004);
+    constructProperty_tau_retinal_filter(0.010);
+    constructProperty_tau_visual_delay(0.060);
+    constructProperty_tau_saccade_extra_delay(0.055);
+    constructProperty_tau_avor_delay(0.0035);
+    constructProperty_tau_tvor_delay(0.0065);
+    constructProperty_tau_cor_delay(0.0110);
+    constructProperty_tau_eom_prop_delay(0.0040);
+    constructProperty_tau_eom_motor_delay(0.0020);
+    constructProperty_tau_eom_emd(0.0025);
+    constructProperty_tau_eom_gamma_delay(0.0035);
+    constructProperty_tau_ocular_lead_pole(0.010);
+    constructProperty_alpha_lead_avor(0.22);
+    constructProperty_alpha_lead_tvor(0.18);
+    constructProperty_alpha_lead_eom_motor(0.20);
     constructProperty_tau_neural_integrator(22.0);
     constructProperty_tau_slide(0.045);
+    constructProperty_K_ocular_pulse(0.95);
+    constructProperty_K_ocular_slide(0.55);
     constructProperty_prior_fixation_distance(1.5);
     constructProperty_tau_depth_est(0.080);
     constructProperty_w_parallax_depth(1.5);
@@ -176,6 +206,7 @@ void FixationController::constructProperties() {
     constructProperty_eom_tonus_excitation(0.06);
     constructProperty_tau_motoneuron_ode(0.002);
     constructProperty_k_eom_act_lead(0.010);
+    constructProperty_K_eom_gamma(0.45);
     constructProperty_w_eom_spindle_obs(1.5);
     constructProperty_enable_eom_fusimotor(true);
     constructProperty_enable_saccades(true);
@@ -201,6 +232,7 @@ void FixationController::extendAddToSystem(SimTK::MultibodySystem& system) const
             addStateVariable("ni_xi_" + et + "_" + ax, SimTK::Stage::Velocity);
             addStateVariable("slide_" + et + "_" + ax, SimTK::Stage::Velocity);
             addStateVariable("obs_xi_" + et + "_" + ax, SimTK::Stage::Velocity);
+            addStateVariable("obs_xi_ret_" + et + "_" + ax, SimTK::Stage::Velocity);
             addStateVariable("obs_om_" + et + "_" + ax, SimTK::Stage::Velocity);
             addStateVariable("ret_err_" + et + "_" + ax, SimTK::Stage::Velocity);
             addStateVariable("ret_slip_" + et + "_" + ax, SimTK::Stage::Velocity);
@@ -208,12 +240,19 @@ void FixationController::extendAddToSystem(SimTK::MultibodySystem& system) const
         }
         for (int m = 0; m < 6; ++m) {
             addStateVariable("mn_u_" + et + "_" + std::to_string(m), SimTK::Stage::Velocity);
+            addStateVariable("eom_lead_" + et + "_" + std::to_string(m), SimTK::Stage::Velocity);
             addStateVariable("eom_gdyn_" + et + "_" + std::to_string(m), SimTK::Stage::Velocity);
             addStateVariable("eom_gstat_" + et + "_" + std::to_string(m), SimTK::Stage::Velocity);
         }
     }
     for (int i = 0; i < 3; ++i) {
         addStateVariable(std::string("avor_lead_") + kAx[i], SimTK::Stage::Velocity);
+        addStateVariable(std::string("tvor_lead_") + kAx[i], SimTK::Stage::Velocity);
+        addStateVariable(std::string("vest_ret_") + kAx[i], SimTK::Stage::Velocity);
+        addStateVariable(std::string("hvel_ret_") + kAx[i], SimTK::Stage::Velocity);
+        addStateVariable(std::string("head_rot_ret_") + kAx[i], SimTK::Stage::Velocity);
+        addStateVariable(std::string("par_slip_") + kAx[i], SimTK::Stage::Velocity);
+        addStateVariable(std::string("par_basis_") + kAx[i], SimTK::Stage::Velocity);
     }
     addStateVariable("est_inv_depth", SimTK::Stage::Velocity);
     addStateVariable("eyes_open_env", SimTK::Stage::Velocity);
@@ -228,6 +267,10 @@ void FixationController::extendInitStateFromProperties(SimTK::State& state) cons
     static const char* kEyeTag[2] = {"R", "L"};
     static const char* kAx[3] = {"x", "y", "z"};
     const double u_init = std::clamp(get_eom_tonus_excitation(), 0.01, 0.25);
+    const bool use_fusi_init = get_enable_eom_fusimotor();
+    const double u_exc_init = std::max(0.0, u_init - 0.02);
+    const double gd_init = use_fusi_init ? (0.25 + 0.75 * u_exc_init) : 0.0;
+    const double gs_init = use_fusi_init ? (0.15 + 0.85 * u_exc_init) : 0.0;
     for (int e = 0; e < 2; ++e) {
         const std::string et(kEyeTag[e]);
         for (int i = 0; i < 3; ++i) {
@@ -235,6 +278,7 @@ void FixationController::extendInitStateFromProperties(SimTK::State& state) cons
             setStateVariableValue(state, "ni_xi_" + et + "_" + ax, 0.0);
             setStateVariableValue(state, "slide_" + et + "_" + ax, 0.0);
             setStateVariableValue(state, "obs_xi_" + et + "_" + ax, 0.0);
+            setStateVariableValue(state, "obs_xi_ret_" + et + "_" + ax, 0.0);
             setStateVariableValue(state, "obs_om_" + et + "_" + ax, 0.0);
             setStateVariableValue(state, "ret_err_" + et + "_" + ax, 0.0);
             setStateVariableValue(state, "ret_slip_" + et + "_" + ax, 0.0);
@@ -242,13 +286,23 @@ void FixationController::extendInitStateFromProperties(SimTK::State& state) cons
         }
         for (int m = 0; m < 6; ++m) {
             setStateVariableValue(state, "mn_u_" + et + "_" + std::to_string(m), u_init);
-            setStateVariableValue(state, "eom_gdyn_" + et + "_" + std::to_string(m), 0.0);
-            setStateVariableValue(state, "eom_gstat_" + et + "_" + std::to_string(m), 0.0);
+            setStateVariableValue(state, "eom_lead_" + et + "_" + std::to_string(m), 0.0);
+            setStateVariableValue(state, "eom_gdyn_" + et + "_" + std::to_string(m), gd_init);
+            setStateVariableValue(state, "eom_gstat_" + et + "_" + std::to_string(m), gs_init);
         }
     }
     for (int i = 0; i < 3; ++i) {
         setStateVariableValue(state, std::string("avor_lead_") + kAx[i], 0.0);
+        setStateVariableValue(state, std::string("tvor_lead_") + kAx[i], 0.0);
+        setStateVariableValue(state, std::string("vest_ret_") + kAx[i], 0.0);
+        setStateVariableValue(state, std::string("hvel_ret_") + kAx[i], 0.0);
+        setStateVariableValue(state, std::string("head_rot_ret_") + kAx[i], 0.0);
+        setStateVariableValue(state, std::string("par_slip_") + kAx[i], 0.0);
+        setStateVariableValue(state, std::string("par_basis_") + kAx[i], 0.0);
     }
+    last_vest_omega_H = SimTK::Vec3(0.0);
+    last_head_vel_H = SimTK::Vec3(0.0);
+    last_mahony_rot_vec = SimTK::Vec3(0.0);
     const double d_prior = std::max(0.15, get_prior_fixation_distance());
     setStateVariableValue(state, "est_inv_depth", 1.0 / d_prior);
     setStateVariableValue(state, "eyes_open_env", get_eyes_open() ? 1.0 : 0.0);
@@ -268,6 +322,7 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
             sv_ni_xi[e][i]       = traverseToStateVariable("ni_xi_" + et + "_" + ax);
             sv_slide[e][i]       = traverseToStateVariable("slide_" + et + "_" + ax);
             sv_obs_xi[e][i]      = traverseToStateVariable("obs_xi_" + et + "_" + ax);
+            sv_obs_xi_ret[e][i]  = traverseToStateVariable("obs_xi_ret_" + et + "_" + ax);
             sv_obs_om[e][i]      = traverseToStateVariable("obs_om_" + et + "_" + ax);
             sv_ret_err_E[e][i]   = traverseToStateVariable("ret_err_" + et + "_" + ax);
             sv_ret_slip_E[e][i]  = traverseToStateVariable("ret_slip_" + et + "_" + ax);
@@ -277,12 +332,19 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
         eye_cache[e].sv_gamma_stat.assign(6, nullptr);
         for (int m = 0; m < 6; ++m) {
             sv_mn_u[e][m] = traverseToStateVariable("mn_u_" + et + "_" + std::to_string(m));
+            sv_eom_lead[e][m] = traverseToStateVariable("eom_lead_" + et + "_" + std::to_string(m));
             eye_cache[e].sv_gamma_dyn[m]  = traverseToStateVariable("eom_gdyn_" + et + "_" + std::to_string(m));
             eye_cache[e].sv_gamma_stat[m] = traverseToStateVariable("eom_gstat_" + et + "_" + std::to_string(m));
         }
     }
     for (int i = 0; i < 3; ++i) {
         sv_avor_lead[i] = traverseToStateVariable(std::string("avor_lead_") + kAx[i]);
+        sv_tvor_lead[i] = traverseToStateVariable(std::string("tvor_lead_") + kAx[i]);
+        sv_vest_ret[i] = traverseToStateVariable(std::string("vest_ret_") + kAx[i]);
+        sv_hvel_ret[i] = traverseToStateVariable(std::string("hvel_ret_") + kAx[i]);
+        sv_head_rot_ret[i] = traverseToStateVariable(std::string("head_rot_ret_") + kAx[i]);
+        sv_par_slip[i] = traverseToStateVariable(std::string("par_slip_") + kAx[i]);
+        sv_par_basis[i] = traverseToStateVariable(std::string("par_basis_") + kAx[i]);
     }
     sv_inv_depth  = traverseToStateVariable("est_inv_depth");
     sv_eyes_gate  = traverseToStateVariable("eyes_open_env");
@@ -291,6 +353,7 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
     // Discover inter-controller sensory outputs on HeadNeckNeuralController (zero link dependency)
     hn_vest_omega_out = nullptr;
     hn_mahony_rot_out = nullptr;
+    hn_obs_pos_out    = nullptr;
     hn_obs_vel_out    = nullptr;
     hn_neck_omega_out = nullptr;
     const auto& ctrls = model.getControllerSet();
@@ -303,6 +366,7 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
             try { hn_vest_omega_out = dynamic_cast<const OpenSim::Output<SimTK::Vec3>*>(&c.getOutput("vestibular_omega")); } catch (...) {}
         }
         try { hn_mahony_rot_out = dynamic_cast<const OpenSim::Output<SimTK::Vec3>*>(&c.getOutput("mahony_rotvec")); } catch (...) {}
+        try { hn_obs_pos_out    = dynamic_cast<const OpenSim::Output<SimTK::Vec3>*>(&c.getOutput("obs_pos_vec")); } catch (...) {}
         try { hn_obs_vel_out    = dynamic_cast<const OpenSim::Output<SimTK::Vec3>*>(&c.getOutput("obs_vel_vec")); } catch (...) {}
         try { hn_neck_omega_out = dynamic_cast<const OpenSim::Output<SimTK::Vec3>*>(&c.getOutput("est_neck_omega")); } catch (...) {}
     }
@@ -443,6 +507,7 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
         ec.actuator_slot.clear();
         ec.muscles.clear();
         ec.f_max.clear();
+        ec.fl_slope.clear();
         ec.f_pass_0.clear();
         ec.u_min.clear();
         ec.u0_tonus.clear();
@@ -471,25 +536,33 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
                     ec.ma_0[r][m] = mus->computeMomentArm(work_state, *const_cast<Coordinate*>(ec.coords[r]));
                 }
 
-                // Evaluate resting active force-length capacity & passive parallel fiber force at q=0
+                // Evaluate resting active force-length capacity, local slope d(log f_L)/d(l_norm), & passive fiber force at q=0
                 double f_iso = mus->getMaxIsometricForce() * std::cos(mus->getPennationAngleAtOptimalFiberLength());
                 double f_pas = 0.0;
+                double fl_slp = 0.85;
                 try {
                     mus->setActivation(work_state, 1.0);
                     const_cast<Model&>(model).equilibrateMuscles(work_state);
                     model.realizeDynamics(work_state);
                     const double fl_mult = std::max(0.25, mus->getActiveForceLengthMultiplier(work_state));
+                    const double ln0 = mus->getNormalizedFiberLength(work_state);
+                    // Exact local ascending/descending-limb slope of Millard active force-length curve around ln0 (~0.88)
+                    fl_slp = std::clamp(-2.0 * (ln0 - 1.0) / 0.095, -3.2, 3.2);
                     f_iso = mus->getMaxIsometricForce() * fl_mult * std::cos(mus->getPennationAngle(work_state));
+                    // Measure true resting passive fiber force at tonic excitation u_ref (not at a=1.0 where tendon stretch shortens fiber!)
+                    const double u_ref_init = std::clamp(get_eom_tonus_excitation(), 0.02, 0.20);
+                    mus->setActivation(work_state, u_ref_init);
+                    const_cast<Model&>(model).equilibrateMuscles(work_state);
+                    model.realizeDynamics(work_state);
                     f_pas = std::max(0.0, mus->getPassiveFiberForceAlongTendon(work_state));
-                    mus->setActivation(work_state, std::clamp(get_eom_tonus_excitation(), 0.01, 0.25));
                 } catch (...) {}
                 ec.f_max.push_back(std::max(0.05, f_iso));
+                ec.fl_slope.push_back(fl_slp);
                 ec.f_pass_0.push_back(f_pas);
 
                 // Discover Mileusnic spindle primary_Ia / secondary_II outputs if present on EOM
                 const OpenSim::Output<double>* ia_out = nullptr;
                 const OpenSim::Output<double>* ii_out = nullptr;
-                double ia0 = 0.0, ii0 = 0.0;
                 try {
                     const Component& sp_comp = mus->getComponent("spindle");
                     ia_out = dynamic_cast<const OpenSim::Output<double>*>(&sp_comp.getOutput("primary_Ia"));
@@ -498,15 +571,10 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
                     try { ia_out = dynamic_cast<const OpenSim::Output<double>*>(&mus->getOutput("primary_afferent")); } catch (...) {}
                     try { ii_out = dynamic_cast<const OpenSim::Output<double>*>(&mus->getOutput("secondary_afferent")); } catch (...) {}
                 }
-                try {
-                    model.realizeDynamics(work_state);
-                    if (ia_out) ia0 = ia_out->getValue(work_state);
-                    if (ii_out) ii0 = ii_out->getValue(work_state);
-                } catch (...) {}
                 ec.ia_outputs.push_back(ia_out);
                 ec.ii_outputs.push_back(ii_out);
-                ec.base_ia_rate.push_back(ia0);
-                ec.base_ii_rate.push_back(ii0);
+                ec.base_ia_rate.push_back(0.0);
+                ec.base_ii_rate.push_back(0.0);
             }
         }
 
@@ -564,6 +632,30 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
                     ec.u0_tonus[m] = std::clamp(ec.u0_tonus[m] + du, ec.u_min[m], 0.25);
                 }
             }
+
+            // Calibrate fusimotor-matched EOM spindle resting baselines at u0_tonus & q=0
+            const double k_fusi_cal = get_enable_eom_fusimotor() ? std::clamp(get_K_eom_gamma(), 0.0, 1.0) : 0.0;
+            for (int m = 0; m < ec.num_muscles; ++m) {
+                const double u0_m = ec.u0_tonus[m];
+                ec.muscles[m]->setActivation(work_state, u0_m);
+                const double u_exc_m = std::max(0.0, u0_m - 0.02);
+                const double gd_pps = 100.0 * k_fusi_cal * (0.25 + 0.75 * u_exc_m);
+                const double gs_pps = 100.0 * k_fusi_cal * (0.15 + 0.85 * u_exc_m);
+                const double fd_m = (gd_pps * gd_pps) / (gd_pps * gd_pps + 3600.0);
+                const double fs_m = (gs_pps * gs_pps) / (gs_pps * gs_pps + 3600.0);
+                try {
+                    ec.muscles[m]->setStateVariableValue(work_state, "spindle/dynamic_activation", fd_m);
+                    ec.muscles[m]->setStateVariableValue(work_state, "spindle/static_activation", fs_m);
+                } catch (...) {}
+            }
+            try {
+                const_cast<Model&>(model).equilibrateMuscles(work_state);
+                model.realizeDynamics(work_state);
+                for (int m = 0; m < ec.num_muscles; ++m) {
+                    if (ec.ia_outputs[m]) ec.base_ia_rate[m] = ec.ia_outputs[m]->getValue(work_state);
+                    if (ec.ii_outputs[m]) ec.base_ii_rate[m] = ec.ii_outputs[m]->getValue(work_state);
+                }
+            } catch (...) {}
 
             // Build EOM spindle proprioceptive decoder D_prop = -(J_l * J_l^T + reg*I)^-1 * J_l
             // Recall dl_m/dq_r = -ma_0[r][m], so d(norm_len_m)/dq_r = -ma_0[r][m] / l_opt[m]
@@ -630,12 +722,17 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
         const double dq_s = 0.035;   // ~2 deg linear regime
         const double dq_l = 0.35;    // ~20 deg eccentric regime
         const double dqd  = 0.50;    // rad/s viscosity probe
+        const SimTK::Vec3 tau_q0 = evalRestoringGeneralizedTorque(SimTK::Vec3(0.0), SimTK::Vec3(0.0));
         for (int k = 0; k < 3; ++k) {
             SimTK::Vec3 qp(0.0), qm(0.0), zv(0.0);
             qp[k] = +dq_s; qm[k] = -dq_s;
             const SimTK::Vec3 col_s = -(evalRestoringGeneralizedTorque(qp, zv) - evalRestoringGeneralizedTorque(qm, zv)) / (2.0 * dq_s);
             qp[k] = +dq_l; qm[k] = -dq_l;
-            const SimTK::Vec3 col_l = -(evalRestoringGeneralizedTorque(qp, zv) - evalRestoringGeneralizedTorque(qm, zv)) / (2.0 * dq_l);
+            const SimTK::Vec3 tau_lp = evalRestoringGeneralizedTorque(qp, zv);
+            const SimTK::Vec3 tau_lm = evalRestoringGeneralizedTorque(qm, zv);
+            const SimTK::Vec3 col_l = -(tau_lp - tau_lm) / (2.0 * dq_l);
+            // Asymmetric quadratic stiffness term captures MR vs. LR l_opt asymmetry during large gaze shifts
+            ec.tau_quad_q_cols[k] = -(tau_lp + tau_lm - 2.0 * tau_q0) / (2.0 * dq_l * dq_l);
             SimTK::Vec3 vp(0.0), vm(0.0);
             vp[k] = +dqd; vm[k] = -dqd;
             const SimTK::Vec3 col_b = -(evalRestoringGeneralizedTorque(zv, vp) - evalRestoringGeneralizedTorque(zv, vm)) / (2.0 * dqd);
@@ -645,9 +742,10 @@ void FixationController::initializeEyeGeometry(const SimTK::State& state) const 
                 B_q(r, k)       = col_b[r];
             }
         }
-        // Push generalized stiffness/damping forward to skull spatial frame H: K_H = J_w^-T * K_q * J_w^-1
+        // Push generalized stiffness/damping & residual resting bias forward to skull spatial frame H: K_H = J_w^-T * K_q * J_w^-1
         const SimTK::Mat33 Jinv = ec.J_omega_inv_0;
         const SimTK::Mat33 JinvT = ~Jinv;
+        ec.tau_bias_H = -(JinvT * tau_q0);
         ec.K_plant_H = 0.5 * (JinvT * K_q_small * Jinv + ~(JinvT * K_q_small * Jinv));
         const SimTK::Mat33 K_H_large = 0.5 * (JinvT * K_q_large * Jinv + ~(JinvT * K_q_large * Jinv));
         ec.K_cubic_H = (1.0 / (dq_l * dq_l - dq_s * dq_s)) * (K_H_large - ec.K_plant_H);
@@ -699,11 +797,24 @@ FixationController::OcularHistoryRecord FixationController::sampleHistory(double
         out.eom_prop_om_H[e]  = omw * A.second.eom_prop_om_H[e]  + w * B.second.eom_prop_om_H[e];
         const SimTK::Vec3 dxi = logSO3(B.second.est_R_EH[e] * (~A.second.est_R_EH[e]));
         out.est_R_EH[e] = expSO3(w * dxi) * A.second.est_R_EH[e];
+        for (int m = 0; m < 6; ++m) {
+            out.eom_motor_comp[e][m] = omw * A.second.eom_motor_comp[e][m] + w * B.second.eom_motor_comp[e][m];
+            out.eom_gdyn_pps[e][m]   = omw * A.second.eom_gdyn_pps[e][m]   + w * B.second.eom_gdyn_pps[e][m];
+            out.eom_gstat_pps[e][m]  = omw * A.second.eom_gstat_pps[e][m]  + w * B.second.eom_gstat_pps[e][m];
+        }
     }
-    out.vest_omega_H  = omw * A.second.vest_omega_H  + w * B.second.vest_omega_H;
-    out.neck_omega_H  = omw * A.second.neck_omega_H  + w * B.second.neck_omega_H;
-    out.head_vel_H    = omw * A.second.head_vel_H    + w * B.second.head_vel_H;
+    const SimTK::Vec3 dxi_hw = logSO3(B.second.est_R_HW * (~A.second.est_R_HW));
+    out.est_R_HW         = expSO3(w * dxi_hw) * A.second.est_R_HW;
+    const SimTK::Vec3 dxi_hw_ret = logSO3(B.second.est_R_HW_ret * (~A.second.est_R_HW_ret));
+    out.est_R_HW_ret     = expSO3(w * dxi_hw_ret) * A.second.est_R_HW_ret;
+    out.est_pos_W        = omw * A.second.est_pos_W        + w * B.second.est_pos_W;
+    out.vest_omega_H     = omw * A.second.vest_omega_H     + w * B.second.vest_omega_H;
+    out.vest_omega_ret_H = omw * A.second.vest_omega_ret_H + w * B.second.vest_omega_ret_H;
+    out.neck_omega_H     = omw * A.second.neck_omega_H     + w * B.second.neck_omega_H;
+    out.head_vel_H       = omw * A.second.head_vel_H       + w * B.second.head_vel_H;
+    out.head_vel_ret_H   = omw * A.second.head_vel_ret_H   + w * B.second.head_vel_ret_H;
     out.eyes_open_env = omw * A.second.eyes_open_env + w * B.second.eyes_open_env;
+    out.sacc_blank    = omw * A.second.sacc_blank    + w * B.second.sacc_blank;
     return out;
 }
 
@@ -729,23 +840,26 @@ void FixationController::allocateEyeMuscles(
     // Map spatial desired torque tau_des_H in skull frame H -> generalized torque tau_des_q = J_omega^T * tau_des_H
     const SimTK::Vec3 tau_des_q = (~ec.J_omega_0) * tau_des_H;
 
-    // Evaluate pose-dependent active pulley moment arms A(q_hat)[r][m] = ma(q_hat)[r][m] * F_eff[m]
+    // Evaluate pose-dependent active pulley moment arms & internal Hill length-tension + force-velocity capacity
     double A[3][6] = {{0.0}};
     for (int m = 0; m < 6; ++m) {
-        // Approximate isometric + concentric/eccentric force-velocity scaling from internal qd_hat
+        double dl_m = 0.0;
         double dl_dot = 0.0;
         for (int r = 0; r < 3; ++r) {
             double ma_rm = ec.ma_0[r][m];
             for (int k = 0; k < 3; ++k) ma_rm += ec.ma_d1[r][m][k] * q_hat[k];
+            dl_m   -= (ec.ma_0[r][m] + 0.5 * (ma_rm - ec.ma_0[r][m])) * q_hat[r];
             dl_dot -= ma_rm * qd_hat[r];
             A[r][m] = ma_rm;
         }
-        // Mild physiological Hill force-velocity compensation during high-speed bursts
+        const double dl_norm = std::clamp(dl_m / std::max(1e-3, ec.l_opt[m]), -0.35, 0.35);
+        const double fl_slp = (m < static_cast<int>(ec.fl_slope.size())) ? ec.fl_slope[m] : 0.0;
+        const double fl_est = std::clamp(std::exp(fl_slp * dl_norm - 2.2 * dl_norm * dl_norm), 0.50, 1.35);
         const double v_norm = std::clamp(dl_dot / std::max(0.05, 4.0 * ec.l_opt[m]), -0.65, 0.65);
         const double fv_est = (v_norm < 0.0)
             ? std::max(0.28, (1.0 + v_norm) / (1.0 - 2.5 * v_norm))
             : (1.0 + 1.1 * v_norm) / (1.0 + 0.8 * v_norm);
-        const double f_cap = ec.f_max[m] * fv_est;
+        const double f_cap = ec.f_max[m] * fl_est * fv_est;
         for (int r = 0; r < 3; ++r) A[r][m] *= f_cap;
     }
 
@@ -756,8 +870,8 @@ void FixationController::allocateEyeMuscles(
     for (int m = 0; m < 6; ++m) u_work[m] = ec.u0_tonus[m];
 
     // Saccadic burst transiently increases bilateral active-pool responsiveness
-    const double beta_sherr = 32.0 + 18.0 * burst_gate;
-    for (int pass = 0; pass < 3; ++pass) {
+    const double beta_sherr = 180.0 + 60.0 * burst_gate;
+    for (int pass = 0; pass < 4; ++pass) {
         SimTK::Vec3 tau_curr(0.0);
         SimTK::Mat33 G_act(0.0);
         double w_act[6] = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
@@ -793,6 +907,472 @@ void FixationController::allocateEyeMuscles(
 
     for (int m = 0; m < 6; ++m) {
         out_u[m] = std::clamp(u_work[m], ec.u_min[m], 1.0);
+    }
+}
+
+// ============================================================================
+// 9 Human Oculomotor Neuroanatomical Compartments
+// Peripheral Organs (1-2) transduce physical optical rays & spindle spikes.
+// Central Brain Compartments (3-9) take ZERO SimTK::State (zero ground truth, zero oracle).
+// ============================================================================
+
+void FixationController::transduceRetinaCnIiOrgan(
+    const SimTK::State& state,
+    double t_now,
+    bool use_noise,
+    double n_scale,
+    OculomotorNuclei::RetinaOpticNerveCnIiPort& out_cn2) const
+{
+    // [Compartment 1: Retinal Photoreceptor/Ganglion Sheet & Optic Nerve CN II]
+    // Transduces physical incoming optical rays striking r_eye / l_eye retinas into 2D angular
+    // foveal deflection & 2D optic-flow image slip on T_f S^2. Target distance, target world
+    // coordinates, and eyeball world pose NEVER exit this peripheral sensory organ.
+    out_cn2.eyes_open_gate = std::clamp(sv_eyes_gate->getValue(state), 0.0, 1.0);
+    const double target_eyes_gate = get_eyes_open() ? 1.0 : 0.0;
+    out_cn2.d_eyes_open_gate_dt = (target_eyes_gate - out_cn2.eyes_open_gate) / 0.015;
+
+    for (int e = 0; e < 2; ++e) {
+        for (int i = 0; i < 3; ++i) {
+            out_cn2.filt_foveal_err_E[e][i] = sv_ret_err_E[e][i]->getValue(state);
+            out_cn2.filt_optic_slip_E[e][i] = sv_ret_slip_E[e][i]->getValue(state);
+        }
+        out_cn2.raw_foveal_err_E[e] = SimTK::Vec3(0.0);
+        out_cn2.raw_optic_slip_E[e] = SimTK::Vec3(0.0);
+        out_cn2.raw_horizon_up_E[e] = SimTK::Vec3(0.0, 1.0, 0.0);
+    }
+
+    if (get_eyes_open()) {
+        const SimTK::Vec3 tgt_world = get_target_location()
+            + (get_target_is_head_relative_offset() ? baseline_cyclopean_world : SimTK::Vec3(0.0));
+        const SimTK::Vec3 v_tgt_world = get_target_velocity_world();
+        const SimTK::Vec3 om_scene_W  = get_visual_scene_omega_world();
+        const SimTK::Vec3 v_scene_W   = get_visual_scene_vel_world();
+
+        for (int e = 0; e < 2; ++e) {
+            const Body& eb = *eye_cache[e].body;
+            const SimTK::Transform X_EW = eb.getTransformInGround(state);
+            const SimTK::Mat33 R_WE = ~X_EW.R().asMat33();
+            const SimTK::Vec3 v_EW = eb.getMobilizedBody().getBodyOriginVelocity(state);
+            const SimTK::Vec3 om_EW = eb.getMobilizedBody().getBodyAngularVelocity(state);
+            const SimTK::Vec3 om_EE = R_WE * om_EW;
+
+            const SimTK::Vec3 r_tgt_W = tgt_world - X_EW.p();
+            const double dist_ray = std::max(0.05, r_tgt_W.norm());
+            const SimTK::Vec3 u_tgt_W = r_tgt_W / dist_ray;
+            const SimTK::Vec3 u_tgt_E = R_WE * u_tgt_W;
+
+            out_cn2.raw_foveal_err_E[e] = geodesicRayRotation(eye_cache[e].fovea_dir_E, u_tgt_E);
+
+            const SimTK::Vec3 v_rel_W = (v_tgt_world + v_scene_W + (om_scene_W % r_tgt_W)) - v_EW;
+            const SimTK::Vec3 om_trans_E = R_WE * ((u_tgt_W % v_rel_W) / dist_ray);
+            const SimTK::Vec3 om_EE_perp = om_EE - (~u_tgt_E * om_EE) * u_tgt_E;
+            out_cn2.raw_optic_slip_E[e] = om_trans_E - om_EE_perp;
+            out_cn2.raw_horizon_up_E[e] = R_WE * SimTK::Vec3(0.0, 1.0, 0.0);
+
+            if (use_noise) {
+                for (int i = 0; i < 3; ++i) {
+                    const double pos_sig = n_scale * std::hypot(0.0006, 0.015 * out_cn2.raw_foveal_err_E[e].norm());
+                    const double slp_sig = n_scale * std::hypot(0.0040, 0.030 * out_cn2.raw_optic_slip_E[e].norm());
+                    out_cn2.raw_foveal_err_E[e][i] += pos_sig * noise_bank.eval(t_now, 6 * e + i);
+                    out_cn2.raw_optic_slip_E[e][i] += slp_sig * noise_bank.eval(t_now, 6 * e + 3 + i);
+                }
+                out_cn2.raw_foveal_err_E[e] -= (~eye_cache[e].fovea_dir_E * out_cn2.raw_foveal_err_E[e]) * eye_cache[e].fovea_dir_E;
+                out_cn2.raw_optic_slip_E[e] -= (~u_tgt_E * out_cn2.raw_optic_slip_E[e]) * u_tgt_E;
+            }
+        }
+    }
+
+    const double tau_ret = std::max(0.002, get_tau_retinal_filter());
+    for (int e = 0; e < 2; ++e) {
+        out_cn2.d_filt_err_dt_E[e]  = (out_cn2.eyes_open_gate * out_cn2.raw_foveal_err_E[e]  - out_cn2.filt_foveal_err_E[e])  / tau_ret;
+        out_cn2.d_filt_slip_dt_E[e] = (out_cn2.eyes_open_gate * out_cn2.raw_optic_slip_E[e] - out_cn2.filt_optic_slip_E[e]) / tau_ret;
+    }
+}
+
+void FixationController::transduceTrigeminalV1SpindleOrgan(
+    const SimTK::State& state,
+    const SimTK::Vec3 fallback_xi_H[2],
+    const SimTK::Vec3 fallback_om_H[2],
+    OculomotorNuclei::TrigeminalV1EomProprioceptionPort& out_cnv1) const
+{
+    // [Compartment 2: Extraocular Muscle Spindles & Ophthalmic Trigeminal Nerve CN V1]
+    // Reads ONLY Mileusnic06Spindle Group Ia & Group II firing rates (imp/s); zero joint coordinate reads.
+    for (int e = 0; e < 2; ++e) {
+        out_cnv1.spindle_valid[e] = false;
+        out_cnv1.decoded_xi_H[e] = fallback_xi_H[e];
+        out_cnv1.decoded_omega_H[e] = fallback_om_H[e];
+    }
+    if (state.getSystemStage() < SimTK::Stage::Dynamics) return;
+
+    for (int e = 0; e < 2; ++e) {
+        const EyePlantCache& ec = eye_cache[e];
+        if (ec.num_muscles < 6) continue;
+        bool has_spindle = false;
+        double dlen_est[6] = {0.0};
+        double dvel_est[6] = {0.0};
+        for (int m = 0; m < 6; ++m) {
+            if (ec.ia_outputs[m] && ec.ii_outputs[m]) {
+                has_spindle = true;
+                const double ia = ec.ia_outputs[m]->getValue(state) - ec.base_ia_rate[m];
+                const double ii = ec.ii_outputs[m]->getValue(state) - ec.base_ii_rate[m];
+                dlen_est[m] = ii / 135.0;
+                dvel_est[m] = (ia - 0.85 * ii) / 65.0;
+            }
+        }
+        if (has_spindle) {
+            SimTK::Vec3 q_sp(0.0), qd_sp(0.0);
+            for (int r = 0; r < 3; ++r) {
+                for (int m = 0; m < 6; ++m) {
+                    q_sp[r]  += ec.decoder_prop[r][m] * dlen_est[m];
+                    qd_sp[r] += ec.decoder_prop[r][m] * dvel_est[m];
+                }
+            }
+            out_cnv1.spindle_valid[e]   = true;
+            out_cnv1.decoded_xi_H[e]    = ec.J_omega_0 * q_sp;
+            out_cnv1.decoded_omega_H[e] = ec.J_omega_0 * qd_sp;
+        }
+    }
+}
+
+void FixationController::evaluateSoaDepthAndVergenceCompartment(
+    double eyes_gate,
+    double burst_env,
+    const SimTK::Vec3 est_gaze_H[2],
+    const OcularHistoryRecord& del_vis,
+    OculomotorNuclei::SupraoculomotorVergenceDepthPort& io_soa) const
+{
+    // [Compartment 4: Midbrain Supraoculomotor Area (SOA) & Pretectal Parallax Depth Circuit]
+    // Infers scalar inverse fixation depth 1/D_hat exclusively from internal binocular gaze-ray
+    // triangulation, delayed CN II optic-flow/otolith motion parallax, and dark context prior.
+    const SimTK::Vec3 g_R = est_gaze_H[0];
+    const SimTK::Vec3 g_L = est_gaze_H[1];
+    io_soa.vergence_angle_rad = std::acos(std::clamp(~g_R * g_L, -1.0, 1.0));
+
+    const SimTK::Vec3 g_cyc = (g_R + g_L).normSqr() > 1e-8 ? SimTK::Vec3((g_R + g_L).normalize()) : primary_gaze_H;
+    const SimTK::Vec3 b_perp_g = interocular_axis_H - (~interocular_axis_H * g_cyc) * g_cyc;
+    const double b_eff = std::max(0.015, interpupillary_distance_m * b_perp_g.norm());
+    const double verg_sin = std::max(0.0, ~(g_L - g_R) * (b_perp_g.normSqr() > 1e-8 ? b_perp_g.normalize() : interocular_axis_H));
+    io_soa.mu_vergence = std::clamp(verg_sin / b_eff, 0.0, 6.5);
+
+    const double mu_prior = 1.0 / std::max(0.15, get_prior_fixation_distance());
+    io_soa.parallax_drive = 0.0;
+    const bool vis_par_ok = (del_vis.valid && del_vis.eyes_open_env > 0.2 && (1.0 - burst_env) > 0.4 && (1.0 - del_vis.sacc_blank) > 0.5);
+    SimTK::Vec3 raw_slip_H_avg(0.0), raw_parallax_basis_H(0.0);
+    if (vis_par_ok) {
+        for (int e = 0; e < 2; ++e) {
+            const SimTK::Vec3 g_del = del_vis.est_R_EH[e] * eye_cache[e].fovea_dir_E;
+            const SimTK::Vec3 v_eye_del = del_vis.head_vel_ret_H + (del_vis.vest_omega_ret_H % eye_cache[e].orbit_pos_H);
+            const SimTK::Vec3 om_tot_del = del_vis.vest_omega_ret_H + del_vis.est_omega_EH_H[e];
+            const SimTK::Vec3 om_perp_del = om_tot_del - (~g_del * om_tot_del) * g_del;
+            const SimTK::Vec3 slip_H = del_vis.est_R_EH[e] * del_vis.ret_slip_E[e];
+            const SimTK::Vec3 trans_slip_obs = slip_H + om_perp_del;
+            const SimTK::Vec3 basis_e = v_eye_del % g_del;
+            raw_slip_H_avg += 0.5 * trans_slip_obs;
+            raw_parallax_basis_H += 0.5 * basis_e;
+        }
+    }
+    constexpr double tau_par_lpf = 0.080;
+    io_soa.d_par_slip_dt  = (raw_slip_H_avg - io_soa.par_slip_H) / tau_par_lpf;
+    io_soa.d_par_basis_dt = (raw_parallax_basis_H - io_soa.par_basis_H) / tau_par_lpf;
+    if (vis_par_ok) {
+        const double b2 = io_soa.par_basis_H.normSqr();
+        if (b2 > 1e-4) {
+            const double pred_err = ~(io_soa.par_slip_H - io_soa.inv_depth_hat * io_soa.par_basis_H) * io_soa.par_basis_H;
+            io_soa.parallax_drive = std::clamp(std::max(0.0, get_w_parallax_depth()) * (pred_err / (b2 + 0.02)), -1.5, 1.5);
+        }
+    }
+    const double tau_d = std::max(0.020, get_tau_depth_est());
+    const double mu_target = eyes_gate * io_soa.mu_vergence + (1.0 - eyes_gate) * mu_prior;
+    io_soa.d_inv_depth_dt = (mu_target - io_soa.inv_depth_hat) / tau_d + eyes_gate * io_soa.parallax_drive;
+    if ((io_soa.inv_depth_hat <= 0.0 && io_soa.d_inv_depth_dt < 0.0) ||
+        (io_soa.inv_depth_hat >= 6.5 && io_soa.d_inv_depth_dt > 0.0)) {
+        io_soa.d_inv_depth_dt = 0.0;
+    }
+}
+
+void FixationController::evaluateSuperiorColliculusOpnCompartment(
+    double tau_vis_s,
+    double tau_sacc_s,
+    double verg_angle_now,
+    const SimTK::Mat33& est_R_HW,
+    const SimTK::Vec3& est_pos_W,
+    double inv_depth_hat,
+    const SimTK::Vec3 ni_xi_H[2],
+    const SimTK::Vec3 pursuit_vel_H[2],
+    const OcularHistoryRecord& del_vis,
+    const OcularHistoryRecord& del_sacc,
+    OculomotorNuclei::SuperiorColliculusOpnPort& io_sc) const
+{
+    // [Compartment 5: Parietal LIP / Superior Colliculus (SC) Spatial Memory & Raphe Interpositus OPNs]
+    // Transports delayed retinal error across tau_visual_delay & tau_saccade_extra_delay using ONLY
+    // internal Mahony SO(3) head-attitude observer history & internal 1/D_hat (Duhamel et al. 1992).
+    const SimTK::Vec3 sag_up_H = (interocular_axis_H % primary_gaze_H).normalize();
+
+    const auto transportDelayedSightlineToNow = [&](
+        const OcularHistoryRecord& del_rec,
+        double tau_del_s,
+        int e_idx) -> SimTK::Vec3
+    {
+        const SimTK::Vec3 u_tgt_del_E = expSO3(del_rec.ret_err_E[e_idx]) * eye_cache[e_idx].fovea_dir_E;
+        const SimTK::Vec3 g_tgt_del_H = del_rec.est_R_EH[e_idx] * u_tgt_del_E;
+        const SimTK::Mat33 dR_H = (~est_R_HW) * del_rec.est_R_HW_ret;
+        const SimTK::Vec3 g_rot_H = dR_H * g_tgt_del_H;
+        const SimTK::Vec3 p_orb_now_W = est_pos_W + est_R_HW * eye_cache[e_idx].orbit_pos_H;
+        const SimTK::Vec3 p_orb_del_W = del_rec.est_pos_W + del_rec.est_R_HW_ret * eye_cache[e_idx].orbit_pos_H;
+        const SimTK::Vec3 dp_orb_H = (~est_R_HW) * (p_orb_now_W - p_orb_del_W);
+        SimTK::Vec3 g_now_H = expSO3(tau_del_s * pursuit_vel_H[e_idx]) * (g_rot_H - inv_depth_hat * dp_orb_H);
+        if (g_now_H.normSqr() > 1e-12) g_now_H = g_now_H.normalize();
+        else g_now_H = primary_gaze_H;
+        return g_now_H;
+    };
+
+    for (int e = 0; e < 2; ++e) {
+        io_sc.des_xi_L2_H[e]  = ni_xi_H[e];
+        io_sc.mot_err_L2_H[e] = SimTK::Vec3(0.0);
+        io_sc.sacc_err_L2_H[e] = SimTK::Vec3(0.0);
+
+        const double temporal_sign = (e == 0) ? -1.0 : +1.0;
+        const double l2_tilt = temporal_sign * get_listing_L2_vergence_tilt() * verg_angle_now;
+        const SimTK::Vec3 p0_L2_H = expSO3(l2_tilt * sag_up_H) * primary_gaze_H;
+        const SimTK::Mat33 R_L2_base = expSO3(geodesicRayRotation(primary_gaze_H, p0_L2_H));
+
+        if (del_vis.valid && del_vis.eyes_open_env > 0.05) {
+            const SimTK::Vec3 g_tgt_now_H = transportDelayedSightlineToNow(del_vis, tau_vis_s, e);
+            const SimTK::Mat33 R_des_H = expSO3(geodesicRayRotation(p0_L2_H, g_tgt_now_H)) * R_L2_base;
+            io_sc.des_xi_L2_H[e] = logSO3(R_des_H);
+            const double vis_sacc_clean = 1.0 - 0.85 * del_vis.sacc_blank;
+            io_sc.mot_err_L2_H[e] = del_vis.eyes_open_env * vis_sacc_clean * (io_sc.des_xi_L2_H[e] - ni_xi_H[e]);
+        }
+
+        if (del_sacc.valid && del_sacc.eyes_open_env > 0.05) {
+            const SimTK::Vec3 g_sacc_now_H = transportDelayedSightlineToNow(del_sacc, tau_sacc_s, e);
+            const SimTK::Mat33 R_sacc_H = expSO3(geodesicRayRotation(p0_L2_H, g_sacc_now_H)) * R_L2_base;
+            const double sacc_frame_clean = 1.0 - smoothstep01((del_sacc.sacc_blank - 0.05) / 0.18);
+            io_sc.sacc_err_L2_H[e] = del_sacc.eyes_open_env * sacc_frame_clean * (logSO3(R_sacc_H) - ni_xi_H[e]);
+        }
+    }
+
+    // Hering's Law Conjugate-Disconjugate Split & Raphe Interpositus OPN Gate
+    io_sc.e_conj_H      = 0.5 * (io_sc.mot_err_L2_H[0] + io_sc.mot_err_L2_H[1]);
+    io_sc.e_verg_H      = io_sc.mot_err_L2_H[0] - io_sc.mot_err_L2_H[1];
+    io_sc.e_sacc_conj_H = 0.5 * (io_sc.sacc_err_L2_H[0] + io_sc.sacc_err_L2_H[1]);
+    const double sacc_mag = io_sc.e_sacc_conj_H.norm();
+    const double dz = std::max(0.002, get_saccade_deadzone_rad());
+    io_sc.opn_release = get_enable_saccades() ? smoothstep01((sacc_mag - dz) / std::max(0.004, 1.5 * dz)) : 0.0;
+    const double tau_burst_gate = (io_sc.opn_release >= io_sc.burst_env) ? 0.004 : 0.045;
+    io_sc.d_burst_env_dt = (io_sc.opn_release - io_sc.burst_env) / tau_burst_gate;
+}
+
+void FixationController::evaluateFlocculusPursuitAndObserverCompartment(
+    double burst_env,
+    double inv_depth_hat,
+    double tau_eff_tot,
+    double alpha_mot,
+    double tau_ret,
+    const SimTK::Vec3 ni_xi_H[2],
+    const OcularHistoryRecord& del_vis,
+    const OcularHistoryRecord& del_prop,
+    OculomotorNuclei::CerebellarFlocculusObserverPort& io_floc,
+    OculomotorNuclei::SupraoculomotorVergenceDepthPort& io_soa,
+    const OculomotorNuclei::SuperiorColliculusOpnPort& sc_port) const
+{
+    // [Compartment 3: Cerebellar Flocculus / Ventral Paraflocculus & Cortical MT/MSTd Pursuit Loop]
+    // 1) Reconstructs smooth-pursuit target velocity in space via corollary discharge (Yasui & Young 1975)
+    //    with Burr, Morrone & Ross (1994) retinal-capture-time saccadic suppression.
+    // 2) Runs internal eye-in-orbit forward plant observer calibrated by delayed CN V1 EOM spindles.
+    const double k_verg = std::max(0.0, get_K_vergence()) * (1.0 + 2.2 * sc_port.opn_release);
+    io_soa.omega_verg_half_H = 0.5 * k_verg * sc_port.e_verg_H;
+
+    const double w_sp = std::max(0.0, get_w_eom_spindle_obs());
+    const double tau_mn_eff = std::max(0.001, get_tau_motoneuron_ode());
+    const double tau_cd_plant = std::clamp(tau_mn_eff + tau_eff_tot + (1.0 - 0.70 * alpha_mot) * 0.012, 0.010, 0.030);
+
+    for (int e = 0; e < 2; ++e) {
+        if (del_vis.valid && del_vis.eyes_open_env > 0.05) {
+            const SimTK::Vec3 g_del_H = del_vis.est_R_EH[e] * eye_cache[e].fovea_dir_E;
+            const SimTK::Vec3 v_eye_del_H = del_vis.head_vel_ret_H + (del_vis.vest_omega_ret_H % eye_cache[e].orbit_pos_H);
+            const SimTK::Vec3 om_tvor_del_H = inv_depth_hat * (v_eye_del_H % g_del_H);
+            const SimTK::Vec3 slip_del_H = del_vis.est_R_EH[e] * del_vis.ret_slip_E[e];
+            const SimTK::Vec3 om_eye_space_perp = (del_vis.vest_omega_ret_H + del_vis.est_omega_EH_H[e])
+                - (~g_del_H * (del_vis.vest_omega_ret_H + del_vis.est_omega_EH_H[e])) * g_del_H;
+            const SimTK::Vec3 tgt_vel_space_H = slip_del_H + om_eye_space_perp - om_tvor_del_H;
+            const double sacc_supp = (1.0 - 0.96 * del_vis.sacc_blank) * (1.0 - 0.90 * burst_env);
+            io_floc.d_pursuit_vel_dt[e] = (sacc_supp * get_K_pursuit() * tgt_vel_space_H - io_floc.pursuit_vel_H[e]) / 0.025;
+        } else {
+            io_floc.d_pursuit_vel_dt[e] = -io_floc.pursuit_vel_H[e] / 0.15;
+        }
+
+        const SimTK::Vec3 prop_xi_err = del_prop.valid ? (del_prop.eom_prop_xi_H[e] - io_floc.est_xi_H[e]) : SimTK::Vec3(0.0);
+        const SimTK::Vec3 xi_rate_obs = (ni_xi_H[e] - io_floc.est_xi_H[e]) / tau_cd_plant + w_sp * prop_xi_err;
+        io_floc.d_est_xi_dt[e]    = xi_rate_obs;
+        const SimTK::Vec3 om_inst_H = dexpSO3(io_floc.est_xi_H[e], xi_rate_obs);
+        io_floc.d_est_omega_dt[e] = (om_inst_H - io_floc.est_omega_H[e]) / tau_ret;
+    }
+}
+
+void FixationController::evaluatePprfRimlfBurstCompartment(
+    const OculomotorNuclei::SuperiorColliculusOpnPort& sc_port,
+    OculomotorNuclei::PprfRimlfBurstGeneratorPort& out_burst) const
+{
+    // [Compartment 6: Pontine PPRF (Horizontal) & Mesencephalic riMLF (Vertical/Torsional) Burst Nuclei]
+    out_burst.omega_burst_conj_H = SimTK::Vec3(0.0);
+    const double sacc_mag = sc_port.e_sacc_conj_H.norm();
+    if (sacc_mag > 1e-8 && sc_port.opn_release > 1e-6) {
+        const double vmax = std::max(0.5, get_saccade_vmax());
+        const double th0  = std::max(0.02, get_saccade_theta0());
+        const double speed = sc_port.opn_release * vmax * (1.0 - std::exp(-sacc_mag / th0));
+        out_burst.omega_burst_conj_H = (speed / sacc_mag) * sc_port.e_sacc_conj_H;
+    }
+    const double k_fov = std::max(0.0, get_K_foveal_pos()) * (1.0 - 0.65 * sc_port.opn_release);
+    out_burst.omega_foveal_conj_H = k_fov * sc_port.e_conj_H;
+}
+
+void FixationController::evaluateVestibularNucleiVorCorCompartment(
+    double tau_eff_tot,
+    double tau_pole_base,
+    double inv_depth_hat,
+    const SimTK::Vec3& vest_avor_H,
+    const SimTK::Vec3& vest_tvor_H,
+    const SimTK::Vec3& hvel_tvor_H,
+    const SimTK::Vec3& neck_cor_H,
+    const SimTK::Vec3& vest_cor_H,
+    const double avor_lead_sv[3],
+    const double tvor_lead_sv[3],
+    const SimTK::Vec3 est_gaze_H[2],
+    const OculomotorNuclei::PprfRimlfBurstGeneratorPort& burst_port,
+    OculomotorNuclei::VestibularNucleiVorCorPort& out_vn) const
+{
+    // [Compartment 7: Medial & Superior Vestibular Nuclei (MVN/SVN) + MLF + Ascending Cervical COR]
+    out_vn.pvp_gate = get_enable_avor_pvp_gating()
+        ? (1.0 / (1.0 + std::pow(burst_port.omega_burst_conj_H.norm() / 2.5, 2)))
+        : 1.0;
+
+    const double td_avor = std::max(0.0, get_tau_avor_delay()) + tau_eff_tot + 0.010;
+    const double td_tvor = std::max(0.0, get_tau_tvor_delay()) + tau_eff_tot + 0.010;
+    const double al_avor = std::clamp(get_alpha_lead_avor(), 0.0, 0.50);
+    const double al_tvor = std::clamp(get_alpha_lead_tvor(), 0.0, 0.50);
+    for (int i = 0; i < 3; ++i) {
+        double tp_a = tau_pole_base, tp_t = tau_pole_base;
+        out_vn.vest_avor_lead_H[i] = evalFractionalLeadScalar(
+            vest_avor_H[i], 0.0, avor_lead_sv[i], td_avor, tau_pole_base, al_avor, tp_a);
+        out_vn.hvel_tvor_lead_H[i] = evalFractionalLeadScalar(
+            hvel_tvor_H[i], 0.0, tvor_lead_sv[i], td_tvor, tau_pole_base, al_tvor, tp_t);
+    }
+
+    const double cor_canal_cancel = std::clamp(get_K_avor(), 0.0, 1.0);
+    out_vn.om_cor_H = -get_K_cor() * (neck_cor_H - cor_canal_cancel * vest_cor_H);
+
+    const double k_vor     = get_K_avor() * out_vn.pvp_gate;
+    const double k_vor_tor = std::clamp(get_avor_torsion_gain(), 0.0, 1.0);
+    const double k_tvor    = get_K_tvor() * out_vn.pvp_gate;
+
+    out_vn.avor_conj_H = SimTK::Vec3(0.0);
+    out_vn.tvor_conj_H = SimTK::Vec3(0.0);
+    for (int e = 0; e < 2; ++e) {
+        const EyePlantCache& ec = eye_cache[e];
+        const SimTK::Vec3 g_e = est_gaze_H[e];
+
+        const SimTK::Vec3 om_vor_full  = -k_vor * out_vn.vest_avor_lead_H;
+        const SimTK::Vec3 om_vor_axial = (~g_e * om_vor_full) * g_e;
+        out_vn.om_avor_H[e] = (om_vor_full - om_vor_axial) + k_vor_tor * om_vor_axial;
+
+        const SimTK::Vec3 v_orbit_H = out_vn.hvel_tvor_lead_H + (vest_tvor_H % ec.orbit_pos_H);
+        out_vn.om_tvor_H[e] = k_tvor * inv_depth_hat * (v_orbit_H % g_e);
+
+        out_vn.avor_conj_H += 0.5 * out_vn.om_avor_H[e];
+        out_vn.tvor_conj_H += 0.5 * out_vn.om_tvor_H[e];
+    }
+}
+
+void FixationController::evaluateNphIncIntegratorCompartment(
+    double eyes_gate,
+    double verg_angle_now,
+    const OculomotorNuclei::CerebellarFlocculusObserverPort& floc_port,
+    const OculomotorNuclei::SupraoculomotorVergenceDepthPort& soa_port,
+    const OculomotorNuclei::PprfRimlfBurstGeneratorPort& burst_port,
+    const OculomotorNuclei::VestibularNucleiVorCorPort& vn_port,
+    OculomotorNuclei::NphIncNeuralIntegratorPort& io_ni) const
+{
+    // [Compartment 8: Nucleus Prepositus Hypoglossi (NPH) & Interstitial Nucleus of Cajal (INC)]
+    // Integrates spatial reflex/pursuit velocities on SO(3), enforces Donders/Listing L2 plane
+    // torsional constraint, and synthesizes Robinson's Pulse + Antagonist-Braking-Slide + Step torque.
+    const double tau_ni = std::max(0.5, get_tau_neural_integrator());
+    const double tau_sl = std::max(0.008, get_tau_slide());
+    const double k_list = std::max(0.0, get_K_listing_plane());
+    const SimTK::Vec3 sag_up_H = (interocular_axis_H % primary_gaze_H).normalize();
+
+    for (int e = 0; e < 2; ++e) {
+        const EyePlantCache& ec = eye_cache[e];
+        const double verg_sign = (e == 0) ? +1.0 : -1.0;
+        const SimTK::Vec3 om_pursuit_e = eyes_gate * floc_port.pursuit_vel_H[e];
+        const SimTK::Vec3 xi_visual_e  = eyes_gate * (
+            burst_port.omega_burst_conj_H + burst_port.omega_foveal_conj_H + verg_sign * soa_port.omega_verg_half_H);
+
+        const double temporal_sign = (e == 0) ? -1.0 : +1.0;
+        const double l2_tilt = temporal_sign * get_listing_L2_vergence_tilt() * verg_angle_now;
+        const SimTK::Vec3 n_L2_H = expSO3(l2_tilt * sag_up_H) * primary_gaze_H;
+        const double listing_viol = ~io_ni.ni_xi_H[e] * n_L2_H;
+        const SimTK::Vec3 xi_listing_restore = -k_list * listing_viol * n_L2_H;
+
+        const SimTK::Vec3 om_spatial_e = vn_port.om_avor_H[e] + vn_port.om_tvor_H[e] + vn_port.om_cor_H + om_pursuit_e;
+        const SimTK::Vec3 xi_dot_cmd = dexpInvSO3(io_ni.ni_xi_H[e], om_spatial_e) + xi_visual_e + xi_listing_restore;
+
+        const double xi_norm = io_ni.ni_xi_H[e].norm();
+        SimTK::Vec3 rom_bleed(0.0);
+        if (xi_norm > 0.68) {
+            rom_bleed = -25.0 * ((xi_norm - 0.68) / xi_norm) * io_ni.ni_xi_H[e];
+        }
+
+        io_ni.d_ni_xi_dt[e]  = xi_dot_cmd - (1.0 / tau_ni) * io_ni.ni_xi_H[e] + rom_bleed;
+        io_ni.omega_cmd_H[e] = dexpSO3(io_ni.ni_xi_H[e], xi_dot_cmd);
+        io_ni.d_slide_dt[e]  = (io_ni.omega_cmd_H[e] - io_ni.slide_H[e]) / tau_sl;
+
+        const double xi2 = io_ni.ni_xi_H[e].normSqr();
+        const SimTK::Vec3 q_ni = ec.J_omega_inv_0 * io_ni.ni_xi_H[e];
+        SimTK::Vec3 tau_quad_q(0.0);
+        for (int k = 0; k < 3; ++k) tau_quad_q += (q_ni[k] * q_ni[k]) * ec.tau_quad_q_cols[k];
+        const SimTK::Vec3 tau_asym_H = (~ec.J_omega_inv_0) * tau_quad_q;
+        const SimTK::Vec3 tau_step = ec.tau_bias_H + 1.00 * ((ec.K_plant_H * io_ni.ni_xi_H[e]) + xi2 * (ec.K_cubic_H * io_ni.ni_xi_H[e]) + tau_asym_H);
+        const SimTK::Vec3 tau_pulse = std::clamp(get_K_ocular_pulse(), 0.40, 1.80) * (ec.B_plant_H * io_ni.omega_cmd_H[e]);
+        const SimTK::Vec3 tau_slide = std::clamp(get_K_ocular_slide(), 0.10, 1.50) * (ec.B_plant_H * (io_ni.omega_cmd_H[e] - io_ni.slide_H[e]));
+        const SimTK::Vec3 tau_damp  = 0.22 * (ec.B_plant_H * (io_ni.omega_cmd_H[e] - floc_port.est_omega_H[e]));
+        io_ni.tau_des_H[e] = tau_step + tau_pulse + tau_slide + tau_damp;
+    }
+}
+
+void FixationController::evaluateOculomotorNuclei346PoolCompartment(
+    double opn_release,
+    double tau_eff_tot,
+    double tau_pole_base,
+    double alpha_mot,
+    double k_fusi,
+    const double mn_u_sv[2][6],
+    const double eom_lead_sv[2][6],
+    const double gdyn_sv[2][6],
+    const double gstat_sv[2][6],
+    const OculomotorNuclei::CerebellarFlocculusObserverPort& floc_port,
+    const OculomotorNuclei::NphIncNeuralIntegratorPort& ni_port,
+    OculomotorNuclei::OculomotorNuclei346PoolPort& out_pool) const
+{
+    // [Compartment 9: Cranial Oculomotor, Trochlear & Abducens Nuclei (CN III, IV, VI)]
+    // Recruits agonist/antagonist EOM pools via QP-free Sherrington reciprocal innervation and
+    // applies fractional burst-tonic motoneuron phase lead before efferent axonal + EMD delay.
+    const double tau_mot_lag = tau_eff_tot + 0.010;
+    for (int e = 0; e < 2; ++e) {
+        const EyePlantCache& ec = eye_cache[e];
+        double u_alloc[6] = {0.0};
+        allocateEyeMuscles(e, floc_port.est_xi_H[e], floc_port.est_omega_H[e], ni_port.tau_des_H[e], opn_release, u_alloc);
+        for (int m = 0; m < 6; ++m) {
+            out_pool.u_mn_target[e][m] = u_alloc[m];
+            const double u0_m = (m < static_cast<int>(ec.u0_tonus.size())) ? ec.u0_tonus[m] : 0.06;
+            const double u_lo = (m < static_cast<int>(ec.u_min.size())) ? ec.u_min[m] : 0.01;
+            double tp_unused = tau_pole_base;
+            const double u_ld = evalFractionalLeadScalar(
+                mn_u_sv[e][m], u0_m, eom_lead_sv[e][m], tau_mot_lag, tau_pole_base, alpha_mot, tp_unused);
+            out_pool.u_efferent_lead[e][m] = std::clamp(u_ld, u_lo, 1.0);
+            out_pool.gamma_dyn_pps[e][m]   = std::clamp(100.0 * k_fusi * gdyn_sv[e][m], 0.0, 100.0);
+            out_pool.gamma_stat_pps[e][m]  = std::clamp(100.0 * k_fusi * gstat_sv[e][m], 0.0, 100.0);
+        }
     }
 }
 
@@ -838,173 +1418,152 @@ void FixationController::evaluateOcularCore(
         noise_bank.ensureCapacity(t_now, get_noise_seed());
     }
 
-    // 1. Read internal brain states (strictly zero simulator ground truth)
-    SimTK::Vec3 ni_xi_H[2], slide_H[2], obs_xi_H[2], obs_om_H[2], ret_err_filt_E[2], ret_slip_filt_E[2], pursuit_vel_H[2];
-    SimTK::Mat33 obs_R_EH[2];
-    SimTK::Vec3 est_gaze_H[2];
+    // Load internal neural state variables into compartment port buffers (strictly zero plant ground truth)
+    OculomotorNuclei::RetinaOpticNerveCnIiPort          cn2_port;
+    OculomotorNuclei::TrigeminalV1EomProprioceptionPort cnv1_port;
+    OculomotorNuclei::CerebellarFlocculusObserverPort   floc_port;
+    OculomotorNuclei::SupraoculomotorVergenceDepthPort  soa_port;
+    OculomotorNuclei::SuperiorColliculusOpnPort         sc_port;
+    OculomotorNuclei::PprfRimlfBurstGeneratorPort       burst_port;
+    OculomotorNuclei::VestibularNucleiVorCorPort        vn_port;
+    OculomotorNuclei::NphIncNeuralIntegratorPort        ni_port;
+    OculomotorNuclei::OculomotorNuclei346PoolPort       pool_port;
+
+    double mn_u_sv[2][6]     = {{0.0}};
+    double eom_lead_sv[2][6] = {{0.0}};
+    double gdyn_sv[2][6]     = {{0.0}};
+    double gstat_sv[2][6]    = {{0.0}};
     for (int e = 0; e < 2; ++e) {
         for (int i = 0; i < 3; ++i) {
-            ni_xi_H[e][i]         = sv_ni_xi[e][i]->getValue(state);
-            slide_H[e][i]         = sv_slide[e][i]->getValue(state);
-            obs_xi_H[e][i]        = sv_obs_xi[e][i]->getValue(state);
-            obs_om_H[e][i]        = sv_obs_om[e][i]->getValue(state);
-            ret_err_filt_E[e][i]  = sv_ret_err_E[e][i]->getValue(state);
-            ret_slip_filt_E[e][i] = sv_ret_slip_E[e][i]->getValue(state);
-            pursuit_vel_H[e][i]   = sv_pursuit_vel_H[e][i]->getValue(state);
+            ni_port.ni_xi_H[e][i]        = sv_ni_xi[e][i]->getValue(state);
+            ni_port.slide_H[e][i]        = sv_slide[e][i]->getValue(state);
+            floc_port.est_xi_H[e][i]     = sv_obs_xi[e][i]->getValue(state);
+            floc_port.est_xi_ret_H[e][i] = sv_obs_xi_ret[e][i]->getValue(state);
+            floc_port.est_omega_H[e][i]  = sv_obs_om[e][i]->getValue(state);
+            floc_port.pursuit_vel_H[e][i] = sv_pursuit_vel_H[e][i]->getValue(state);
         }
-        obs_R_EH[e] = expSO3(obs_xi_H[e]) * eye_cache[e].R_E0_H;
-        est_gaze_H[e] = obs_R_EH[e] * eye_cache[e].fovea_dir_E;
-        if (est_gaze_H[e].normSqr() > 1e-12) est_gaze_H[e] = est_gaze_H[e].normalize();
-    }
-    const double inv_depth_hat = std::clamp(sv_inv_depth->getValue(state), 0.0, 8.0);
-    const double eyes_gate = std::clamp(sv_eyes_gate->getValue(state), 0.0, 1.0);
-    const double burst_env = std::clamp(sv_burst_gate->getValue(state), 0.0, 1.0);
-    const double target_eyes_gate = get_eyes_open() ? 1.0 : 0.0;
-    out_eyes_gate_dot = (target_eyes_gate - eyes_gate) / 0.015;
+        floc_port.est_R_EH[e]     = expSO3(floc_port.est_xi_H[e])     * eye_cache[e].R_E0_H;
+        floc_port.est_ret_R_EH[e] = expSO3(floc_port.est_xi_ret_H[e]) * eye_cache[e].R_E0_H;
+        floc_port.est_gaze_H[e]   = floc_port.est_R_EH[e] * eye_cache[e].fovea_dir_E;
+        if (floc_port.est_gaze_H[e].normSqr() > 1e-12) floc_port.est_gaze_H[e] = floc_port.est_gaze_H[e].normalize();
 
-    // 2. Physical Retinal Photoreceptor & Ganglion Optical Transduction (ONLY produces 2D retinal error & slip!)
-    //    No distance, world pose, or velocity ever leaks out of this optical projection block.
-    const SimTK::Vec3 tgt_world = get_target_location()
-        + (get_target_is_head_relative_offset() ? baseline_cyclopean_world : SimTK::Vec3(0.0));
-    const SimTK::Vec3 v_tgt_world = get_target_velocity_world();
-    const SimTK::Vec3 om_scene_W  = get_visual_scene_omega_world();
-    const SimTK::Vec3 v_scene_W   = get_visual_scene_vel_world();
-
-    SimTK::Vec3 raw_ret_err_E[2]  = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
-    SimTK::Vec3 raw_ret_slip_E[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
-    SimTK::Vec3 raw_vis_up_E[2]   = {SimTK::Vec3(0.0, 1.0, 0.0), SimTK::Vec3(0.0, 1.0, 0.0)};
-
-    if (get_eyes_open()) {
-        for (int e = 0; e < 2; ++e) {
-            const Body& eb = *eye_cache[e].body;
-            const SimTK::Transform X_EW = eb.getTransformInGround(state);
-            const SimTK::Mat33 R_WE = ~X_EW.R().asMat33();
-            const SimTK::Vec3 v_EW = eb.getMobilizedBody().getBodyOriginVelocity(state);
-            const SimTK::Vec3 om_EW = eb.getMobilizedBody().getBodyAngularVelocity(state);
-            const SimTK::Vec3 om_EE = R_WE * om_EW;
-
-            const SimTK::Vec3 r_tgt_W = tgt_world - X_EW.p();
-            const double dist_true = std::max(0.05, r_tgt_W.norm());
-            const SimTK::Vec3 u_tgt_W = r_tgt_W / dist_true;
-            const SimTK::Vec3 u_tgt_E = R_WE * u_tgt_W;
-
-            // 2D foveal retinal position error on S^2 (strictly zero component along line of sight)
-            raw_ret_err_E[e] = geodesicRayRotation(eye_cache[e].fovea_dir_E, u_tgt_E);
-
-            // 2D angular retinal image slip velocity orthogonal to u_tgt_E
-            const SimTK::Vec3 v_rel_W = (v_tgt_world + v_scene_W + (om_scene_W % r_tgt_W)) - v_EW;
-            const SimTK::Vec3 om_trans_E = R_WE * ((u_tgt_W % v_rel_W) / dist_true);
-            const SimTK::Vec3 om_EE_perp = om_EE - (~u_tgt_E * om_EE) * u_tgt_E;
-            raw_ret_slip_E[e] = om_trans_E - om_EE_perp;
-
-            // Peripheral visual horizon / verticality vector rotated by any virtual moving-room tilt rate
-            const SimTK::Vec3 up_scene_W = SimTK::Vec3(0.0, 1.0, 0.0);
-            raw_vis_up_E[e] = R_WE * up_scene_W;
-
-            if (use_noise) {
-                for (int i = 0; i < 3; ++i) {
-                    const double pos_sig = n_scale * std::hypot(0.0006, 0.015 * raw_ret_err_E[e].norm());
-                    const double slp_sig = n_scale * std::hypot(0.0040, 0.030 * raw_ret_slip_E[e].norm());
-                    raw_ret_err_E[e][i]  += pos_sig * noise_bank.eval(t_now, 6 * e + i);
-                    raw_ret_slip_E[e][i] += slp_sig * noise_bank.eval(t_now, 6 * e + 3 + i);
-                }
-                // Keep retinal signals strictly tangent to S^2
-                raw_ret_err_E[e]  -= (~eye_cache[e].fovea_dir_E * raw_ret_err_E[e]) * eye_cache[e].fovea_dir_E;
-                raw_ret_slip_E[e] -= (~u_tgt_E * raw_ret_slip_E[e]) * u_tgt_E;
-            }
+        for (int m = 0; m < 6; ++m) {
+            mn_u_sv[e][m]     = sv_mn_u[e][m]->getValue(state);
+            eom_lead_sv[e][m] = sv_eom_lead[e][m]->getValue(state);
+            gdyn_sv[e][m]     = eye_cache[e].sv_gamma_dyn[m]->getValue(state);
+            gstat_sv[e][m]    = eye_cache[e].sv_gamma_stat[m]->getValue(state);
         }
     }
-
-    const double tau_ret = std::max(0.002, get_tau_retinal_filter());
-    for (int e = 0; e < 2; ++e) {
-        out_ret_err_filt_dot_E[e]  = (eyes_gate * raw_ret_err_E[e]  - ret_err_filt_E[e])  / tau_ret;
-        out_ret_slip_filt_dot_E[e] = (eyes_gate * raw_ret_slip_E[e] - ret_slip_filt_E[e]) / tau_ret;
+    double avor_lead_sv[3] = {0.0}, tvor_lead_sv[3] = {0.0};
+    for (int i = 0; i < 3; ++i) {
+        avor_lead_sv[i] = sv_avor_lead[i]->getValue(state);
+        tvor_lead_sv[i] = sv_tvor_lead[i]->getValue(state);
+        soa_port.par_slip_H[i]  = sv_par_slip[i]->getValue(state);
+        soa_port.par_basis_H[i] = sv_par_basis[i]->getValue(state);
     }
+    soa_port.inv_depth_hat = std::clamp(sv_inv_depth->getValue(state), 0.0, 8.0);
+    sc_port.burst_env      = std::clamp(sv_burst_gate->getValue(state), 0.0, 1.0);
 
-    // 3. Read Biological Vestibular, Observer & Cervical Spindle Streams from HeadNeckNeuralController
-    SimTK::Vec3 vest_omega_H(0.0), neck_omega_H(0.0), head_vel_H(0.0);
+    // 1. Peripheral Sensory Organs: Retina (CN II) & Trigeminal EOM Spindles (CN V1)
+    transduceRetinaCnIiOrgan(state, t_now, use_noise, n_scale, cn2_port);
+    transduceTrigeminalV1SpindleOrgan(state, floc_port.est_xi_H, floc_port.est_omega_H, cnv1_port);
+
+    // 2. Ascending Vestibular (CN VIII), Cerebellar Observer, & Cervical Spindle Streams from Neck Controller
+    SimTK::Vec3 vest_omega_H(0.0), neck_omega_H(0.0), head_vel_H(0.0), est_pos_W(0.0), mahony_rot_vec(0.0);
     SimTK::Mat33 est_R_HW = baseline_R_HW;
     if (hn_mahony_rot_out) {
         try {
-            est_R_HW = expSO3(hn_mahony_rot_out->getValue(state)) * baseline_R_HW;
+            mahony_rot_vec = hn_mahony_rot_out->getValue(state);
+            est_R_HW = expSO3(mahony_rot_vec) * baseline_R_HW;
         } catch (...) {}
+    }
+    if (hn_obs_pos_out) {
+        try { est_pos_W = hn_obs_pos_out->getValue(state); } catch (...) {}
     }
     if (hn_vest_omega_out) {
         try { vest_omega_H = hn_vest_omega_out->getValue(state); } catch (...) {}
     }
     if (hn_neck_omega_out) {
-        try {
-            // HeadNeckNeuralController expresses est_neck_omega in anatomical trunk triad A; map to skull H
-            neck_omega_H = (~baseline_R_TH) * hn_neck_omega_out->getValue(state);
-        } catch (...) {}
+        try { neck_omega_H = (~baseline_R_TH) * hn_neck_omega_out->getValue(state); } catch (...) {}
     }
     if (hn_obs_vel_out) {
-        try {
-            const SimTK::Vec3 v_W = hn_obs_vel_out->getValue(state);
-            head_vel_H = (~est_R_HW) * v_W;
-        } catch (...) {}
+        try { head_vel_H = (~est_R_HW) * hn_obs_vel_out->getValue(state); } catch (...) {}
     }
+    last_vest_omega_H = vest_omega_H;
+    last_head_vel_H = head_vel_H;
+    last_mahony_rot_vec = mahony_rot_vec;
 
-    // 4. Decode Extraocular Muscle Spindle Ia/II Proprioception (Trigeminal V1 -> Flocculus)
-    //    Note: Mileusnic spindle outputs live at Stage::Dynamics; if queried at Velocity we hold delayed history.
-    SimTK::Vec3 eom_prop_xi_H[2] = {obs_xi_H[0], obs_xi_H[1]};
-    SimTK::Vec3 eom_prop_om_H[2] = {obs_om_H[0], obs_om_H[1]};
-    if (state.getSystemStage() >= SimTK::Stage::Dynamics) {
-        for (int e = 0; e < 2; ++e) {
-            const EyePlantCache& ec = eye_cache[e];
-            if (ec.num_muscles < 6) continue;
-            bool has_spindle = false;
-            double dlen_est[6] = {0.0};
-            double dvel_est[6] = {0.0};
-            for (int m = 0; m < 6; ++m) {
-                if (ec.ia_outputs[m] && ec.ii_outputs[m]) {
-                    has_spindle = true;
-                    const double ia = ec.ia_outputs[m]->getValue(state) - ec.base_ia_rate[m];
-                    const double ii = ec.ii_outputs[m]->getValue(state) - ec.base_ii_rate[m];
-                    // Group II tracks static normalized stretch (~135 imp/s per L0); Ia adds velocity sensitivity
-                    dlen_est[m] = ii / 135.0;
-                    dvel_est[m] = (ia - 0.85 * ii) / 65.0;
-                }
-            }
-            if (has_spindle) {
-                SimTK::Vec3 q_sp(0.0), qd_sp(0.0);
-                for (int r = 0; r < 3; ++r) {
-                    for (int m = 0; m < 6; ++m) {
-                        q_sp[r]  += ec.decoder_prop[r][m] * dlen_est[m];
-                        qd_sp[r] += ec.decoder_prop[r][m] * dvel_est[m];
-                    }
-                }
-                eom_prop_xi_H[e] = ec.J_omega_0 * q_sp;
-                eom_prop_om_H[e] = ec.J_omega_0 * qd_sp;
-            }
+    SimTK::Vec3 vest_omega_ret_H(0.0), head_vel_ret_H(0.0), head_rot_ret(0.0);
+    for (int i = 0; i < 3; ++i) {
+        vest_omega_ret_H[i] = sv_vest_ret[i]->getValue(state);
+        head_vel_ret_H[i]   = sv_hvel_ret[i]->getValue(state);
+        head_rot_ret[i]     = sv_head_rot_ret[i]->getValue(state);
+    }
+    const SimTK::Mat33 est_R_HW_ret = expSO3(head_rot_ret) * baseline_R_HW;
+
+    const double tau_ret       = std::max(0.002, get_tau_retinal_filter());
+    const double tau_eff_tot   = std::max(0.0, get_tau_eom_motor_delay()) + std::max(0.0, get_tau_eom_emd());
+    const double tau_pole_base = std::clamp(get_tau_ocular_lead_pole(), 0.0020, 0.0500);
+    const double alpha_mot     = std::clamp(get_alpha_lead_eom_motor(), 0.0, 0.50);
+    const double k_fusi        = get_enable_eom_fusimotor() ? std::clamp(get_K_eom_gamma(), 0.0, 1.0) : 0.0;
+
+    // Pre-compute outgoing CN III/IV/VI efferent lead & fusimotor streams for axonal delay buffer
+    const double tau_mot_lag = tau_eff_tot + 0.010;
+    double cur_motor_comp[2][6] = {{0.0}};
+    double cur_gdyn_pps[2][6]   = {{0.0}};
+    double cur_gstat_pps[2][6]  = {{0.0}};
+    for (int e = 0; e < 2; ++e) {
+        const EyePlantCache& ec = eye_cache[e];
+        for (int m = 0; m < 6; ++m) {
+            const double u0_m = (m < static_cast<int>(ec.u0_tonus.size())) ? ec.u0_tonus[m] : 0.06;
+            const double u_lo = (m < static_cast<int>(ec.u_min.size())) ? ec.u_min[m] : 0.01;
+            double tp_unused = tau_pole_base;
+            const double u_ld = evalFractionalLeadScalar(
+                mn_u_sv[e][m], u0_m, eom_lead_sv[e][m], tau_mot_lag, tau_pole_base, alpha_mot, tp_unused);
+            cur_motor_comp[e][m] = std::clamp(u_ld, u_lo, 1.0);
+            cur_gdyn_pps[e][m]   = std::clamp(100.0 * k_fusi * gdyn_sv[e][m], 0.0, 100.0);
+            cur_gstat_pps[e][m]  = std::clamp(100.0 * k_fusi * gstat_sv[e][m], 0.0, 100.0);
         }
     }
 
-    // Push monotonic history snapshot for axonal/visual delay lines
-    if (history.empty() || t_now > history.back().first + 4.0e-4) {
+    // 3. Push Monotonic Axonal Delay Ring Buffer & Sample Anatomical Tract Delays
+    if (history.empty() || t_now > history.back().first + 3.5e-4) {
         OcularHistoryRecord rec;
         rec.valid = true;
         for (int e = 0; e < 2; ++e) {
-            rec.ret_err_E[e]      = ret_err_filt_E[e];
-            rec.ret_slip_E[e]     = ret_slip_filt_E[e];
-            rec.vis_up_E[e]       = raw_vis_up_E[e];
-            rec.est_R_EH[e]       = obs_R_EH[e];
-            rec.est_omega_EH_H[e] = obs_om_H[e];
-            rec.eom_prop_xi_H[e]  = eom_prop_xi_H[e];
-            rec.eom_prop_om_H[e]  = eom_prop_om_H[e];
+            rec.ret_err_E[e]      = cn2_port.filt_foveal_err_E[e];
+            rec.ret_slip_E[e]     = cn2_port.filt_optic_slip_E[e];
+            rec.vis_up_E[e]       = cn2_port.raw_horizon_up_E[e];
+            rec.est_R_EH[e]       = floc_port.est_ret_R_EH[e];
+            rec.est_omega_EH_H[e] = floc_port.est_omega_H[e];
+            rec.eom_prop_xi_H[e]  = cnv1_port.decoded_xi_H[e];
+            rec.eom_prop_om_H[e]  = cnv1_port.decoded_omega_H[e];
+            for (int m = 0; m < 6; ++m) {
+                rec.eom_motor_comp[e][m] = cur_motor_comp[e][m];
+                rec.eom_gdyn_pps[e][m]   = cur_gdyn_pps[e][m];
+                rec.eom_gstat_pps[e][m]  = cur_gstat_pps[e][m];
+            }
         }
-        rec.vest_omega_H  = vest_omega_H;
-        rec.neck_omega_H  = neck_omega_H;
-        rec.head_vel_H    = head_vel_H;
-        rec.eyes_open_env = eyes_gate;
+        rec.est_R_HW         = est_R_HW;
+        rec.est_R_HW_ret     = est_R_HW_ret;
+        rec.est_pos_W        = est_pos_W;
+        rec.vest_omega_H     = vest_omega_H;
+        rec.vest_omega_ret_H = vest_omega_ret_H;
+        rec.neck_omega_H     = neck_omega_H;
+        rec.head_vel_H       = head_vel_H;
+        rec.head_vel_ret_H   = head_vel_ret_H;
+        rec.eyes_open_env = cn2_port.eyes_open_gate;
+        rec.sacc_blank    = sc_port.burst_env;
         history.emplace_back(t_now, rec);
-        while (history.size() > 600 && (t_now - history.front().first) > 0.25) {
+        while (history.size() > 1400 && (t_now - history.front().first) > 0.45) {
             history.pop_front();
         }
     }
 
-    // 5. Sample Axonal & Visual Delay Lines
-    const OcularHistoryRecord del_vis  = sampleHistory(t_now, get_tau_visual_delay());
+    const double tau_vis_s  = std::max(0.0, get_tau_visual_delay());
+    const double tau_sacc_s = tau_vis_s + std::max(0.0, get_tau_saccade_extra_delay());
+    const OcularHistoryRecord del_vis  = sampleHistory(t_now, tau_vis_s);
+    const OcularHistoryRecord del_sacc = sampleHistory(t_now, tau_sacc_s);
     const OcularHistoryRecord del_avor = sampleHistory(t_now, get_tau_avor_delay());
     const OcularHistoryRecord del_tvor = sampleHistory(t_now, get_tau_tvor_delay());
     const OcularHistoryRecord del_cor  = sampleHistory(t_now, get_tau_cor_delay());
@@ -1016,224 +1575,64 @@ void FixationController::evaluateOcularCore(
     const SimTK::Vec3 neck_cor_H  = del_cor.valid  ? del_cor.neck_omega_H  : neck_omega_H;
     const SimTK::Vec3 vest_cor_H  = del_cor.valid  ? del_cor.vest_omega_H  : vest_omega_H;
 
-    // 6. Online Scalar Inverse Fixation-Depth Belief mu_D = 1 / D_hat [m^-1]
-    //    Source A: Binocular Vergence Triangulation from internal gaze rays est_gaze_H[0, 1]
-    const SimTK::Vec3 g_R = est_gaze_H[0];
-    const SimTK::Vec3 g_L = est_gaze_H[1];
-    const SimTK::Vec3 g_cyc = (g_R + g_L).normSqr() > 1e-8 ? SimTK::Vec3((g_R + g_L).normalize()) : primary_gaze_H;
-    // Vergence convergence component in the epipolar plane spanned by interocular_axis_H and g_cyc:
-    // For near target at distance D, right eye (+Z) rotates leftward (+epipolar normal) and left eye (-Z) rotates rightward:
-    // (g_L - g_R) . interocular_axis_H > 0, specifically ~ b_IPD * cos(azimuth) / D!
-    const SimTK::Vec3 b_perp_g = interocular_axis_H - (~interocular_axis_H * g_cyc) * g_cyc;
-    const double b_eff = std::max(0.015, interpupillary_distance_m * b_perp_g.norm());
-    const double verg_sin = std::max(0.0, ~(g_L - g_R) * (b_perp_g.normSqr() > 1e-8 ? b_perp_g.normalize() : interocular_axis_H));
-    const double mu_vergence = std::clamp(verg_sin / b_eff, 0.0, 6.5);
+    // 4. Execute Central Brain Compartments (3..9) — Strictly Sensor-Driven, Zero SimTK::State!
+    evaluateSoaDepthAndVergenceCompartment(
+        cn2_port.eyes_open_gate, sc_port.burst_env, floc_port.est_gaze_H, del_vis, soa_port);
 
-    //    Source B: Prior context tether (dominant in darkness / EC)
-    const double mu_prior = 1.0 / std::max(0.15, get_prior_fixation_distance());
+    evaluateSuperiorColliculusOpnCompartment(
+        tau_vis_s, tau_sacc_s, soa_port.vergence_angle_rad, est_R_HW, est_pos_W,
+        soa_port.inv_depth_hat, ni_port.ni_xi_H, floc_port.pursuit_vel_H, del_vis, del_sacc, sc_port);
 
-    //    Source C: Online Otolith-Optic-Flow Motion Parallax Cross-Calibration (Analysis 4)
-    double parallax_drive = 0.0;
-    if (del_vis.valid && del_vis.eyes_open_env > 0.2 && (1.0 - burst_env) > 0.4) {
-        SimTK::Vec3 slip_H_avg(0.0), parallax_basis_H(0.0);
-        for (int e = 0; e < 2; ++e) {
-            const SimTK::Vec3 g_del = del_vis.est_R_EH[e] * eye_cache[e].fovea_dir_E;
-            const SimTK::Vec3 v_eye_del = del_vis.head_vel_H + (del_vis.vest_omega_H % eye_cache[e].orbit_pos_H);
-            // Expected rotational slip if D -> infinity: -(vest_omega + est_omega_EH)_perp
-            const SimTK::Vec3 om_tot_del = del_vis.vest_omega_H + del_vis.est_omega_EH_H[e];
-            const SimTK::Vec3 om_perp_del = om_tot_del - (~g_del * om_tot_del) * g_del;
-            const SimTK::Vec3 slip_H = del_vis.est_R_EH[e] * del_vis.ret_slip_E[e];
-            const SimTK::Vec3 trans_slip_obs = slip_H + om_perp_del;
-            // Recall translational slip = +mu_D * (v_eye x g)
-            const SimTK::Vec3 basis_e = v_eye_del % g_del;
-            slip_H_avg += 0.5 * trans_slip_obs;
-            parallax_basis_H += 0.5 * basis_e;
-        }
-        const double b2 = parallax_basis_H.normSqr();
-        if (b2 > 1e-4) {
-            const double pred_err = ~(slip_H_avg - inv_depth_hat * parallax_basis_H) * parallax_basis_H;
-            parallax_drive = std::max(0.0, get_w_parallax_depth()) * (pred_err / (b2 + 0.02));
-        }
-    }
-    const double tau_d = std::max(0.020, get_tau_depth_est());
-    const double mu_target = eyes_gate * mu_vergence + (1.0 - eyes_gate) * mu_prior;
-    out_inv_depth_dot = (mu_target - inv_depth_hat) / tau_d + eyes_gate * parallax_drive;
-    if ((inv_depth_hat <= 0.0 && out_inv_depth_dot < 0.0) || (inv_depth_hat >= 6.5 && out_inv_depth_dot > 0.0)) {
-        out_inv_depth_dot = 0.0;
-    }
+    evaluateFlocculusPursuitAndObserverCompartment(
+        sc_port.burst_env, soa_port.inv_depth_hat, tau_eff_tot, alpha_mot, tau_ret,
+        ni_port.ni_xi_H, del_vis, del_prop, floc_port, soa_port, sc_port);
 
-    // 7. Reconstruct Target Direction & Velocity in Skull Frame via Corollary-Discharge Compensation
-    //    (Robinson 1975 Local-Feedback Saccade + Yasui-Young / Robinson 1986 Internal-Feedback Pursuit)
-    SimTK::Vec3 mot_err_L2_H[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
-    SimTK::Vec3 des_xi_L2_H[2]  = {ni_xi_H[0], ni_xi_H[1]};
-    const double verg_angle_now = std::acos(std::clamp(~g_R * g_L, -1.0, 1.0));
-    const SimTK::Vec3 sag_up_H = (interocular_axis_H % primary_gaze_H).normalize();
+    evaluatePprfRimlfBurstCompartment(sc_port, burst_port);
+
+    evaluateVestibularNucleiVorCorCompartment(
+        tau_eff_tot, tau_pole_base, soa_port.inv_depth_hat,
+        vest_avor_H, vest_tvor_H, hvel_tvor_H, neck_cor_H, vest_cor_H,
+        avor_lead_sv, tvor_lead_sv, floc_port.est_gaze_H, burst_port, vn_port);
+
+    evaluateNphIncIntegratorCompartment(
+        cn2_port.eyes_open_gate, soa_port.vergence_angle_rad,
+        floc_port, soa_port, burst_port, vn_port, ni_port);
+
+    evaluateOculomotorNuclei346PoolCompartment(
+        sc_port.opn_release, tau_eff_tot, tau_pole_base, alpha_mot, k_fusi,
+        mn_u_sv, eom_lead_sv, gdyn_sv, gstat_sv, floc_port, ni_port, pool_port);
+
+    // 5. Snapshot All 9 Neuroanatomical Compartment Ports & Export State Derivatives
+    port_cn2_retina_state      = cn2_port;
+    port_cnv1_trigeminal_state = cnv1_port;
+    port_cb_flocculus_state    = floc_port;
+    port_soa_vergence_state    = soa_port;
+    port_sc_opn_state          = sc_port;
+    port_pprf_rimlf_state      = burst_port;
+    port_mvn_svn_state         = vn_port;
+    port_nph_inc_state         = ni_port;
+    port_cn346_pool_state      = pool_port;
 
     for (int e = 0; e < 2; ++e) {
-        // Binocular L2 Listing's plane primary axis: tilts temporally by +/- L2 * vergence_angle
-        // Right eye (e=0, +Z temporal): temporal tilt is -sag_up_H * th_L2; Left eye (e=1, -Z temporal): +sag_up_H * th_L2
-        const double temporal_sign = (e == 0) ? -1.0 : +1.0;
-        const double l2_tilt = temporal_sign * get_listing_L2_vergence_tilt() * verg_angle_now;
-        const SimTK::Vec3 p0_L2_H = expSO3(l2_tilt * sag_up_H) * primary_gaze_H;
-
-        if (del_vis.valid && del_vis.eyes_open_env > 0.05) {
-            // Reconstruct target sightline at (t - tau_vis) in skull frame, then transport across tau_vis
-            const SimTK::Vec3 u_tgt_del_E = expSO3(del_vis.ret_err_E[e]) * eye_cache[e].fovea_dir_E;
-            const SimTK::Vec3 g_tgt_del_H = del_vis.est_R_EH[e] * u_tgt_del_E;
-            const SimTK::Vec3 head_rot_adv = -get_tau_visual_delay() * vest_avor_H + get_tau_visual_delay() * pursuit_vel_H[e];
-            SimTK::Vec3 g_tgt_now_H = expSO3(head_rot_adv) * g_tgt_del_H;
-            if (g_tgt_now_H.normSqr() > 1e-12) g_tgt_now_H = g_tgt_now_H.normalize();
-
-            // Exact Listing's Law (+ L2 vergence plane tilt) desired rotation vector in so(3)
-            const SimTK::Vec3 xi_listing = geodesicRayRotation(p0_L2_H, g_tgt_now_H) + (l2_tilt * primary_gaze_H % p0_L2_H);
-            // Cleaner exact composition on SO(3): R_des = Geodesic(p0_L2 -> g_tgt) * Geodesic(primary_gaze -> p0_L2)
-            const SimTK::Mat33 R_L2_base = expSO3(geodesicRayRotation(primary_gaze_H, p0_L2_H));
-            const SimTK::Mat33 R_des_H   = expSO3(geodesicRayRotation(p0_L2_H, g_tgt_now_H)) * R_L2_base;
-            des_xi_L2_H[e] = logSO3(R_des_H);
-            (void)xi_listing;
-
-            // Instantaneous motor error = desired Listing rotation vector - LIVE corollary-discharge obs_xi_H!
-            mot_err_L2_H[e] = del_vis.eyes_open_env * (des_xi_L2_H[e] - obs_xi_H[e]);
-
-            // Yasui-Young / Robinson corollary-discharge target velocity reconstruction for smooth pursuit:
-            const SimTK::Vec3 g_del_H = del_vis.est_R_EH[e] * eye_cache[e].fovea_dir_E;
-            const SimTK::Vec3 v_eye_del_H = del_vis.head_vel_H + (del_vis.vest_omega_H % eye_cache[e].orbit_pos_H);
-            const SimTK::Vec3 om_tvor_del_H = inv_depth_hat * (v_eye_del_H % g_del_H);
-            const SimTK::Vec3 slip_del_H = del_vis.est_R_EH[e] * del_vis.ret_slip_E[e];
-            const SimTK::Vec3 om_eye_space_perp = (del_vis.vest_omega_H + del_vis.est_omega_EH_H[e])
-                - (~g_del_H * (del_vis.vest_omega_H + del_vis.est_omega_EH_H[e])) * g_del_H;
-            const SimTK::Vec3 tgt_vel_space_H = slip_del_H + om_eye_space_perp - om_tvor_del_H;
-            // Suppress visual motion pursuit transient during mid-flight saccadic bursts (saccadic suppression)
-            const double sacc_supp = 1.0 - 0.85 * burst_env;
-            out_pursuit_vel_dot_H[e] = (sacc_supp * get_K_pursuit() * tgt_vel_space_H - pursuit_vel_H[e]) / 0.025;
-        } else {
-            out_pursuit_vel_dot_H[e] = -pursuit_vel_H[e] / 0.15;
+        out_tau_des_H[e]          = ni_port.tau_des_H[e];
+        out_ni_dot_H[e]           = ni_port.d_ni_xi_dt[e];
+        out_slide_dot_H[e]        = ni_port.d_slide_dt[e];
+        out_obs_xi_dot_H[e]       = floc_port.d_est_xi_dt[e];
+        out_obs_om_dot_H[e]       = floc_port.d_est_omega_dt[e];
+        out_ret_err_filt_dot_E[e] = cn2_port.d_filt_err_dt_E[e];
+        out_ret_slip_filt_dot_E[e] = cn2_port.d_filt_slip_dt_E[e];
+        out_pursuit_vel_dot_H[e]  = floc_port.d_pursuit_vel_dt[e];
+        for (int m = 0; m < 6; ++m) {
+            out_u_target[e][m] = pool_port.u_mn_target[e][m];
         }
     }
+    out_inv_depth_dot  = soa_port.d_inv_depth_dt;
+    out_eyes_gate_dot  = cn2_port.d_eyes_open_gate_dt;
+    out_burst_gate_dot = sc_port.d_burst_env_dt;
 
-    // 8. Hering's Law Conjugate-Disconjugate Split:
-    //    - Conjugate version error -> SC / PPRF / riMLF fast saccadic burst + foveal drift lock
-    //    - Disconjugate disparity error -> SOA binocular vergence velocity
-    const SimTK::Vec3 e_conj_H = 0.5 * (mot_err_L2_H[0] + mot_err_L2_H[1]);
-    const SimTK::Vec3 e_verg_H = mot_err_L2_H[0] - mot_err_L2_H[1];
-    const double conj_mag = e_conj_H.norm();
-    const double dz = std::max(0.002, get_saccade_deadzone_rad());
-    const double opn_release = get_enable_saccades() ? smoothstep01((conj_mag - dz) / std::max(0.004, 1.5 * dz)) : 0.0;
-    out_burst_gate_dot = (opn_release - burst_env) / 0.004;
-
-    SimTK::Vec3 omega_burst_conj_H(0.0);
-    if (conj_mag > 1e-8 && opn_release > 1e-6) {
-        const double vmax = std::max(0.5, get_saccade_vmax());
-        const double th0  = std::max(0.02, get_saccade_theta0());
-        const double speed = opn_release * vmax * (1.0 - std::exp(-conj_mag / th0));
-        omega_burst_conj_H = (speed / conj_mag) * e_conj_H;
-    }
-
-    // Continuous foveal vernier fixation + SOA vergence (with Zee 1992 saccade-facilitated vergence boost!)
-    const double k_fov  = std::max(0.0, get_K_foveal_pos()) * (1.0 - 0.65 * opn_release);
-    const double k_verg = std::max(0.0, get_K_vergence()) * (1.0 + 2.2 * opn_release);
-    const SimTK::Vec3 omega_foveal_conj_H = k_fov * e_conj_H;
-    const SimTK::Vec3 omega_verg_half_H   = 0.5 * k_verg * e_verg_H;
-
-    // 9. Vestibulo-Ocular & Cervico-Ocular Reflexes (aVOR + tVOR + COR)
-    //    Roy & Cullen (2001/2004) PVP gating: active saccadic burst inhibits vestibular PVP neurons
-    const double pvp_gate = get_enable_avor_pvp_gating()
-        ? (1.0 / (1.0 + std::pow(omega_burst_conj_H.norm() / 2.5, 2)))
-        : 1.0;
-
-    // Causal biproper lead on delayed canal omega to compensate fast EOM activation lag
-    SimTK::Vec3 vest_avor_lead_H(0.0);
-    const double tau_lead_vor = std::clamp(get_k_eom_act_lead(), 0.0, 0.020);
-    const double tau_pole_vor = 0.0025;
-    for (int i = 0; i < 3; ++i) {
-        const double xl = sv_avor_lead[i]->getValue(state);
-        vest_avor_lead_H[i] = vest_avor_H[i] + (tau_lead_vor / tau_pole_vor) * (vest_avor_H[i] - xl);
-    }
-
-    // COR acts complementarily when neck spindle rotation diverges from canal sensation (clinical COR + canal washout)
-    const double cor_canal_cancel = std::clamp(get_K_avor(), 0.0, 1.0);
-    const SimTK::Vec3 omega_cor_H = -get_K_cor() * (neck_cor_H - cor_canal_cancel * vest_cor_H);
-    dbg_last_cor_omega_H = omega_cor_H;
-
-    // 10. Combine All Velocity Pathways -> Leaky Brainstem Neural Integrator (NPH/INC) & Pulse-Slide-Step Plant Inverse
-    const double tau_ni    = std::max(0.5, get_tau_neural_integrator());
-    const double tau_sl    = std::max(0.008, get_tau_slide());
-    const double k_list    = std::max(0.0, get_K_listing_plane());
-    const double k_vor     = get_K_avor() * pvp_gate;
-    const double k_vor_tor = std::clamp(get_avor_torsion_gain(), 0.0, 1.0);
-    const double k_tvor    = get_K_tvor() * pvp_gate;
-
-    SimTK::Vec3 avor_avg(0.0), tvor_avg(0.0);
-    for (int e = 0; e < 2; ++e) {
-        const EyePlantCache& ec = eye_cache[e];
-        const SimTK::Vec3 g_e = est_gaze_H[e];
-
-        // 3D aVOR: full counter-rotation orthogonal to sightline + physiological torsional counter-rotation along sightline
-        const SimTK::Vec3 om_vor_full = -k_vor * vest_avor_lead_H;
-        const SimTK::Vec3 om_vor_axial = (~g_e * om_vor_full) * g_e;
-        const SimTK::Vec3 om_avor_e = (om_vor_full - om_vor_axial) + k_vor_tor * om_vor_axial;
-
-        // 3D tVOR: +K_tvor * (1/D_hat) * (v_orbit_H x g_e), including Viirre (1986) orbital lever-arm velocity!
-        const SimTK::Vec3 v_orbit_H = hvel_tvor_H + (vest_tvor_H % ec.orbit_pos_H);
-        const SimTK::Vec3 om_tvor_e = k_tvor * inv_depth_hat * (v_orbit_H % g_e);
-        avor_avg += 0.5 * om_avor_e;
-        tvor_avg += 0.5 * om_tvor_e;
-
-        const double verg_sign = (e == 0) ? +1.0 : -1.0;
-        const SimTK::Vec3 om_pursuit_e = eyes_gate * pursuit_vel_H[e];
-        const SimTK::Vec3 xi_visual_e  = eyes_gate * (
-            omega_burst_conj_H + omega_foveal_conj_H + verg_sign * omega_verg_half_H);
-
-        // Listing's plane torsional restoring drive (orthogonal to L2 plane normal)
-        const double temporal_sign = (e == 0) ? -1.0 : +1.0;
-        const double l2_tilt = temporal_sign * get_listing_L2_vergence_tilt() * verg_angle_now;
-        const SimTK::Vec3 n_L2_H = expSO3(l2_tilt * sag_up_H) * primary_gaze_H;
-        const double listing_viol = ~ni_xi_H[e] * n_L2_H;
-        const SimTK::Vec3 xi_listing_restore = -k_list * listing_viol * n_L2_H;
-
-        // Total desired Lie-algebra rate xi_dot in so(3):
-        // Spatial velocities (VOR/COR/pursuit) map via dexpInvSO3 so dexpSO3 recovers exact spatial velocity!
-        const SimTK::Vec3 om_spatial_e = om_avor_e + om_tvor_e + omega_cor_H + om_pursuit_e;
-        const SimTK::Vec3 xi_dot_cmd = dexpInvSO3(ni_xi_H[e], om_spatial_e) + xi_visual_e + xi_listing_restore;
-
-        // Soft anatomical ROM wall at +/- 40 deg (0.70 rad)
-        const double xi_norm = ni_xi_H[e].norm();
-        SimTK::Vec3 rom_bleed(0.0);
-        if (xi_norm > 0.68) {
-            rom_bleed = -25.0 * ((xi_norm - 0.68) / xi_norm) * ni_xi_H[e];
-        }
-
-        out_ni_dot_H[e] = xi_dot_cmd - (1.0 / tau_ni) * ni_xi_H[e] + rom_bleed;
-
-        // Convert Lie-algebra trajectory rate -> exact half-angle spatial angular velocity omega_cmd_H
-        const SimTK::Vec3 omega_cmd_H = dexpSO3(ni_xi_H[e], xi_dot_cmd);
-
-        // Robinson post-saccadic slide filter state (prevents post-saccadic glissades)
-        out_slide_dot_H[e] = (omega_cmd_H - slide_H[e]) / tau_sl;
-
-        // Covariant Robinson Pulse + Slide + Step Torque Law matched to discovered plant tensors!
-        const double xi2 = ni_xi_H[e].normSqr();
-        const SimTK::Vec3 tau_step  = 1.12 * ((ec.K_plant_H * ni_xi_H[e]) + xi2 * (ec.K_cubic_H * ni_xi_H[e]));
-        const SimTK::Vec3 tau_pulse = 1.08 * (ec.B_plant_H * omega_cmd_H);
-        const SimTK::Vec3 tau_slide = 0.18 * (ec.B_plant_H * (omega_cmd_H - slide_H[e]));
-        const SimTK::Vec3 tau_damp  = 0.20 * (ec.B_plant_H * (omega_cmd_H - obs_om_H[e]));
-        out_tau_des_H[e] = tau_step + tau_pulse + tau_slide + tau_damp;
-
-        // Kinematically Exact Lie-Group Eye-in-Orbit Observer (Brainstem Corollary Discharge + Trigeminal V1 EOM Spindles):
-        // Tracks neural-integrator plant trajectory at 12 ms EOM plant lag + spindle calibration, with obs_om_H
-        // filtered at tau_ret so delayed eye velocity and delayed retinal slip are phase-matched to the millisecond!
-        const SimTK::Vec3 prop_xi_err = del_prop.valid ? (del_prop.eom_prop_xi_H[e] - obs_xi_H[e]) : SimTK::Vec3(0.0);
-        const double w_sp = std::max(0.0, get_w_eom_spindle_obs());
-        const SimTK::Vec3 xi_rate_obs = (ni_xi_H[e] - obs_xi_H[e]) / 0.012 + w_sp * prop_xi_err;
-        out_obs_xi_dot_H[e] = xi_rate_obs;
-        const SimTK::Vec3 om_inst_H = dexpSO3(obs_xi_H[e], xi_rate_obs);
-        out_obs_om_dot_H[e] = (om_inst_H - obs_om_H[e]) / tau_ret;
-
-        // Allocate continuous QP-free extraocular motoneuron excitations in [u_min, 1]
-        allocateEyeMuscles(e, obs_xi_H[e], obs_om_H[e], out_tau_des_H[e], opn_release, out_u_target[e]);
-    }
-    dbg_last_avor_omega_H = avor_avg;
-    dbg_last_tvor_omega_H = tvor_avg;
+    dbg_last_avor_omega_H = vn_port.avor_conj_H;
+    dbg_last_tvor_omega_H = vn_port.tvor_conj_H;
+    dbg_last_cor_omega_H  = vn_port.om_cor_H;
 }
 
 void FixationController::computeStateVariableDerivatives(const SimTK::State& state) const {
@@ -1249,6 +1648,7 @@ void FixationController::computeStateVariableDerivatives(const SimTK::State& sta
                     sv_ni_xi[e][i]         = traverseToStateVariable("ni_xi_" + et + "_" + ax);
                     sv_slide[e][i]         = traverseToStateVariable("slide_" + et + "_" + ax);
                     sv_obs_xi[e][i]        = traverseToStateVariable("obs_xi_" + et + "_" + ax);
+                    sv_obs_xi_ret[e][i]    = traverseToStateVariable("obs_xi_ret_" + et + "_" + ax);
                     sv_obs_om[e][i]        = traverseToStateVariable("obs_om_" + et + "_" + ax);
                     sv_ret_err_E[e][i]     = traverseToStateVariable("ret_err_" + et + "_" + ax);
                     sv_ret_slip_E[e][i]    = traverseToStateVariable("ret_slip_" + et + "_" + ax);
@@ -1258,11 +1658,20 @@ void FixationController::computeStateVariableDerivatives(const SimTK::State& sta
                 eye_cache[e].sv_gamma_stat.assign(6, nullptr);
                 for (int m = 0; m < 6; ++m) {
                     sv_mn_u[e][m] = traverseToStateVariable("mn_u_" + et + "_" + std::to_string(m));
+                    sv_eom_lead[e][m] = traverseToStateVariable("eom_lead_" + et + "_" + std::to_string(m));
                     eye_cache[e].sv_gamma_dyn[m]  = traverseToStateVariable("eom_gdyn_" + et + "_" + std::to_string(m));
                     eye_cache[e].sv_gamma_stat[m] = traverseToStateVariable("eom_gstat_" + et + "_" + std::to_string(m));
                 }
             }
-            for (int i = 0; i < 3; ++i) sv_avor_lead[i] = traverseToStateVariable(std::string("avor_lead_") + kAx[i]);
+            for (int i = 0; i < 3; ++i) {
+                sv_avor_lead[i] = traverseToStateVariable(std::string("avor_lead_") + kAx[i]);
+                sv_tvor_lead[i] = traverseToStateVariable(std::string("tvor_lead_") + kAx[i]);
+                sv_vest_ret[i] = traverseToStateVariable(std::string("vest_ret_") + kAx[i]);
+                sv_hvel_ret[i] = traverseToStateVariable(std::string("hvel_ret_") + kAx[i]);
+                sv_head_rot_ret[i] = traverseToStateVariable(std::string("head_rot_ret_") + kAx[i]);
+                sv_par_slip[i] = traverseToStateVariable(std::string("par_slip_") + kAx[i]);
+                sv_par_basis[i] = traverseToStateVariable(std::string("par_basis_") + kAx[i]);
+            }
             sv_inv_depth  = traverseToStateVariable("est_inv_depth");
             sv_eyes_gate  = traverseToStateVariable("eyes_open_env");
             sv_burst_gate = traverseToStateVariable("saccade_burst_env");
@@ -1272,6 +1681,7 @@ void FixationController::computeStateVariableDerivatives(const SimTK::State& sta
                 sv_ni_xi[e][i]->setDerivative(state, 0.0);
                 sv_slide[e][i]->setDerivative(state, 0.0);
                 sv_obs_xi[e][i]->setDerivative(state, 0.0);
+                sv_obs_xi_ret[e][i]->setDerivative(state, 0.0);
                 sv_obs_om[e][i]->setDerivative(state, 0.0);
                 sv_ret_err_E[e][i]->setDerivative(state, 0.0);
                 sv_ret_slip_E[e][i]->setDerivative(state, 0.0);
@@ -1279,11 +1689,20 @@ void FixationController::computeStateVariableDerivatives(const SimTK::State& sta
             }
             for (int m = 0; m < 6; ++m) {
                 sv_mn_u[e][m]->setDerivative(state, 0.0);
+                sv_eom_lead[e][m]->setDerivative(state, 0.0);
                 eye_cache[e].sv_gamma_dyn[m]->setDerivative(state, 0.0);
                 eye_cache[e].sv_gamma_stat[m]->setDerivative(state, 0.0);
             }
         }
-        for (int i = 0; i < 3; ++i) sv_avor_lead[i]->setDerivative(state, 0.0);
+        for (int i = 0; i < 3; ++i) {
+            sv_avor_lead[i]->setDerivative(state, 0.0);
+            sv_tvor_lead[i]->setDerivative(state, 0.0);
+            sv_vest_ret[i]->setDerivative(state, 0.0);
+            sv_hvel_ret[i]->setDerivative(state, 0.0);
+            sv_head_rot_ret[i]->setDerivative(state, 0.0);
+            sv_par_slip[i]->setDerivative(state, 0.0);
+            sv_par_basis[i]->setDerivative(state, 0.0);
+        }
         sv_inv_depth->setDerivative(state, 0.0);
         sv_eyes_gate->setDerivative(state, 0.0);
         sv_burst_gate->setDerivative(state, 0.0);
@@ -1314,33 +1733,57 @@ void FixationController::computeStateVariableDerivatives(const SimTK::State& sta
 
     const double tau_mn = std::max(0.001, get_tau_motoneuron_ode());
     const bool use_fusi = get_enable_eom_fusimotor();
+    const double tau_eff_tot = std::max(0.0, get_tau_eom_motor_delay()) + std::max(0.0, get_tau_eom_emd());
+    const double tau_pole_base = std::clamp(get_tau_ocular_lead_pole(), 0.0020, 0.0500);
+    const double tp_mot = std::clamp(std::max(tau_pole_base, 0.50 * (tau_eff_tot + 0.010)), 0.0020, 0.1000);
+    const double tau_ret_ode = std::max(0.002, get_tau_retinal_filter());
     for (int e = 0; e < 2; ++e) {
+        const EyePlantCache& ec = eye_cache[e];
         for (int i = 0; i < 3; ++i) {
             sv_ni_xi[e][i]->setDerivative(state, ni_dot_H[e][i]);
             sv_slide[e][i]->setDerivative(state, slide_dot_H[e][i]);
             sv_obs_xi[e][i]->setDerivative(state, obs_xi_dot_H[e][i]);
+            const double xi_cur = sv_obs_xi[e][i]->getValue(state);
+            const double xi_ret = sv_obs_xi_ret[e][i]->getValue(state);
+            sv_obs_xi_ret[e][i]->setDerivative(state, (xi_cur - xi_ret) / tau_ret_ode);
             sv_obs_om[e][i]->setDerivative(state, obs_om_dot_H[e][i]);
             sv_ret_err_E[e][i]->setDerivative(state, ret_err_dot_E[e][i]);
             sv_ret_slip_E[e][i]->setDerivative(state, ret_slip_dot_E[e][i]);
             sv_pursuit_vel_H[e][i]->setDerivative(state, pursuit_dot_H[e][i]);
         }
         for (int m = 0; m < 6; ++m) {
+            const double u0_m = (m < static_cast<int>(ec.u0_tonus.size())) ? ec.u0_tonus[m] : 0.06;
             const double u_curr = sv_mn_u[e][m]->getValue(state);
             sv_mn_u[e][m]->setDerivative(state, (u_target[e][m] - u_curr) / tau_mn);
 
-            const double gd = eye_cache[e].sv_gamma_dyn[m]->getValue(state);
-            const double gs = eye_cache[e].sv_gamma_stat[m]->getValue(state);
+            const double x_ld = sv_eom_lead[e][m]->getValue(state);
+            sv_eom_lead[e][m]->setDerivative(state, ((u_curr - u0_m) - x_ld) / tp_mot);
+
+            const double gd = ec.sv_gamma_dyn[m]->getValue(state);
+            const double gs = ec.sv_gamma_stat[m]->getValue(state);
             const double u_exc = std::max(0.0, u_target[e][m] - 0.02);
-            eye_cache[e].sv_gamma_dyn[m]->setDerivative(state, ((use_fusi ? 0.65 * u_exc : 0.0) - gd) / 0.025);
-            eye_cache[e].sv_gamma_stat[m]->setDerivative(state, ((use_fusi ? 0.80 * u_exc : 0.0) - gs) / 0.035);
+            ec.sv_gamma_dyn[m]->setDerivative(state, ((use_fusi ? (0.25 + 0.75 * u_exc) : 0.0) - gd) / 0.025);
+            ec.sv_gamma_stat[m]->setDerivative(state, ((use_fusi ? (0.15 + 0.85 * u_exc) : 0.0) - gs) / 0.035);
         }
     }
 
     const OcularHistoryRecord del_avor = sampleHistory(state.getTime(), get_tau_avor_delay());
+    const OcularHistoryRecord del_tvor = sampleHistory(state.getTime(), get_tau_tvor_delay());
     const SimTK::Vec3 vest_avor_H = del_avor.valid ? del_avor.vest_omega_H : SimTK::Vec3(0.0);
+    const SimTK::Vec3 hvel_tvor_H = del_tvor.valid ? del_tvor.head_vel_H   : SimTK::Vec3(0.0);
+    const double tp_avor = std::clamp(std::max(tau_pole_base, 0.50 * (std::max(0.0, get_tau_avor_delay()) + tau_eff_tot + 0.010)), 0.0020, 0.1000);
+    const double tp_tvor = std::clamp(std::max(tau_pole_base, 0.50 * (std::max(0.0, get_tau_tvor_delay()) + tau_eff_tot + 0.010)), 0.0020, 0.1000);
     for (int i = 0; i < 3; ++i) {
-        const double xl = sv_avor_lead[i]->getValue(state);
-        sv_avor_lead[i]->setDerivative(state, (vest_avor_H[i] - xl) / 0.0025);
+        const double xl_a = sv_avor_lead[i]->getValue(state);
+        sv_avor_lead[i]->setDerivative(state, (vest_avor_H[i] - xl_a) / tp_avor);
+        const double xl_t = sv_tvor_lead[i]->getValue(state);
+        sv_tvor_lead[i]->setDerivative(state, (hvel_tvor_H[i] - xl_t) / tp_tvor);
+
+        sv_vest_ret[i]->setDerivative(state, (last_vest_omega_H[i] - sv_vest_ret[i]->getValue(state)) / tau_ret_ode);
+        sv_hvel_ret[i]->setDerivative(state, (last_head_vel_H[i] - sv_hvel_ret[i]->getValue(state)) / tau_ret_ode);
+        sv_head_rot_ret[i]->setDerivative(state, (last_mahony_rot_vec[i] - sv_head_rot_ret[i]->getValue(state)) / tau_ret_ode);
+        sv_par_slip[i]->setDerivative(state, port_soa_vergence_state.d_par_slip_dt[i]);
+        sv_par_basis[i]->setDerivative(state, port_soa_vergence_state.d_par_basis_dt[i]);
     }
 
     sv_inv_depth->setDerivative(state, inv_depth_dot);
@@ -1376,26 +1819,54 @@ void FixationController::computeControls(const SimTK::State& state, SimTK::Vecto
     const bool use_mnoise = get_enable_sensor_noise() && (get_noise_scale() > 1e-9);
     const double n_scale  = use_mnoise ? std::max(0.0, get_noise_scale()) : 0.0;
     const double t_now    = state.getTime();
-    const double k_act    = std::clamp(get_k_eom_act_lead() / 0.010, 0.0, 2.5);
+    const double tau_eff_tot = std::max(0.0, get_tau_eom_motor_delay()) + std::max(0.0, get_tau_eom_emd());
+    const double tau_gam_del = std::max(0.0, get_tau_eom_gamma_delay());
+    const double tau_pole_base = std::clamp(get_tau_ocular_lead_pole(), 0.0020, 0.0500);
+    const double alpha_mot = std::clamp(get_alpha_lead_eom_motor(), 0.0, 0.50);
+    const double k_fusi = get_enable_eom_fusimotor() ? std::clamp(get_K_eom_gamma(), 0.0, 1.0) : 0.0;
+
+    const OcularHistoryRecord del_mot = sampleHistory(t_now, tau_eff_tot);
+    const OcularHistoryRecord del_gam = sampleHistory(t_now, tau_gam_del);
 
     for (int e = 0; e < 2; ++e) {
         const EyePlantCache& ec = eye_cache[e];
         for (int m = 0; m < ec.num_muscles; ++m) {
-            const double u_mn = sv_mn_u[e][m]->getValue(state);
-            // Goldfarb / Robinson motoneuron pulse-step inner activation lead compensating EOM tau_act/tau_deact
-            double a_curr = u_mn;
-            try { a_curr = ec.muscles[m]->getActivation(state); } catch (...) {}
-            double u_cmd = u_mn + k_act * (u_target[e][m] - a_curr);
+            const double u0_m = (m < static_cast<int>(ec.u0_tonus.size())) ? ec.u0_tonus[m] : 0.06;
+            double u_cmd = u0_m;
+            if (del_mot.valid) {
+                u_cmd = del_mot.eom_motor_comp[e][m];
+            } else {
+                const double u_mn = sv_mn_u[e][m]->getValue(state);
+                const double x_ld = sv_eom_lead[e][m]->getValue(state);
+                double tp_unused = tau_pole_base;
+                u_cmd = evalFractionalLeadScalar(u_mn, u0_m, x_ld, tau_eff_tot + 0.010, tau_pole_base, alpha_mot, tp_unused);
+            }
+
+            double gd_pps = del_gam.valid
+                ? del_gam.eom_gdyn_pps[e][m]
+                : std::clamp(100.0 * k_fusi * ec.sv_gamma_dyn[m]->getValue(state), 0.0, 100.0);
+            double gs_pps = del_gam.valid
+                ? del_gam.eom_gstat_pps[e][m]
+                : std::clamp(100.0 * k_fusi * ec.sv_gamma_stat[m]->getValue(state), 0.0, 100.0);
 
             if (use_mnoise) {
-                const double sig_m = n_scale * std::hypot(0.0012, 0.025 * u_mn);
+                const double sig_m = n_scale * std::hypot(0.0012, 0.025 * u_cmd);
                 u_cmd += sig_m * noise_bank.eval(t_now, 12 + 6 * e + m);
             }
             u_cmd = std::clamp(u_cmd, ec.u_min[m], 1.0);
 
-            scratch_m_ctrl = 0.0;
-            scratch_m_ctrl[0] = u_cmd;
-            ec.muscles[m]->addInControls(scratch_m_ctrl, controls);
+            const int n_ctrl = ec.muscles[m]->numControls();
+            if (n_ctrl >= 3) {
+                scratch_m_ctrl_3 = 0.0;
+                scratch_m_ctrl_3[0] = u_cmd;
+                scratch_m_ctrl_3[1] = gd_pps;
+                scratch_m_ctrl_3[2] = gs_pps;
+                ec.muscles[m]->addInControls(scratch_m_ctrl_3, controls);
+            } else {
+                scratch_m_ctrl_1 = 0.0;
+                scratch_m_ctrl_1[0] = u_cmd;
+                ec.muscles[m]->addInControls(scratch_m_ctrl_1, controls);
+            }
         }
     }
 }

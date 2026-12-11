@@ -39,9 +39,9 @@ cmake --build HeadNeckNeuralControllerAdaptive_plugin/build --config Release
 C:\Users\User\miniforge3\envs\opensim_env\python.exe unit_tests/run_all.py --workers 8
 C:\Users\User\miniforge3\envs\opensim_env\python.exe unit_tests/test_v2_nuclei_and_tracts.py
 
-# 3. Verify 5-axis optimizer setup on the 20-DOF v2 plant (dry-run)
-C:\Users\User\miniforge3\envs\opensim_env\python.exe scripts/optimize_5axis_bode_local.py `
-  --model-path osim_files/HYOID_HeadNeckNeural_Model_Kuo20DOF_v2.osim --v2-tracts --lit-delays --dry-run
+# 3. Verify 6-mode (5 Bode + Vol3D) converged champion on the 20-DOF v2p4 plant
+C:\Users\User\miniforge3\envs\opensim_env\python.exe tools/audit_literature_bounds.py
+C:\Users\User\miniforge3\envs\opensim_env\python.exe scripts/export_and_plot_6mode_vol6_kuo20.py --champion-json logs/kuo20_v2p4_vol6_champion.json
 
 # 4. Run reusable standalone probes & diagnostics (tools/)
 C:\Users\User\miniforge3\envs\opensim_env\python.exe tools/probe_lit_delays_and_lead.py
@@ -60,8 +60,10 @@ Long-term progression uniting the [**Six-Month PhD Progress Report**](docs/PhD_6
 - [x] **Biological Noise & Physiological Delays:** Validated 9-channel OU + signal-dependent motor noise via 5-seed complex `EnsFRF` (`83/83` TRUBA runs, `0` aborts); exposed all 10 literature-bounded neural delays, electromechanical delay (`tau_emd_s`), and tunable non-aggressive lead compensators (`alpha_lead_*`).
 - [x] **Early Multimodal Sensory Plugins:** Implemented binocular oculomotor & retinal-slip depth fusion (`FixationController_plugin`), bilateral mastoid GVS (`Layer 11`), and binaural HUTUBS SOFA spatial audition (`auditory_plugin`, `Layer 12`).
 
+- [x] **20-DOF `v2p4` Sub-2,800 5-Axis + `Vol3D` 6-Mode Convergence (`125/125` Lit-Compliant):** Converged single-parameter 6-mode champion ([`logs/kuo20_v2p4_vol6_champion.json`](logs/kuo20_v2p4_vol6_champion.json)) achieving `Classic (G+P) < 2,800` across all 5 Bode axes at strict `acc = 1e-4` (`APEO 2,720`, `LatEC 2,412`, `YawMA 2,035`, `PitchMA 2,751`, `RollEC 1,926`; all 5 Total `< 2,720` at `1e-3`) alongside cross-quadrant 3D voluntary tracking (`Vol3D = 1,368`, `OV = 0.0`, White & Panjabi / Ishii intervertebral kinematics verified).
+
 ### Near-Term Milestones (Semester 9 — Active)
-- [ ] **20-DOF v2 Sub-2,800 5-Axis Convergence:** Complete TRUBA joint optimization (`7157399–7157401`) with literature-bounded delays and non-aggressive lead, closing the remaining `APEO`/`YawMA` high-frequency phase gap (`LatEC`, `PitchMA`, `RollEC` already `< 2,800`).
+- [ ] **Binocular Eye Plant & `FixationController` 2.0 m Bode + `Vol3D` Calibration (`eye_controller` branch):** Audit literature-compliant oculomotor delays/gains, evaluate 5-axis perturbation fixation + 3D voluntary head-turn fixation on a `2.0 m` world target, and couple closed-loop visual–vestibular gaze stabilization.
 - [ ] **Systematic Ablation & Virtual Lesion Studies:** Execute the `L0–L5` constructive ladder, `B1–B25` acute clinical/anatomical lesions, and `C1–C4` chronic re-optimized ablations across Bode, voluntary, `2g/3g` sled, and Layer 9 conflict protocols ([`docs/ablation_and_lesion_study_plan.md`](docs/ablation_and_lesion_study_plan.md)).
 - [ ] **Four Zero-Retuning Publication Analyses:** Complete FIM parameter identifiability, held-out human EMG validation (Vasavada 2002 / Blouin 2007 / Siegmund 2003–2007), OOD oblique/lateral/rear sled & `4×` amplitude reweighting, and closed-loop `EO` vs. `EC` visual–depth tests ([`docs/must_have_publication_analyses.md`](docs/must_have_publication_analyses.md)).
 - [ ] **Subject Personalization & Lab Data Fitting:** Scale/personalize models via OpenSim IK/ID + EMG-driven muscle–tendon optimization (NMSM/Moco), and fit GVS/vestibular-illusion & auditory-cue datasets collected in the lab.
