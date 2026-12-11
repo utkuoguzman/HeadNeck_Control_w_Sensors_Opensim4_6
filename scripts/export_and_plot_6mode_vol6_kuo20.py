@@ -591,9 +591,10 @@ def _export_vol3d(args: Tuple[Dict[str, Any], str, str, str]) -> Dict[str, Any]:
     osc_settle_pts = 70.0 * (p2p1**2 + p2p2**2 + p2p3**2) + 1.0 * (om1**2 + om2**2 + om3**2)
     traj_rms = float(np.sqrt(np.mean(np.square(ept_arr[t_arr >= 0.30]))))
     traj_track_pts = 12.0 * (traj_rms**2)
+    hold_sc = m_h1 | m_h2 | m_h3
     s_curve = max(
-        float(np.max(np.abs(np.sum(np.abs(sr_arr), axis=1) - np.abs(np.sum(sr_arr, axis=1))))),
-        float(np.max(np.abs(np.sum(np.abs(sp_arr), axis=1) - np.abs(np.sum(sp_arr, axis=1))))),
+        float(np.max(np.abs(np.sum(np.abs(sr_arr[hold_sc]), axis=1) - np.abs(np.sum(sr_arr[hold_sc], axis=1))))),
+        float(np.max(np.abs(np.sum(np.abs(sp_arr[hold_sc]), axis=1) - np.abs(np.sum(sp_arr[hold_sc], axis=1))))),
     )
     mh_rms = float(np.sqrt(np.mean(np.square(emh_arr[t_arr >= 0.30]))))
     kin_pts = 25.0 * (s_curve**2) + 30.0 * (mh_rms**2)

@@ -4279,14 +4279,25 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
     const double ki_rate = act_tint ? std::max(0.0, get_ki_task()) : 0.0;
 
     const bool is_v2_vol_mode = isV2PlantMode();
+    // Compensate only the gravity-free vertical (yaw) axis where tensor_Kg3 has zero eigenvalue
+    // (keeps Roll & Pitch integral dynamics untouched while eliminating Yaw's 8x integral deficit).
+    SimTK::Mat33 K_task_int = K_task_base;
+    if (is_v2_vol_mode && g_world.norm() > 1e-6) {
+        const SimTK::Vec3 u_g_int = R_WT * (-g_world / g_world.norm());
+        const double k_vert_add = 1.25 * ((tensor_Kdisc3(0, 0) + tensor_Kdisc3(1, 1) + tensor_Kdisc3(2, 2)) / 3.0);
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                K_task_int(r, c) += k_vert_add * u_g_int[r] * u_g_int[c];
+    }
+    const double int_slew_gate = is_v2_vol_mode ? (1.0 - 0.92 * smoothstep01((traj_om.norm() - 0.10) / 0.30)) : 1.0;
     SimTK::Vec3 e_int_vec(0.0);
     for (int i = 0; i < 3; ++i) {
         const double ei = state_variable_rot_err_int[i]->getValue(state);
         e_int_vec[i] = ei;
-        const double k_diag = std::max(is_v2_vol_mode ? 0.25 : 0.5, K_task_base(i, i) * std::max(0.1, ki_rate));
-        const double lim = is_v2_vol_mode ? (2.80 / (k_diag * std::max(0.35, e_eng))) : std::max(0.6, 45.0 / k_diag);
+        const double k_diag = std::max(is_v2_vol_mode ? 0.25 : 0.5, K_task_int(i, i) * std::max(0.1, ki_rate));
+        const double lim = is_v2_vol_mode ? (4.20 / (k_diag * std::max(0.35, e_eng))) : std::max(0.6, 45.0 / k_diag);
         const double same_dir = smoothstep01((ei * e_R[i]) / 1e-4);
-        const double lim_gate = 1.0 - smoothstep01((std::abs(ei) - 0.90 * lim) / std::max(1e-4, 0.10 * lim)) * same_dir;
+        const double lim_gate = int_slew_gate * (1.0 - smoothstep01((std::abs(ei) - 0.90 * lim) / std::max(1e-4, 0.10 * lim)) * same_dir);
         const double bleed = -10.0 * computeSmoothIntegratorExcess(ei, lim)
                            + (is_v2_vol_mode ? (-14.0 * (1.0 - same_dir) * ei) : 0.0);
         const double def = last_qp_torque_deficit[i];
@@ -4311,7 +4322,7 @@ void HeadNeckNeuralController::computeStateVariableDerivatives(const SimTK::Stat
     SimTK::Vec3 tau_vol_unfilt = (act_task && e_eng > 1e-12)
         ? (e_eng * (K_task_eff  * e_R
                   + D_task_eff  * e_w
-                  + ki_rate     * (K_task_base * e_int_vec)
+                  + ki_rate     * (K_task_int * e_int_vec)
                   + tensor_I3   * al_eff
                   + K_task_base * trans_coup)
            + g_eq_ff * tau_grav_ff)
@@ -6390,6 +6401,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
             double ff_lam[32] = {0.0};
             const int n_ff_passes = std::clamp(get_premotor_ff_passes(), 0, 12);
             const double g_uni_ff = std::clamp(get_premotor_unilateral_ff_gain(), 0.0, 1.0);
+            const double sat_leak = is_v2_ctrl ? 0.03 : 0.10;
             const double rho_loop = use_gain_field ? diag_rho_eff : rho;
             relu_min_r_diag = use_gain_field ? gf_min_r_diag : 1e9;
             relu_ov_max_diag = 0.0;
@@ -6430,7 +6442,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
                     }
                     double res_ff[32] = {0.0};
                     for (int r = 0; r < d_cap; ++r) {
-                        res_ff[r] = target_torque_qp[r] - deliv_ff[r] - rho_loop * ff_lam[r] - 0.10 * sat_ff[r];
+                        res_ff[r] = target_torque_qp[r] - deliv_ff[r] - rho_loop * ff_lam[r] - sat_leak * sat_ff[r];
                     }
                     double z_p[32] = {0.0};
                     double rz = 0.0;
@@ -6487,11 +6499,11 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
                             const double r_a = std::max(0.0, ur - u_lo_m);
                             const double r_s = std::max(0.0, ur - 1.0);
                             const double du_m = (u_lo_m + r_a - r_s) - u0_m;
-                            f_a -= q_u * (du_m + 0.10 * r_s);
+                            f_a -= q_u * (du_m + sat_leak * r_s);
                             const bool act = (ur > u_lo_m && ur < 1.0);
                             const bool sat = (ur >= 1.0);
                             if (act || sat) {
-                                fp_a += ((act ? 1.0 : 0.0) + (sat ? 0.10 : 0.0)) * (q_u * qm);
+                                fp_a += ((act ? 1.0 : 0.0) + (sat ? sat_leak : 0.0)) * (q_u * qm);
                             }
                         }
                         if (f_a > 0.0) a_lo = std::max(a_lo, a);
@@ -6549,7 +6561,7 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
             last_qp_max_u = max_u;
             double res_d[32] = {0.0};
             for (int r = 0; r < d_cap; ++r) {
-                res_d[r] = target_torque_qp[r] - deliv_qp_d[r] - rho_loop * lam_tot[r] - 0.10 * sat_torque_d[r];
+                res_d[r] = target_torque_qp[r] - deliv_qp_d[r] - rho_loop * lam_tot[r] - sat_leak * sat_torque_d[r];
             }
             for (int r = 0; r < d_cap; ++r) {
                 double e = 0.0;
@@ -6816,7 +6828,9 @@ void HeadNeckNeuralController::computeControls(const SimTK::State& state, SimTK:
     const bool ren_on  = get_enable_renshaw();
     const bool lig_on  = get_enable_ligament_reflex();
     const double k_gto = gto_on ? (s_spinal_ctrl * std::max(0.0, get_K_gto_ib()) * (1.0 - std::clamp(get_K_gto_vol_suppress(), 0.0, 1.0) * vol_act_gate)) : 0.0;
-    const double k_ren = ren_on ? (s_spinal_ctrl * std::max(0.0, get_K_renshaw())) : 0.0;
+    // Physiological descending corticospinal inhibition of Renshaw recurrent inhibition during strong voluntary effort
+    // (Hultborn & Pierrot-Deseilligny 1979; Katz & Pierrot-Deseilligny 1999); identically 1.0 when urgency == 0.
+    const double k_ren = ren_on ? (s_spinal_ctrl * std::max(0.0, get_K_renshaw()) * (is_v2_ctrl ? (1.0 - 0.85 * vol_act_gate) : 1.0)) : 0.0;
     const double k_lig = lig_on ? (s_spinal_ctrl * std::max(0.0, get_K_lig_protective())) : 0.0;
 
     double lig_st[4] = {0.0};
