@@ -1,732 +1,996 @@
-"""Layer 9 Functional Unit Tests (TDD): 12D Coordinate-Free LIP Adaptive Controller.
+"""Layer 9 Functional Unit Tests: Unified Lesionable 4-Timescale Cerebellar-Brainstem Adaptation.
+
+Proves identical zero-overhead, boolean lesion semantics (master OFF, PF->PC plasticity OFF,
+acute cortical Purkinje output lesion, and slow brainstem MF->VN consolidation) and full
+SO(3)-equivariant 3x3 matrix adaptation on BOTH:
+  - FixationController (Flocculus <-> MVN/SVN, 2 streams = 162 states when ON)
+  - HeadNeckNeuralController (Anterior Vermis <-> Vestibulospinal VN, 3 streams = 243 states when ON)
 
 Blocks:
-  B31 - Zero-RPY / Zero-Freeze-Hack Audit, Exact 12D LIP Superposition & Filtered-X PE Gramian Rank-12
-  B32 - Mode A: 3D so(3) Quadrature Fourier Demodulator & 12x12 Harmonic RLS Convergence
-  B33 - Mode B: Continuous Unfrozen Filtered-X 12x12 RLS, Stability Cone Invariance & Helmet/Fatigue Survival
+  B31 - Unified Property/Output Parity, Zero-State Overhead & Bit-Identical OFF Equivalence (Eye + Neck)
+  B32 - Eye Flocculus <-> MVN Adaptation, Plasticity Lesion & Two-Site Consolidation
+  B33 - Neck Anterior Vermis <-> VN Adaptation, Plasticity Lesion & Two-Site Consolidation
+  B34 - SO(3) 3x3 Matrix Coupling, Neck Gravity-Wrench Cancellation & Geodesic Voluntary Adaptation
 """
 from __future__ import annotations
 
 import math
 import os
 import re
-import sys
 import time
-import xml.etree.ElementTree as ET
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import opensim as osim
 
 from unit_tests.common import (
     BlockReport,
+    CTRL_PATH,
     EYE_COORDS,
+    KUO_MODEL_PATH,
     REPO_ROOT,
     TRUNK_COORDS,
     extract_skull_zxy_deg,
     integrate_and_sample,
+    make_manager,
     make_spline,
     read_out_double,
-    read_out_vec,
     read_out_vec3,
 )
 from util.cmaes_worker_p22 import PER_MUSCLE_72_U0, ensure_libraries_loaded
 
-ADAPTIVE_MODEL_PATH = os.path.join(REPO_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Adaptive.osim")
-ADAPTIVE_CTRL_NAME = "HeadNeckNeuralControllerAdaptive"
-ADAPTIVE_H_PATH = os.path.join(REPO_ROOT, "HeadNeckNeuralControllerAdaptive_plugin", "HeadNeckNeuralControllerAdaptive.h")
-ADAPTIVE_CPP_PATH = os.path.join(REPO_ROOT, "HeadNeckNeuralControllerAdaptive_plugin", "HeadNeckNeuralControllerAdaptive.cpp")
+FIX_CTRL_PATH = "/controllerset/Binocular_Fixation_Controller"
+V2P4_OSIM = os.path.join(REPO_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Kuo20DOF_v2p4.osim")
 
-NOMINAL_THETA_12 = np.array(
-    [1.20, 3.50, 0.80, 0.08, 0.62, 0.06, 0.20, 2.20, 0.15, 0.55, 0.18, 0.22],
-    dtype=float,
+UNIFIED_ADAPT_PROPS = (
+    "enable_cerebellar_adaptation",
+    "enable_cerebellar_plasticity",
+    "enable_cerebellar_output",
+    "enable_brainstem_consolidation",
+    "tau_adapt_eligibility",
+    "tau_adapt_cortex",
+    "tau_adapt_consolidation",
+    "adapt_weight_limit",
+    "adapt_teaching_gain",
+)
+
+UNIFIED_ADAPT_OUTPUTS = (
+    "cb_adapt_w_pc_norm",
+    "cb_adapt_w_bs_norm",
+    "cb_adapt_pc_out",
+    "cb_adapt_bs_out",
+    "cb_adapt_total_out",
+    "cb_adapt_cf_err",
 )
 
 
-def _load_adaptive_plugin() -> None:
-    ensure_libraries_loaded()
-    if sys.platform.startswith("win"):
-        cands = [
-            os.path.join(REPO_ROOT, "HeadNeckNeuralControllerAdaptive_plugin", "build", "Release", "osimHeadNeckNeuralAdaptive.dll"),
-            os.path.join(REPO_ROOT, "osimHeadNeckNeuralAdaptive.dll"),
-        ]
-        for p in cands:
-            if os.path.exists(p):
-                osim.LoadOpenSimLibrary(p)
-                return
+def _set_prop(comp: osim.Component, name: str, val: Any) -> None:
+    prop = comp.updPropertyByName(name)
+    tname = prop.getTypeName()
+    if tname == "bool":
+        osim.PropertyHelper.setValueBool(bool(val), prop)
+    elif tname == "int":
+        osim.PropertyHelper.setValueInt(int(val), prop)
+    elif tname == "double":
+        osim.PropertyHelper.setValueDouble(float(val), prop)
+    elif tname == "string":
+        osim.PropertyHelper.setValueString(str(val), prop)
+    elif "Vec3" in tname:
+        for i in range(3):
+            osim.PropertyHelper.setValueVec3(float(val[i]), prop, i)
     else:
-        cands = [
-            os.path.join(REPO_ROOT, "HeadNeckNeuralControllerAdaptive_plugin", "build", "libosimHeadNeckNeuralAdaptive.so"),
-        ]
-        for p in cands:
-            if os.path.exists(p):
-                handle = osim.LoadOpenSimLibraryExact(p)
-                if not handle:
-                    raise RuntimeError(f"Failed to load OpenSim Linux plugin: {p}")
-                return
-    raise FileNotFoundError("osimHeadNeckNeuralAdaptive plugin binary not found")
+        raise TypeError(f"Unsupported property type '{tname}' for '{name}'")
 
 
-def _apply_adaptive_overrides(ctrl: osim.Controller, overrides: Dict[str, Any]) -> None:
+def _apply_overrides(comp: osim.Component, overrides: Optional[Dict[str, Any]]) -> None:
+    if not overrides:
+        return
     for k, v in overrides.items():
-        if not ctrl.hasProperty(k):
-            raise KeyError(f"Controller missing property '{k}'")
-        prop = ctrl.updPropertyByName(k)
-        ptype = prop.getTypeName()
-        if ptype == "bool":
-            osim.PropertyHelper.setValueBool(bool(v), prop)
-        elif ptype == "int":
-            osim.PropertyHelper.setValueInt(int(v), prop)
-        elif ptype == "string":
-            osim.PropertyHelper.setValueString(str(v), prop)
-        elif ptype == "Vec3":
-            for i in range(3):
-                osim.PropertyHelper.setValueVec3(float(v[i]), prop, i)
-        elif ptype == "double" and isinstance(v, (list, tuple, np.ndarray)):
-            while prop.size() < len(v):
-                osim.PropertyHelper.appendValueDouble(0.0, prop)
-            for i in range(prop.size()):
-                val = float(v[i]) if i < len(v) else 0.0
-                osim.PropertyHelper.setValueDouble(val, prop, i)
-        else:
-            osim.PropertyHelper.setValueDouble(float(v), prop)
+        if not comp.hasProperty(k):
+            raise KeyError(f"{comp.getConcreteClassName()} missing property '{k}'")
+        _set_prop(comp, k, v)
 
 
-def _build_adaptive_isolated(
-    ctrl_overrides: Optional[Dict[str, Any]] = None,
+def _find_ctrls(model: osim.Model) -> Tuple[osim.Controller, Optional[osim.Controller]]:
+    hn, fix = None, None
+    cset = model.updControllerSet()
+    for i in range(cset.getSize()):
+        c = cset.get(i)
+        cls = c.getConcreteClassName()
+        if cls == "HeadNeckNeuralController":
+            hn = c
+        elif cls == "FixationController":
+            fix = c
+    if hn is None:
+        raise RuntimeError("HeadNeckNeuralController not found")
+    return hn, fix
+
+
+def _init_neck_sim(
+    model_path: str,
+    hn_overrides: Optional[Dict[str, Any]] = None,
+    prescribed_waves: Optional[Dict[str, Tuple[np.ndarray, np.ndarray]]] = None,
     extra_setup_fn: Optional[Callable[[osim.Model, osim.Controller], None]] = None,
 ) -> Tuple[osim.Model, osim.Controller, osim.State]:
-    _load_adaptive_plugin()
-    if not os.path.exists(ADAPTIVE_MODEL_PATH):
-        raise FileNotFoundError(f"Missing adaptive model: {ADAPTIVE_MODEL_PATH}")
+    ensure_libraries_loaded()
+    osim.Logger.setLevelString("error")
+    model = osim.Model(model_path)
+    model.setUseVisualizer(False)
+    hn, fix = _find_ctrls(model)
+    if fix is not None:
+        fix.set_enabled(False)
+    _apply_overrides(hn, hn_overrides)
 
-    model = osim.Model(ADAPTIVE_MODEL_PATH)
-    ctrl = None
-    for i in range(model.getControllerSet().getSize()):
-        c = model.updControllerSet().get(i)
-        if c.getConcreteClassName() == "FixationController":
-            c.set_enabled(False)
-        elif c.getConcreteClassName() == ADAPTIVE_CTRL_NAME:
-            ctrl = c
-    if ctrl is None:
-        raise RuntimeError(f"{ADAPTIVE_CTRL_NAME} not found in {ADAPTIVE_MODEL_PATH}")
-
-    if ctrl_overrides:
-        _apply_adaptive_overrides(ctrl, ctrl_overrides)
-
+    cs = model.updCoordinateSet()
+    is_20 = cs.contains("C1_C2_yaw")
     for ec in EYE_COORDS:
-        if model.getCoordinateSet().contains(ec):
-            c = model.updCoordinateSet().get(ec)
+        if cs.contains(ec):
+            c = cs.get(ec)
             c.setDefaultValue(0.0)
             c.setDefaultLocked(True)
 
-    zero_fn = osim.Constant(0.0)
+    zf = osim.Constant(0.0)
     for tc in TRUNK_COORDS:
-        if model.getCoordinateSet().contains(tc):
-            c = model.updCoordinateSet().get(tc)
+        if cs.contains(tc):
+            c = cs.get(tc)
             c.set_locked(False)
             c.setDefaultIsPrescribed(True)
-            c.setPrescribedFunction(zero_fn)
+            if prescribed_waves and tc in prescribed_waves:
+                ts_w, ys_w = prescribed_waves[tc]
+                c.setPrescribedFunction(make_spline(ts_w, ys_w))
+            else:
+                c.setPrescribedFunction(zf)
+
+    if cs.contains("yaw1"):
+        cy = cs.get("yaw1")
+        cy.set_locked(False)
+        cy.setDefaultIsPrescribed(False)
+
+    muscles = model.updMuscles()
+    for mi in range(muscles.getSize()):
+        m = muscles.get(mi)
+        mname = m.getName()
+        if mname.startswith(("r_", "l_")):
+            m.set_appliesForce(False)
+        else:
+            m.set_appliesForce(True)
+            if (not is_20) and (mname in PER_MUSCLE_72_U0) and m.hasProperty("default_activation"):
+                osim.PropertyHelper.setValueDouble(float(PER_MUSCLE_72_U0[mname]), m.updPropertyByName("default_activation"))
 
     if extra_setup_fn is not None:
-        extra_setup_fn(model, ctrl)
+        extra_setup_fn(model, hn)
 
+    k_gdyn = min(max(osim.PropertyHelper.getValueDouble(hn.getPropertyByName("K_gamma_dyn")), 0.0), 1.0)
+    k_gstat = min(max(osim.PropertyHelper.getValueDouble(hn.getPropertyByName("K_gamma_stat")), 0.0), 1.0)
     state = model.initSystem()
-    muscles = model.updMuscles()
-    for i in range(muscles.getSize()):
-        m = muscles.get(i)
-        u0 = PER_MUSCLE_72_U0.get(m.getName(), 0.025)
-        m.setActivation(state, float(u0))
+    if cs.contains("yaw1"):
+        cs.get("yaw1").setIsPrescribed(state, False)
+    if prescribed_waves:
+        for tc in prescribed_waves:
+            cs.get(tc).setSpeedValue(state, 0.0)
+
+    model.realizePosition(state)
+    skull = model.getBodySet().get("skull")
+    q0 = osim.Rotation(skull.getTransformInGround(state).R()).convertRotationToQuaternion()
+    for idx in range(4):
+        model.setStateVariableValue(state, f"{CTRL_PATH}/obs_q{idx}", q0.get(idx))
+
+    for mi in range(muscles.getSize()):
+        mu = muscles.get(mi)
+        nm = mu.getName()
+        if nm.startswith(("r_", "l_")):
+            mu.setAppliesForce(state, False)
+            continue
+        if is_20 and mu.hasProperty("default_activation"):
+            a0 = float(osim.PropertyHelper.getValueDouble(mu.getPropertyByName("default_activation")))
+        else:
+            a0 = float(PER_MUSCLE_72_U0.get(nm, 0.030))
+        mu.setActivation(state, a0)
+        gd0 = 100.0 * k_gdyn * (0.25 + 0.75 * a0)
+        gs0 = 100.0 * k_gstat * a0
+        fd0 = (gd0 * gd0) / (gd0 * gd0 + 3600.0)
+        fs0 = (gs0 * gs0) / (gs0 * gs0 + 3600.0)
+        mu.setStateVariableValue(state, "spindle/dynamic_activation", fd0)
+        mu.setStateVariableValue(state, "spindle/static_activation", fs0)
+        model.setStateVariableValue(state, f"{CTRL_PATH}/sp_fdyn_{nm}", fd0)
+        model.setStateVariableValue(state, f"{CTRL_PATH}/sp_fstat_{nm}", fs0)
+
     model.equilibrateMuscles(state)
-    return model, ctrl, state
+    model.realizeDynamics(state)
+    return model, hn, state
 
 
-def _prescribe_trunk_waves(
+def _init_eye_sim(
+    fix_overrides: Optional[Dict[str, Any]] = None,
+    prescribed_waves: Optional[Dict[str, Tuple[np.ndarray, np.ndarray]]] = None,
+    model_path: str = KUO_MODEL_PATH,
+) -> Tuple[osim.Model, osim.Controller, osim.State]:
+    from unit_tests.test_layer10_oculomotor import _init_ocular_model
+    model, state, fix_ctrl, _hn = _init_ocular_model(
+        lock_neck=True,
+        enable_hn_ctrl=True,
+        enable_fix_ctrl=True,
+        fix_overrides=fix_overrides,
+        prescribed_splines=prescribed_waves,
+        model_path=model_path,
+    )
+    return model, fix_ctrl, state
+
+
+def _eye_slip_dps(model: osim.Model, state: osim.State, body_name: str = "r_eye") -> float:
+    model.realizeVelocity(state)
+    eb = model.getBodySet().get(body_name)
+    R = eb.getTransformInGround(state).R()
+    g = R.multiply(osim.Vec3(1.0, 0.0, 0.0))
+    gv = np.array([float(g.get(0)), float(g.get(1)), float(g.get(2))], dtype=float)
+    gv /= max(1e-12, float(np.linalg.norm(gv)))
+    om = eb.getVelocityInGround(state).get(0)
+    ov = np.array([float(om.get(0)), float(om.get(1)), float(om.get(2))], dtype=float)
+    ov_perp = ov - float(np.dot(gv, ov)) * gv
+    return math.degrees(float(np.linalg.norm(ov_perp)))
+
+
+def _make_manager_keep_time(
     model: osim.Model,
-    ts: np.ndarray,
-    waves: Dict[str, np.ndarray],
-) -> None:
-    cs = model.updCoordinateSet()
-    for cname, ys in waves.items():
-        c = cs.get(cname)
-        c.set_locked(False)
-        c.setDefaultIsPrescribed(True)
-        c.setPrescribedFunction(make_spline(ts, ys))
+    state: osim.State,
+    acc: float = 1e-3,
+    min_step: float = 1e-4,
+    max_step: float = 0.0025,
+) -> osim.Manager:
+    mgr = osim.Manager(model)
+    mgr.setWriteToStorage(False)
+    mgr.setPerformAnalyses(False)
+    mgr.setIntegratorMethod(5)
+    mgr.setIntegratorAccuracy(acc)
+    mgr.setIntegratorMinimumStepSize(min_step)
+    mgr.setIntegratorMaximumStepSize(max_step)
+    mgr.initialize(state)
+    return mgr
 
 
-def test_B31_adaptive_zero_rpy_lip_and_pe() -> BlockReport:
-    """B31: Zero-RPY / Zero-Freeze-Hack audit, exact 12D LIP superposition, and Filtered-X PE rank-12 Gramian."""
+def _sample_fixed_1ms(
+    model: osim.Model,
+    state: osim.State,
+    t_end: float,
+    dt: float,
+    probe_fn: Callable[[float, osim.State], Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    state.setTime(0.0)
+    mgr = _make_manager_keep_time(model, state, acc=1e-1, min_step=0.001, max_step=0.001)
+    model.realizeVelocity(state)
+    samples = [probe_fn(0.0, state)]
+    for tn in np.arange(dt, t_end + 1e-9, dt):
+        state = mgr.integrate(float(tn))
+        model.realizeVelocity(state)
+        samples.append(probe_fn(float(tn), state))
+    return samples
+
+
+def test_B31_unified_audit_zero_overhead_and_off() -> BlockReport:
+    """B31: Unified property/output parity, 0 extra states when OFF, and bit-identical OFF equivalence (Eye + Neck)."""
     t0 = time.time()
     rep = BlockReport(
         block_id="B31",
         layer="adaptive",
-        title="Zero-RPY 12D LIP Superposition & Filtered-X PE Gramian",
-        scenario="Audit adaptive plugin/XML for 0 RPY & 0 freeze/leakage hacks, verify exact 12D LIP linearity at Stage::Velocity, and prove rank-12 Filtered-X Gramian under 3D PE.",
+        title="Unified Cerebellar Adaptation Parity, Zero-State & OFF Equivalence",
+        scenario="Verify 0 RPY, identical 9 properties + 6 outputs on both controllers, 0 cb_* states when OFF, and bit-identical trajectories for master OFF vs plasticity+consolidation OFF.",
     )
     try:
-        # B31.1: Zero RPY + Zero ADAPT_FREEZE_TIME + Zero sigma_leakage + plugin class registration
-        _load_adaptive_plugin()
-        h_txt = open(ADAPTIVE_H_PATH, encoding="utf-8").read()
-        cpp_txt = open(ADAPTIVE_CPP_PATH, encoding="utf-8").read()
-        root = ET.parse(ADAPTIVE_MODEL_PATH).getroot()
-        ctrl_el = root.find(f".//ControllerSet/objects/{ADAPTIVE_CTRL_NAME}")
-        ctrl_xml = ET.tostring(ctrl_el, encoding="unicode") if ctrl_el is not None else ""
+        ensure_libraries_loaded()
+        osim.Logger.setLevelString("error")
 
-        rpy_pat = re.compile(r"(?i)(pitch|yaw|(?<!cont)roll)")
-        hack_pat = re.compile(r"(ADAPT_FREEZE_TIME|sigma_leakage)")
-        rpy_hits = rpy_pat.findall(h_txt) + rpy_pat.findall(cpp_txt) + rpy_pat.findall(ctrl_xml)
-        hack_hits = hack_pat.findall(h_txt) + hack_pat.findall(cpp_txt) + hack_pat.findall(ctrl_xml)
-        inst = osim.OpenSimObject.newInstanceOfType(ADAPTIVE_CTRL_NAME)
-        is_registered = inst is not None and ctrl_el is not None
+        # B31.1: Static Zero-RPY + Legacy Removal + Unified Properties & Outputs
+        fix_files = [
+            os.path.join(REPO_ROOT, "FixationController_plugin", "OculomotorBrainstemNuclei.h"),
+            os.path.join(REPO_ROOT, "FixationController_plugin", "FixationController.h"),
+            os.path.join(REPO_ROOT, "FixationController_plugin", "FixationController.cpp"),
+        ]
+        hn_h = open(os.path.join(REPO_ROOT, "HeadNeckNeuralController_plugin", "HeadNeckNeuralController.h"), encoding="utf-8").read()
+        hn_cpp = open(os.path.join(REPO_ROOT, "HeadNeckNeuralController_plugin", "HeadNeckNeuralController.cpp"), encoding="utf-8").read()
+        fix_txt = "\n".join(open(p, encoding="utf-8").read() for p in fix_files)
+        rpy_pat = re.compile(r"\b(roll|pitch|yaw)\b|_(roll|pitch|yaw)", flags=re.IGNORECASE)
+        fix_rpy = len(rpy_pat.findall(fix_txt))
+        hn_adapt_txt = "\n".join([
+            hn_h.split("Unified Lesionable Cerebellar-Brainstem", 1)[-1],
+            hn_cpp.split("evaluateNeckCerebellarAdaptation", 1)[-1],
+        ])
+        hn_adp_rpy = len(rpy_pat.findall(hn_adapt_txt))
+        legacy_dir_exists = os.path.exists(os.path.join(REPO_ROOT, "HeadNeckNeuralControllerAdaptive_plugin"))
+
+        m_chk = osim.Model(V2P4_OSIM)
+        hn_c, fix_c = _find_ctrls(m_chk)
+        st_chk = m_chk.initSystem()
+        svs = [m_chk.getStateVariableNames().get(i) for i in range(m_chk.getStateVariableNames().getSize())]
+        cb_sv_off = sum(1 for s in svs if "/cb_w_pc_" in s or "/cb_grc_" in s)
+
+        def _has_out(comp: osim.Component, nm: str) -> bool:
+            try:
+                comp.getOutput(nm)
+                return True
+            except Exception:
+                return False
+
+        props_ok = all(hn_c.hasProperty(p) and fix_c.hasProperty(p) for p in UNIFIED_ADAPT_PROPS)
+        outs_ok = all(_has_out(hn_c, o) and _has_out(fix_c, o) for o in UNIFIED_ADAPT_OUTPUTS)
+
+        m_on = osim.Model(V2P4_OSIM)
+        hn_on, fix_on = _find_ctrls(m_on)
+        _set_prop(hn_on, "enable_cerebellar_adaptation", True)
+        _set_prop(fix_on, "enable_cerebellar_adaptation", True)
+        m_on.initSystem()
+        svs_on = set(m_on.getStateVariableNames().get(i) for i in range(m_on.getStateVariableNames().getSize()))
+        mat_states_ok = (
+            (f"{CTRL_PATH}/cb_w_pc_0_0_xy" in svs_on)
+            and (f"{CTRL_PATH}/cb_w_pc_2_0_zy" in svs_on)
+            and (f"{FIX_CTRL_PATH}/cb_w_pc_0_0_xy" in svs_on)
+        )
         rep.add(
-            "B31.1_zero_rpy_and_no_legacy_hacks",
-            "0 RPY matches, 0 ADAPT_FREEZE_TIME/sigma_leakage matches, and HeadNeckNeuralControllerAdaptive registered in XML & DLL",
-            f"rpy_hits={len(rpy_hits)}, hack_hits={len(hack_hits)}, ctrl_xml={ctrl_el is not None}, inst={inst is not None}",
-            len(rpy_hits) == 0 and len(hack_hits) == 0 and is_registered,
+            "B31.1_unified_parity_zero_rpy_zero_states",
+            "0 RPY, no legacy plugin dir, 9 props & 6 outputs, 0 cb_* states when OFF & 3x3 matrix/gravity states when ON",
+            f"fix_rpy={fix_rpy}, hn_adp_rpy={hn_adp_rpy}, legacy_dir={legacy_dir_exists}, props={props_ok}, outs={outs_ok}, cb_sv_off={cb_sv_off}, mat_on={mat_states_ok}",
+            (fix_rpy == 0) and (hn_adp_rpy == 0) and (not legacy_dir_exists) and props_ok and outs_ok and (cb_sv_off == 0) and mat_states_ok,
         )
 
-        # B31.2: Exact 12D LIP superposition with state frozen except adapt_theta_0..11
-        ts_e = np.linspace(0.0, 0.40, 81)
-        win = np.clip(ts_e / 0.15, 0.0, 1.0)
-        win = 0.5 * (1.0 - np.cos(np.pi * win))
-        waves_e = {
-            "gndpitch": 0.06 * win * np.sin(2.0 * np.pi * 1.1 * ts_e),
-            "gndroll":  0.05 * win * np.sin(2.0 * np.pi * 1.5 * ts_e + 0.4),
-            "gndyaw":   0.05 * win * np.sin(2.0 * np.pi * 0.9 * ts_e + 0.9),
+        # B31.2: Neck OFF vs PLASTICITY+CONSOLIDATION OFF bit-identical 0.4s 3D multisine (fixed 1ms step)
+        ts_n = np.linspace(0.0, 0.5, 101)
+        env_n = 0.5 * (1.0 - np.cos(np.pi * np.clip(ts_n / 0.15, 0.0, 1.0)))
+        waves_n = {
+            "gndpitch": (ts_n, env_n * 0.03 * np.sin(2.0 * np.pi * 1.4 * ts_n)),
+            "gndroll":  (ts_n, env_n * 0.025 * np.sin(2.0 * np.pi * 1.9 * ts_n + 0.4)),
+            "gndyaw":   (ts_n, env_n * 0.03 * np.sin(2.0 * np.pi * 1.1 * ts_n + 0.9)),
         }
-        m, ctrl, s0 = _build_adaptive_isolated(
-            ctrl_overrides={"enable_adaptation": False, "use_lip_reflex_law": True, "initial_lip_theta": NOMINAL_THETA_12},
-            extra_setup_fn=lambda mod, _c: _prescribe_trunk_waves(mod, ts_e, waves_e),
+        m_n0, h_n0, s_n0 = _init_neck_sim(
+            KUO_MODEL_PATH,
+            hn_overrides={
+                "urgency": 0.0,
+                "enable_sensor_noise": False,
+                "enable_motor_noise": False,
+                "enable_cerebellar_adaptation": False,
+            },
+            prescribed_waves=waves_n,
         )
-        tr = integrate_and_sample(m, s0, t_end=0.35, dt=0.05, probe_fn=lambda t, s: {"state_copy": osim.State(s)})
-        s_dyn = tr[-1]["state_copy"]
-
-        def eval_lip(theta_vec: np.ndarray) -> np.ndarray:
-            s_loc = osim.State(s_dyn)
-            for idx in range(12):
-                ctrl.setStateVariableValue(s_loc, f"adapt_theta_{idx}", float(theta_vec[idx]))
-            m.realizeVelocity(s_loc)
-            return read_out_vec3(ctrl, "dbg_lip_wrench", s_loc)
-
-        th1 = NOMINAL_THETA_12 * np.array([1.3, 0.7, 1.1, 1.5, 0.8, 1.2, 0.9, 1.4, 0.6, 1.2, 0.8, 1.3])
-        th2 = NOMINAL_THETA_12 * np.array([0.8, 1.4, 0.6, 0.7, 1.3, 0.5, 1.6, 0.7, 1.5, 0.9, 1.4, 0.7])
-        th_mix = 0.4 * th1 + 0.6 * th2
-        w1 = eval_lip(th1)
-        w2 = eval_lip(th2)
-        w_mix = eval_lip(th_mix)
-        sup_err = float(np.max(np.abs(w_mix - (0.4 * w1 + 0.6 * w2))))
+        m_n1, h_n1, s_n1 = _init_neck_sim(
+            KUO_MODEL_PATH,
+            hn_overrides={
+                "urgency": 0.0,
+                "enable_sensor_noise": False,
+                "enable_motor_noise": False,
+                "enable_cerebellar_adaptation": True,
+                "enable_cerebellar_plasticity": False,
+                "enable_brainstem_consolidation": False,
+            },
+            prescribed_waves=waves_n,
+        )
+        sk_n0, sk_n1 = m_n0.getBodySet().get("skull"), m_n1.getBodySet().get("skull")
+        R0_n0 = osim.Rotation(sk_n0.getTransformInGround(s_n0).R())
+        R0_n1 = osim.Rotation(sk_n1.getTransformInGround(s_n1).R())
+        tr_n0 = _sample_fixed_1ms(m_n0, s_n0, t_end=0.40, dt=0.04, probe_fn=lambda t, s: {
+            "att": np.array(extract_skull_zxy_deg(sk_n0, s, R0_n0), dtype=float),
+            "tot": read_out_vec3(h_n0, "cb_adapt_total_out", s),
+        })
+        tr_n1 = _sample_fixed_1ms(m_n1, s_n1, t_end=0.40, dt=0.04, probe_fn=lambda t, s: {
+            "att": np.array(extract_skull_zxy_deg(sk_n1, s, R0_n1), dtype=float),
+            "tot": read_out_vec3(h_n1, "cb_adapt_total_out", s),
+            "wn":  read_out_double(h_n1, "cb_adapt_w_pc_norm", s) + read_out_double(h_n1, "cb_adapt_w_bs_norm", s),
+        })
+        neck_att_diff = max(float(np.max(np.abs(a["att"] - b["att"]))) for a, b in zip(tr_n0, tr_n1))
+        neck_out_max = max(float(np.linalg.norm(b["tot"])) for b in tr_n1)
+        neck_wn_max = max(float(b["wn"]) for b in tr_n1)
         rep.add(
-            "B31.2_exact_lip_superposition",
-            "||tau_LIP(0.4*t1+0.6*t2) - (0.4*tau1+0.6*tau2)||_inf < 1e-9 Nm and ||tau1||_2 > 0.2 Nm",
-            f"superposition_err={sup_err:.3e} Nm, ||w1||={np.linalg.norm(w1):.3f} Nm",
-            sup_err < 1e-9 and float(np.linalg.norm(w1)) > 0.2,
+            "B31.2_neck_off_vs_lesioned_plasticity_equivalence",
+            "max|d_att| < 1e-10 deg and ||w||==0, ||cb_adapt_total_out||==0 across 0.4s 3D perturbation",
+            f"max|d_att|={neck_att_diff:.2e} deg, max||out||={neck_out_max:.2e} Nm, max||w||={neck_wn_max:.2e}",
+            neck_att_diff < 1e-10 and neck_out_max == 0.0 and neck_wn_max == 0.0,
         )
 
-        # B31.3: Rank-12 Filtered-X Gramian under 3D rotational + mild sagittal translational excitation
-        ts_pe = np.linspace(0.0, 4.1, 411)
-        env = 0.5 * (1.0 - np.cos(np.pi * np.clip(ts_pe / 0.25, 0.0, 1.0)))
-        freqs_r = [0.53, 1.13, 2.11, 3.47]
-        gp = env * sum(0.015 * np.sin(2.0 * np.pi * f * ts_pe + 0.3 * i) for i, f in enumerate(freqs_r))
-        gr = env * sum(0.014 * np.sin(2.0 * np.pi * f * ts_pe + 1.1 * i + 0.5) for i, f in enumerate(freqs_r))
-        gy = env * sum(0.016 * np.sin(2.0 * np.pi * f * ts_pe + 2.0 * i + 1.0) for i, f in enumerate(freqs_r))
-        tx = env * (0.005 * np.sin(2.0 * np.pi * 0.79 * ts_pe) + 0.004 * np.sin(2.0 * np.pi * 2.71 * ts_pe + 0.7))
-
-        m_pe, ctrl_pe, s0_pe = _build_adaptive_isolated(
-            ctrl_overrides={"enable_adaptation": False, "use_lip_reflex_law": True, "initial_lip_theta": NOMINAL_THETA_12},
-            extra_setup_fn=lambda mod, _c: _prescribe_trunk_waves(mod, ts_pe, {"gndpitch": gp, "gndroll": gr, "gndyaw": gy, "spine_tx": tx}),
-        )
-        tr_pe = integrate_and_sample(
-            m_pe, s0_pe, t_end=4.0, dt=0.02,
-            probe_fn=lambda t, s: {"t": t, "fx": read_out_vec(ctrl_pe, "dbg_fx_regressor_flat", s)},
-        )
-        H = np.zeros((12, 12), dtype=float)
-        cnt = 0
-        for row in tr_pe:
-            if row["t"] >= 0.6:
-                Phi = row["fx"].reshape((3, 12))
-                H += Phi.T @ Phi
-                cnt += 1
-        H /= max(1, cnt)
-        rank_H = int(np.linalg.matrix_rank(H, tol=1e-7))
-        lam_min = float(np.linalg.eigvalsh(0.5 * (H + H.T)).min())
+        # B31.3: Eye OFF vs PLASTICITY+CONSOLIDATION OFF bit-identical 0.4s 1 Hz yaw (fixed 1ms step)
+        ts_e = np.linspace(0.0, 0.5, 251)
+        yaw_e = np.clip(ts_e / 0.20, 0.0, 1.0) * math.radians(6.0) * np.sin(2.0 * math.pi * 1.0 * ts_e)
+        waves_e = {"gndyaw": (ts_e, yaw_e)}
+        eye_ov0 = {
+            "eyes_open": True, "target_is_head_relative_offset": True, "target_location": (2.0, 0.0, 0.0),
+            "K_avor": 0.50, "K_pursuit": 0.0, "enable_saccades": False, "enable_sensor_noise": False,
+            "enable_cerebellar_adaptation": False,
+        }
+        eye_ov1 = {
+            "eyes_open": True, "target_is_head_relative_offset": True, "target_location": (2.0, 0.0, 0.0),
+            "K_avor": 0.50, "K_pursuit": 0.0, "enable_saccades": False, "enable_sensor_noise": False,
+            "enable_cerebellar_adaptation": True, "enable_cerebellar_plasticity": False, "enable_brainstem_consolidation": False,
+        }
+        m_e0, f_e0, s_e0 = _init_eye_sim(fix_overrides=eye_ov0, prescribed_waves=waves_e, model_path=KUO_MODEL_PATH)
+        m_e1, f_e1, s_e1 = _init_eye_sim(fix_overrides=eye_ov1, prescribed_waves=waves_e, model_path=KUO_MODEL_PATH)
+        tr_e0 = _sample_fixed_1ms(m_e0, s_e0, t_end=0.40, dt=0.04, probe_fn=lambda t, s: {
+            "err": read_out_double(f_e0, "dbg_right_gaze_err_deg", s),
+        })
+        tr_e1 = _sample_fixed_1ms(m_e1, s_e1, t_end=0.40, dt=0.04, probe_fn=lambda t, s: {
+            "err": read_out_double(f_e1, "dbg_right_gaze_err_deg", s),
+            "tot": read_out_vec3(f_e1, "cb_adapt_total_out", s),
+            "wn":  read_out_double(f_e1, "cb_adapt_w_pc_norm", s) + read_out_double(f_e1, "cb_adapt_w_bs_norm", s),
+        })
+        eye_err_diff = max(abs(a["err"] - b["err"]) for a, b in zip(tr_e0, tr_e1))
+        eye_out_max = max(float(np.linalg.norm(b["tot"])) for b in tr_e1)
+        eye_wn_max = max(float(b["wn"]) for b in tr_e1)
         rep.add(
-            "B31.3_12d_filtered_x_gramian_full_rank",
-            "rank(H_fx) == 12 and lambda_min(H_fx) > 1e-5",
-            f"rank={rank_H}/12, lambda_min={lam_min:.3e}",
-            rank_H == 12 and lam_min > 1e-5,
+            "B31.3_eye_off_vs_lesioned_plasticity_equivalence",
+            "max|d_gaze_err| < 1e-10 deg and ||w||==0, ||cb_adapt_total_out||==0 across 0.4s 1 Hz yaw",
+            f"max|d_err|={eye_err_diff:.2e} deg, max||out||={eye_out_max:.2e}, max||w||={eye_wn_max:.2e}",
+            eye_err_diff < 1e-10 and eye_out_max == 0.0 and eye_wn_max == 0.0,
         )
-    except Exception as e:
-        rep.error = str(e)
+    except Exception as exc:
+        rep.error = f"{type(exc).__name__}: {exc}"
     rep.wall_s = time.time() - t0
     return rep
 
 
-def test_B32_mode_a_so3_harmonic_rls() -> BlockReport:
-    """B32: Mode A 3D so(3) quadrature Fourier demodulator & 12x12 Harmonic RLS convergence."""
+def test_B32_eye_flocculus_adaptation_and_lesions() -> BlockReport:
+    """B32: Eye Flocculus <-> MVN adaptation, plasticity OFF lesion, and cortical flocculectomy retention."""
     t0 = time.time()
     rep = BlockReport(
         block_id="B32",
         layer="adaptive",
-        title="Mode A: 3D so(3) Harmonic Demodulator & 12x12 Harmonic RLS",
-        scenario="Verify 6-frequency 3D quadrature demodulator (<0.25 dB, <2.5 deg) and Mode A cyclic 12x12 Harmonic RLS from 0.55x perturbed initial theta.",
+        title="Eye Flocculus <-> MVN Adaptation & Boolean Lesion Proof",
+        scenario="1.0 Hz +/-8 deg head yaw at D=2.0m with K_avor=0.45 hypofunction (OFF vs PLAST_OFF vs ADAPT_ON -> acute CORTEX_LESION).",
     )
     try:
-        from scripts.coord_free_harmonic_rls import demodulate_so3_multisine, run_mode_a_harmonic_calibration
+        ensure_libraries_loaded()
+        osim.Logger.setLevelString("error")
 
-        # B32.1: Synthetic 6-frequency coupled 3D multisine with DC + drift & non-integer window
-        freqs = np.array([0.43, 0.89, 1.41, 2.17, 3.31, 4.63], dtype=float)
-        t = np.linspace(0.0, 6.0, 1201)
-        rng = np.random.default_rng(7)
-        Z_true = (rng.uniform(0.4, 1.2, (len(freqs), 3)) * np.exp(1j * rng.uniform(-np.pi, np.pi, (len(freqs), 3))))
-        y = np.zeros((len(t), 3), dtype=float)
-        for ax in range(3):
-            y[:, ax] = 0.08 * (ax + 1) - 0.015 * t
-            for k, f in enumerate(freqs):
-                w = 2.0 * np.pi * f
-                # Convention: y(t) = Re(Z_k * exp(j*w*t)) = |Z_k| cos(w*t + angle(Z_k))
-                y[:, ax] += np.real(Z_true[k, ax] * np.exp(1j * w * t))
+        ts = np.linspace(0.0, 10.2, 2041)
+        env = np.clip(ts / 0.25, 0.0, 1.0)
+        yaw = env * math.radians(8.0) * np.sin(2.0 * math.pi * 1.0 * ts)
+        waves = {"gndyaw": (ts, yaw)}
 
-        Z_hat = demodulate_so3_multisine(t, y, freqs, t_discard=1.37)
-        db_errs = 20.0 * np.log10(np.abs(Z_hat) / np.abs(Z_true))
-        ang_errs = np.degrees(np.angle(Z_hat / Z_true))
-        max_db = float(np.max(np.abs(db_errs)))
-        max_ang = float(np.max(np.abs(ang_errs)))
+        base_ov = {
+            "eyes_open": True,
+            "target_is_head_relative_offset": True,
+            "target_location": (2.0, 0.0, 0.0),
+            "K_avor": 0.45,
+            "K_tvor": 0.90,
+            "K_pursuit": 0.0,
+            "K_foveal_pos": 1.5,
+            "enable_saccades": False,
+            "enable_sensor_noise": False,
+            "tau_adapt_eligibility": 0.105,
+            "tau_adapt_cortex": 1.5,
+            "tau_adapt_consolidation": 6.0,
+            "adapt_weight_limit": 1.5,
+            "adapt_teaching_gain": 2.0,
+        }
+
+        def run_eye_case(tag: str, overrides: Dict[str, Any], do_lesion_tail: bool = False):
+            ov = dict(base_ov)
+            ov.update(overrides)
+            m, fc, st = _init_eye_sim(fix_overrides=ov, prescribed_waves=waves, model_path=KUO_MODEL_PATH)
+            st.setTime(0.0)
+            mgr = _make_manager_keep_time(m, st, acc=1e-3, min_step=1e-4, max_step=0.0025)
+            t_grid = np.arange(0.05, 8.00 + 1e-9, 0.05)
+            ts_rec, slip_rec, gerr_rec, wpc_rec, wbs_rec, out_rec = [], [], [], [], [], []
+            for tn in t_grid:
+                st = mgr.integrate(float(tn))
+                m.realizeVelocity(st)
+                ts_rec.append(float(tn))
+                slip_rec.append(_eye_slip_dps(m, st, "r_eye"))
+                gerr_rec.append(read_out_double(fc, "dbg_right_gaze_err_deg", st))
+                wpc_rec.append(read_out_double(fc, "cb_adapt_w_pc_norm", st))
+                wbs_rec.append(read_out_double(fc, "cb_adapt_w_bs_norm", st))
+                out_rec.append(float(np.linalg.norm(read_out_vec3(fc, "cb_adapt_total_out", st))))
+
+            lesion_res = None
+            if do_lesion_tail:
+                # Branch two identical continuations from t=8.0s: intact vs acute cortical lesion (enable_cerebellar_output=False)
+                st_8 = osim.State(st)
+                les_rows = {}
+                for btag, out_on in (("intact", True), ("lesion", False)):
+                    st_b = osim.State(st_8)
+                    _apply_overrides(fc, {
+                        "enable_cerebellar_plasticity": False,
+                        "enable_brainstem_consolidation": False,
+                        "enable_cerebellar_output": out_on,
+                    })
+                    m.realizeVelocity(st_b)
+                    pc_norm_0 = float(np.linalg.norm(read_out_vec3(fc, "cb_adapt_pc_out", st_b)))
+                    bs_norm_0 = float(np.linalg.norm(read_out_vec3(fc, "cb_adapt_bs_out", st_b)))
+                    mgr_b = _make_manager_keep_time(m, st_b, acc=1e-3, min_step=1e-4, max_step=0.0025)
+                    t_tail, sl_tail, pc_tail, bs_tail = [], [], [], []
+                    for tn in np.arange(8.05, 10.00 + 1e-9, 0.05):
+                        st_b = mgr_b.integrate(float(tn))
+                        m.realizeVelocity(st_b)
+                        t_tail.append(float(tn))
+                        sl_tail.append(_eye_slip_dps(m, st_b, "r_eye"))
+                        pc_tail.append(float(np.linalg.norm(read_out_vec3(fc, "cb_adapt_pc_out", st_b))))
+                        bs_tail.append(float(np.linalg.norm(read_out_vec3(fc, "cb_adapt_bs_out", st_b))))
+                    t_tail_a = np.asarray(t_tail)
+                    sl_tail_a = np.asarray(sl_tail)
+                    pc_tail_a = np.asarray(pc_tail)
+                    bs_tail_a = np.asarray(bs_tail)
+                    mask_tail = t_tail_a >= 8.5
+                    les_rows[btag] = {
+                        "t": t_tail_a,
+                        "slip": sl_tail_a,
+                        "slip_rms": float(np.sqrt(np.mean(sl_tail_a[mask_tail] ** 2))),
+                        "pc_rms": float(np.sqrt(np.mean(pc_tail_a[mask_tail] ** 2))),
+                        "bs_rms": float(np.sqrt(np.mean(bs_tail_a[mask_tail] ** 2))),
+                        "pc_0": pc_norm_0,
+                        "bs_0": bs_norm_0,
+                    }
+                lesion_res = les_rows
+
+            ts_a = np.asarray(ts_rec)
+            sl_a = np.asarray(slip_rec)
+            ge_a = np.asarray(gerr_rec)
+            early_rms = float(np.sqrt(np.mean(sl_a[(ts_a >= 0.5) & (ts_a <= 1.5)] ** 2)))
+            late_rms = float(np.sqrt(np.mean(sl_a[ts_a >= 6.0] ** 2)))
+            return {
+                "t": ts_a,
+                "slip": sl_a,
+                "gerr": ge_a,
+                "w_pc": np.asarray(wpc_rec),
+                "w_bs": np.asarray(wbs_rec),
+                "out_max": float(np.max(out_rec)),
+                "early_rms": early_rms,
+                "late_rms": late_rms,
+                "lesion": lesion_res,
+            }
+
+        res_off = run_eye_case("OFF", {"enable_cerebellar_adaptation": False})
+        res_pl0 = run_eye_case("PLAST_OFF", {
+            "enable_cerebellar_adaptation": True,
+            "enable_cerebellar_plasticity": False,
+            "enable_brainstem_consolidation": False,
+        })
+        res_on = run_eye_case("ADAPT_ON", {
+            "enable_cerebellar_adaptation": True,
+            "enable_cerebellar_plasticity": True,
+            "enable_cerebellar_output": True,
+            "enable_brainstem_consolidation": True,
+        }, do_lesion_tail=True)
+
+        w_pl0 = float(np.max(res_pl0["w_pc"]) + np.max(res_pl0["w_bs"]))
+        out_pl0 = float(res_pl0["out_max"])
+        d_rms_pl0 = abs(res_pl0["late_rms"] - res_off["late_rms"])
         rep.add(
-            "B32.1_so3_quadrature_demodulator_accuracy",
-            "Max |amp err| < 0.25 dB and max |phase err| < 2.5 deg across 18 3D phasors",
-            f"max_amp_err={max_db:.4f} dB, max_phase_err={max_ang:.3f} deg",
-            max_db < 0.25 and max_ang < 2.5,
+            "B32.1_eye_plasticity_off_boolean_lesion",
+            "||w||==0, ||cb_adapt_total_out||==0 across 8s & |RMS_PLAST_OFF - RMS_OFF| < 0.25 deg/s",
+            f"max||w||={w_pl0:.2e}, max||out||={out_pl0:.2e}, |d_late_rms|={d_rms_pl0:.3f} deg/s",
+            w_pl0 == 0.0 and out_pl0 == 0.0 and d_rms_pl0 < 0.25,
         )
 
-        # B32.2: Closed-loop Mode A 12x12 Harmonic RLS convergence from 0.55x perturbed initial theta
-        theta_init = 0.55 * NOMINAL_THETA_12
-        res_mode_a = run_mode_a_harmonic_calibration(
-            model_builder=_build_adaptive_isolated,
-            theta_target=NOMINAL_THETA_12,
-            theta_init=theta_init,
-            max_iters=4,
-            t_end=3.6,
-            t_discard=1.0,
-        )
-        res_init = float(res_mode_a["res_init"])
-        res_fin = float(res_mode_a["res_final"])
-        cone_m = float(res_mode_a["cone_margin"])
-        drop_pct = 100.0 * (1.0 - res_fin / max(1e-12, res_init))
+        drop_pct = 100.0 * (1.0 - res_on["late_rms"] / max(1e-9, res_off["late_rms"]))
+        w_pc_end = float(res_on["w_pc"][-1])
+        w_bs_end = float(res_on["w_bs"][-1])
         rep.add(
-            "B32.2_12x12_harmonic_rls_convergence",
-            "Complex multisine residual drops > 55% in <= 4 iterations with cone_margin >= 0.0",
-            f"res: {res_init:.4f} -> {res_fin:.4f} (-{drop_pct:.1f}%), cone_margin={cone_m:+.4f}",
-            res_fin < 0.45 * res_init and cone_m >= -1e-6,
+            "B32.2_eye_flocculus_learns_and_cuts_retinal_slip",
+            "ADAPT_ON grows ||w_pc||>0.15, ||w_bs||>0.15 & cuts late [6,8]s retinal slip RMS > 50%",
+            f"slip RMS: OFF={res_off['late_rms']:.2f} -> ADAPT={res_on['late_rms']:.2f} deg/s (-{drop_pct:.1f}%), w_pc={w_pc_end:.3f}, w_bs={w_bs_end:.3f}",
+            w_pc_end > 0.15 and w_bs_end > 0.15 and res_on["late_rms"] < 0.50 * res_off["late_rms"],
         )
-    except Exception as e:
-        rep.error = str(e)
+
+        les = res_on["lesion"]["lesion"]
+        intact = res_on["lesion"]["intact"]
+        rep.add(
+            "B32.3_eye_acute_flocculectomy_preserves_consolidated_mvn",
+            "CORTEX_LESION zeroes pc_out (<1e-12), keeps MVN bs_out (>0.10 rad/s), intact+2 < lesion < OFF-2 deg/s",
+            f"pc_rms={les['pc_rms']:.2e}, bs_rms={les['bs_rms']:.3f} rad/s; tail [8.5,10]s slip RMS: intact={intact['slip_rms']:.2f}, lesion={les['slip_rms']:.2f} vs OFF={res_off['late_rms']:.2f} deg/s",
+            les["pc_rms"] < 1e-12 and les["bs_rms"] > 0.10 and les["slip_rms"] < res_off["late_rms"] - 2.0 and les["slip_rms"] > intact["slip_rms"] + 2.0,
+        )
+
+        # Save trace summary for comparative figure generation
+        os.makedirs(os.path.join(REPO_ROOT, "unit_tests", "results"), exist_ok=True)
+        np.savez(
+            os.path.join(REPO_ROOT, "unit_tests", "results", "eye_adapt_proof.npz"),
+            t=res_on["t"],
+            slip_off=res_off["slip"],
+            slip_pl0=res_pl0["slip"],
+            slip_on=res_on["slip"],
+            w_pc=res_on["w_pc"],
+            w_bs=res_on["w_bs"],
+            t_tail=les["t"],
+            slip_intact_tail=intact["slip"],
+            slip_lesion_tail=les["slip"],
+            t_branch=8.0,
+            pc_intact_rms=intact["pc_rms"],
+            pc_lesion_rms=les["pc_rms"],
+            bs_lesion_rms=les["bs_rms"],
+            slip_off_late=res_off["late_rms"],
+            slip_pl0_late=res_pl0["late_rms"],
+            slip_on_late=res_on["late_rms"],
+            slip_intact_tail_rms=intact["slip_rms"],
+            slip_lesion_tail_rms=les["slip_rms"],
+        )
+    except Exception as exc:
+        rep.error = f"{type(exc).__name__}: {exc}"
     rep.wall_s = time.time() - t0
     return rep
 
 
-def test_B33_mode_b_filtered_x_rls_helmet_fatigue() -> BlockReport:
-    """B33: Mode B online Filtered-X 12x12 RLS, convex upright cone invariance, and +1.5 kg eccentric helmet + 35% fatigue."""
+def test_B33_neck_vermis_adaptation_and_lesions() -> BlockReport:
+    """B33: Neck Anterior Vermis <-> VN adaptation, plasticity OFF lesion, and cortical lesion retention."""
     t0 = time.time()
     rep = BlockReport(
         block_id="B33",
         layer="adaptive",
-        title="Mode B: Filtered-X 12x12 RLS, Stability Cone & Helmet/Fatigue",
-        scenario="Verify 3.5 Hz Filtered-X SPR sign restoration, adversarial stability cone invariance, and continuous adaptation (past t=3s) under +1.5 kg eccentric helmet + 35% fatigue.",
+        title="Neck Anterior Vermis <-> VN Adaptation & Boolean Lesion Proof",
+        scenario="1.0 Hz +/-4 deg sagittal trunk tilt with +1.0 kg helmet & 40% muscle weakness (OFF vs PLAST_OFF vs ADAPT_ON -> acute CORTEX_LESION).",
     )
     try:
-        # B33.1: 3.5 Hz Filtered-X SPR alignment check
-        ts_spr = np.linspace(0.0, 1.7, 341)
-        env_spr = 0.5 * (1.0 - np.cos(np.pi * np.clip(ts_spr / 0.20, 0.0, 1.0)))
-        gp_spr = env_spr * (0.032 * np.sin(2.0 * np.pi * 3.5 * ts_spr))
+        ensure_libraries_loaded()
+        osim.Logger.setLevelString("error")
 
-        def run_spr(theta_vec: np.ndarray):
-            m, ctrl, s0 = _build_adaptive_isolated(
-                ctrl_overrides={"enable_adaptation": False, "use_lip_reflex_law": True, "initial_lip_theta": theta_vec},
-                extra_setup_fn=lambda mod, _c: _prescribe_trunk_waves(mod, ts_spr, {"gndpitch": gp_spr}),
-            )
-            tr = integrate_and_sample(
-                m, s0, t_end=1.6, dt=0.01,
-                probe_fn=lambda t, s: {
-                    "t": t,
-                    "err": read_out_vec3(ctrl, "dbg_adapt_error_vec", s),
-                    "Y": read_out_vec(ctrl, "dbg_raw_regressor_flat", s).reshape((3, 12)),
-                    "Phi": read_out_vec(ctrl, "dbg_fx_regressor_flat", s).reshape((3, 12)),
-                },
-            )
-            return tr
+        ts = np.linspace(0.0, 10.2, 2041)
+        env = 0.5 * (1.0 - np.cos(np.pi * np.clip(ts / 0.30, 0.0, 1.0)))
+        pitch_tr = env * math.radians(4.0) * np.sin(2.0 * math.pi * 1.0 * ts)
+        waves = {"gndpitch": (ts, pitch_tr)}
 
-        th_base = NOMINAL_THETA_12.copy()
-        dth = np.zeros(12, dtype=float)
-        dth[[0, 1, 3, 4, 9, 10, 11]] = 0.45 * th_base[[0, 1, 3, 4, 9, 10, 11]]
-        tr_b = run_spr(th_base)
-        tr_p = run_spr(th_base - dth)
-        raw_dots, fx_dots = [], []
-        for rb, rp in zip(tr_b, tr_p):
-            if rb["t"] >= 0.5:
-                de = rp["err"] - rb["err"]  # response to +dth parameter deficit
-                raw_dots.append(float(np.dot(rp["Y"] @ dth, de)))
-                fx_dots.append(float(np.dot(rp["Phi"] @ dth, de)))
-        raw_in = float(np.mean(raw_dots))
-        fx_in = float(np.mean(fx_dots))
-        rep.add(
-            "B33.1_filtered_x_spr_phase_alignment_3p5hz",
-            "Raw regressor <Y*dth, de> < 0 (3.5 Hz >90 deg lag) while Filtered-X <Phi_f*dth, de> > 0",
-            f"raw_inner={raw_in:+.4e}, fx_inner={fx_in:+.4e}",
-            raw_in < 0.0 and fx_in > 0.0,
-        )
-
-        # B33.2: Convex upright stability cone invariance under adversarial torque & high gain
-        m_c, ctrl_c, s0_c = _build_adaptive_isolated(
-            ctrl_overrides={
-                "enable_adaptation": True,
-                "use_lip_reflex_law": True,
-                "adaptation_gain": 15.0,
-                "commanded_moment_vec": (0.0, 0.0, 4.5),
-                "initial_lip_theta": 0.45 * NOMINAL_THETA_12,
-            }
-        )
-        tr_c = integrate_and_sample(
-            m_c, s0_c, t_end=1.5, dt=0.05,
-            probe_fn=lambda t, s: {"cone": read_out_double(ctrl_c, "dbg_upright_cone_margin", s)},
-        )
-        min_cone = min(row["cone"] for row in tr_c)
-        rep.add(
-            "B33.2_upright_stability_cone_invariance",
-            "min(dbg_upright_cone_margin) >= -1e-5 throughout adversarial disturbance",
-            f"min_cone_margin={min_cone:+.4e}",
-            min_cone >= -1e-5,
-        )
-
-        # B33.3: +1.5 kg eccentric helmet + 35% global muscle fatigue over 8.0s 3D multisine (no freeze at 3s!)
-        ts_hf = np.linspace(0.0, 8.1, 406)
-        env_hf = 0.5 * (1.0 - np.cos(np.pi * np.clip(ts_hf / 0.35, 0.0, 1.0)))
-        fr_hf = [0.35, 0.71, 1.25]
-        waves_hf = {
-            "gndpitch": env_hf * sum(0.024 * np.sin(2.0 * np.pi * f * ts_hf + 0.2 * i) for i, f in enumerate(fr_hf)),
-            "gndroll":  env_hf * sum(0.020 * np.sin(2.0 * np.pi * f * ts_hf + 1.0 * i + 0.6) for i, f in enumerate(fr_hf)),
-            "gndyaw":   env_hf * sum(0.022 * np.sin(2.0 * np.pi * f * ts_hf + 1.8 * i + 1.2) for i, f in enumerate(fr_hf)),
-        }
-
-        def apply_helmet_and_fatigue(mod: osim.Model, _ctrl: osim.Controller) -> None:
-            _prescribe_trunk_waves(mod, ts_hf, waves_hf)
+        def apply_helmet_and_weakness(mod: osim.Model, _ctrl: osim.Controller) -> None:
             sk = mod.updBodySet().get("skull")
-            m_h = 1.5
-            p_h = np.array([0.05, 0.08, 0.0], dtype=float)
-            m0_sk = float(sk.get_mass())
-            c0_sk = np.array([sk.get_mass_center().get(i) for i in range(3)], dtype=float)
-            iner0 = sk.get_inertia()
+            m_h = 1.0
+            p_h = np.array([0.04, 0.06, 0.0], dtype=float)
+            m0 = float(sk.get_mass())
+            c0 = np.array([sk.get_mass_center().get(i) for i in range(3)], dtype=float)
+            in0 = sk.get_inertia()
             I0 = np.array([
-                [iner0.get(0), iner0.get(3), iner0.get(4)],
-                [iner0.get(3), iner0.get(1), iner0.get(5)],
-                [iner0.get(4), iner0.get(5), iner0.get(2)],
+                [in0.get(0), in0.get(3), in0.get(4)],
+                [in0.get(3), in0.get(1), in0.get(5)],
+                [in0.get(4), in0.get(5), in0.get(2)],
             ], dtype=float)
-            m_tot = m0_sk + m_h
-            c_new = (m0_sk * c0_sk + m_h * p_h) / m_tot
-            d0 = c0_sk - c_new
-            dh = p_h - c_new
-            I_new = (
-                I0
-                + m0_sk * ((d0 @ d0) * np.eye(3) - np.outer(d0, d0))
-                + m_h * ((dh @ dh) * np.eye(3) - np.outer(dh, dh))
-            )
-            sk.setMass(m_tot)
-            sk.setMassCenter(osim.Vec3(float(c_new[0]), float(c_new[1]), float(c_new[2])))
+            mt = m0 + m_h
+            cn = (m0 * c0 + m_h * p_h) / mt
+            d0, dh = c0 - cn, p_h - cn
+            In = I0 + m0 * ((d0 @ d0) * np.eye(3) - np.outer(d0, d0)) + m_h * ((dh @ dh) * np.eye(3) - np.outer(dh, dh))
+            sk.setMass(mt)
+            sk.setMassCenter(osim.Vec3(float(cn[0]), float(cn[1]), float(cn[2])))
             sk.setInertia(osim.Inertia(
-                float(I_new[0, 0]), float(I_new[1, 1]), float(I_new[2, 2]),
-                float(I_new[0, 1]), float(I_new[0, 2]), float(I_new[1, 2]),
+                float(In[0, 0]), float(In[1, 1]), float(In[2, 2]),
+                float(In[0, 1]), float(In[0, 2]), float(In[1, 2]),
             ))
             mus = mod.updMuscles()
             for mi in range(mus.getSize()):
                 mu = mus.get(mi)
                 if not mu.getName().startswith(("r_", "l_")):
-                    mu.setMaxIsometricForce(0.65 * float(mu.getMaxIsometricForce()))
+                    mu.setMaxIsometricForce(0.60 * float(mu.getMaxIsometricForce()))
 
-        def run_hf(adapt_on: bool):
-            mod, ctrl_h, s0_h = _build_adaptive_isolated(
-                ctrl_overrides={
-                    "enable_adaptation": adapt_on,
-                    "use_lip_reflex_law": True,
-                    "adaptation_gain": 28.0,
-                    "rls_cov_init": 5.0,
-                    "rls_cov_max": 25.0,
-                    "rls_forgetting_rate": 0.90,
-                    "initial_lip_theta": NOMINAL_THETA_12,
-                },
-                extra_setup_fn=apply_helmet_and_fatigue,
-            )
-            sk_b = mod.getBodySet().get("skull")
-            mod.realizePosition(s0_h)
-            R0_h = osim.Rotation(sk_b.getTransformInGround(s0_h).R())
-            tr_h = integrate_and_sample(
-                mod, s0_h, t_end=8.0, dt=0.05,
-                probe_fn=lambda t, s: {
-                    "t": t,
-                    "att": np.array(extract_skull_zxy_deg(sk_b, s, R0_h), dtype=float),
-                    "theta": read_out_vec(ctrl_h, "adapt_theta", s),
-                },
-            )
-            late_sq = [float(np.sum(r["att"] ** 2)) for r in tr_h if r["t"] >= 4.5]
-            rms_late = math.sqrt(float(np.mean(late_sq)))
-            th_3 = next(r["theta"] for r in tr_h if r["t"] >= 2.99)
-            th_8 = tr_h[-1]["theta"]
-            return rms_late, float(np.linalg.norm(th_8 - th_3))
+        base_ov = {
+            "urgency": 0.0,
+            "enable_sensor_noise": False,
+            "enable_motor_noise": False,
+            "tau_adapt_eligibility": 0.050,
+            "tau_adapt_cortex": 1.5,
+            "tau_adapt_consolidation": 6.0,
+            "adapt_weight_limit": 4.0,
+            "adapt_teaching_gain": 2.5,
+        }
 
-        rms_off, _ = run_hf(False)
-        rms_on, dth_post3 = run_hf(True)
-        imp_pct = 100.0 * (1.0 - rms_on / max(1e-9, rms_off))
+        def run_neck_case(tag: str, overrides: Dict[str, Any], do_lesion_tail: bool = False):
+            ov = dict(base_ov)
+            ov.update(overrides)
+            m, hn, st = _init_neck_sim(
+                KUO_MODEL_PATH,
+                hn_overrides=ov,
+                prescribed_waves=waves,
+                extra_setup_fn=apply_helmet_and_weakness,
+            )
+            sk = m.getBodySet().get("skull")
+            m.realizePosition(st)
+            R0 = osim.Rotation(sk.getTransformInGround(st).R())
+            st.setTime(0.0)
+            mgr = _make_manager_keep_time(m, st, acc=1e-3, min_step=1e-4, max_step=0.0025)
+            t_grid = np.arange(0.05, 8.00 + 1e-9, 0.05)
+            ts_rec, err_rec, wpc_rec, wbs_rec, out_rec = [], [], [], [], []
+            for tn in t_grid:
+                st = mgr.integrate(float(tn))
+                m.realizeVelocity(st)
+                att = np.array(extract_skull_zxy_deg(sk, st, R0), dtype=float)
+                ts_rec.append(float(tn))
+                err_rec.append(float(np.linalg.norm(att)))
+                wpc_rec.append(read_out_double(hn, "cb_adapt_w_pc_norm", st))
+                wbs_rec.append(read_out_double(hn, "cb_adapt_w_bs_norm", st))
+                out_rec.append(float(np.linalg.norm(read_out_vec3(hn, "cb_adapt_total_out", st))))
+
+            lesion_res = None
+            if do_lesion_tail:
+                st_8 = osim.State(st)
+                les_rows = {}
+                for btag, out_on in (("intact", True), ("lesion", False)):
+                    st_b = osim.State(st_8)
+                    _apply_overrides(hn, {
+                        "enable_cerebellar_plasticity": False,
+                        "enable_brainstem_consolidation": False,
+                        "enable_cerebellar_output": out_on,
+                    })
+                    m.realizeVelocity(st_b)
+                    mgr_b = _make_manager_keep_time(m, st_b, acc=1e-3, min_step=1e-4, max_step=0.0025)
+                    t_tail, err_tail, pc_tail, bs_tail = [], [], [], []
+                    for tn in np.arange(8.05, 10.00 + 1e-9, 0.05):
+                        st_b = mgr_b.integrate(float(tn))
+                        m.realizeVelocity(st_b)
+                        att_b = np.array(extract_skull_zxy_deg(sk, st_b, R0), dtype=float)
+                        t_tail.append(float(tn))
+                        err_tail.append(float(np.linalg.norm(att_b)))
+                        pc_tail.append(float(np.linalg.norm(read_out_vec3(hn, "cb_adapt_pc_out", st_b))))
+                        bs_tail.append(float(np.linalg.norm(read_out_vec3(hn, "cb_adapt_bs_out", st_b))))
+                    t_tail_a = np.asarray(t_tail)
+                    err_tail_a = np.asarray(err_tail)
+                    pc_tail_a = np.asarray(pc_tail)
+                    bs_tail_a = np.asarray(bs_tail)
+                    mask_tail = t_tail_a >= 8.5
+                    les_rows[btag] = {
+                        "t": t_tail_a,
+                        "err": err_tail_a,
+                        "err_rms": float(np.sqrt(np.mean(err_tail_a[mask_tail] ** 2))),
+                        "pc_rms": float(np.sqrt(np.mean(pc_tail_a[mask_tail] ** 2))),
+                        "bs_rms": float(np.sqrt(np.mean(bs_tail_a[mask_tail] ** 2))),
+                    }
+                lesion_res = les_rows
+
+            ts_a = np.asarray(ts_rec)
+            er_a = np.asarray(err_rec)
+            late_rms = float(np.sqrt(np.mean(er_a[ts_a >= 6.0] ** 2)))
+            return {
+                "t": ts_a,
+                "err": er_a,
+                "w_pc": np.asarray(wpc_rec),
+                "w_bs": np.asarray(wbs_rec),
+                "out_max": float(np.max(out_rec)),
+                "late_rms": late_rms,
+                "lesion": lesion_res,
+            }
+
+        res_off = run_neck_case("OFF", {"enable_cerebellar_adaptation": False})
+        res_pl0 = run_neck_case("PLAST_OFF", {
+            "enable_cerebellar_adaptation": True,
+            "enable_cerebellar_plasticity": False,
+            "enable_brainstem_consolidation": False,
+        })
+        res_on = run_neck_case("ADAPT_ON", {
+            "enable_cerebellar_adaptation": True,
+            "enable_cerebellar_plasticity": True,
+            "enable_cerebellar_output": True,
+            "enable_brainstem_consolidation": True,
+        }, do_lesion_tail=True)
+
+        w_pl0 = float(np.max(res_pl0["w_pc"]) + np.max(res_pl0["w_bs"]))
+        out_pl0 = float(res_pl0["out_max"])
+        d_rms_pl0 = abs(res_pl0["late_rms"] - res_off["late_rms"])
         rep.add(
-            "B33.3_helmet_fatigue_continuous_adaptation_past_3s",
-            "Late RMS [4.5, 8.0]s drops > 30% and ||theta(8.0)-theta(3.0)||_2 > 1e-2 (unfrozen past 3s)",
-            f"RMS: fixed={rms_off:.3f}->adapt={rms_on:.3f} deg (-{imp_pct:.1f}%), ||d_theta(3->8s)||={dth_post3:.4f}",
-            rms_on < 0.70 * rms_off and dth_post3 > 1e-2,
+            "B33.1_neck_plasticity_off_boolean_lesion",
+            "||w||==0, ||cb_adapt_total_out||==0 across 8s & |RMS_PLAST_OFF - RMS_OFF| < 0.25 deg",
+            f"max||w||={w_pl0:.2e}, max||out||={out_pl0:.2e}, |d_late_rms|={d_rms_pl0:.3f} deg",
+            w_pl0 == 0.0 and out_pl0 == 0.0 and d_rms_pl0 < 0.25,
         )
-    except Exception as e:
-        rep.error = str(e)
+
+        drop_pct = 100.0 * (1.0 - res_on["late_rms"] / max(1e-9, res_off["late_rms"]))
+        w_pc_end = float(res_on["w_pc"][-1])
+        w_bs_end = float(res_on["w_bs"][-1])
+        rep.add(
+            "B33.2_neck_vermis_learns_and_cuts_attitude_error",
+            "ADAPT_ON grows ||w_pc||>0.20, ||w_bs||>0.20 & cuts late [6,8]s head error RMS > 35%",
+            f"att RMS: OFF={res_off['late_rms']:.2f} -> ADAPT={res_on['late_rms']:.2f} deg (-{drop_pct:.1f}%), w_pc={w_pc_end:.3f}, w_bs={w_bs_end:.3f}",
+            w_pc_end > 0.20 and w_bs_end > 0.20 and res_on["late_rms"] < 0.65 * res_off["late_rms"],
+        )
+
+        les = res_on["lesion"]["lesion"]
+        intact = res_on["lesion"]["intact"]
+        rep.add(
+            "B33.3_neck_acute_cortical_lesion_preserves_consolidated_vn",
+            "CORTEX_LESION zeroes pc_out (<1e-12), keeps VN bs_out (>0.20 Nm), intact+1 < err < OFF-2 deg",
+            f"pc_rms={les['pc_rms']:.2e}, bs_rms={les['bs_rms']:.3f} Nm; tail [8.5,10]s att RMS: intact={intact['err_rms']:.2f}, lesion={les['err_rms']:.2f} vs OFF={res_off['late_rms']:.2f} deg",
+            les["pc_rms"] < 1e-12 and les["bs_rms"] > 0.20 and les["err_rms"] < res_off["late_rms"] - 2.0 and les["err_rms"] > intact["err_rms"] + 1.0,
+        )
+
+        os.makedirs(os.path.join(REPO_ROOT, "unit_tests", "results"), exist_ok=True)
+        np.savez(
+            os.path.join(REPO_ROOT, "unit_tests", "results", "neck_adapt_proof.npz"),
+            t=res_on["t"],
+            err_off=res_off["err"],
+            err_pl0=res_pl0["err"],
+            err_on=res_on["err"],
+            w_pc=res_on["w_pc"],
+            w_bs=res_on["w_bs"],
+            t_tail=les["t"],
+            err_intact_tail=intact["err"],
+            err_lesion_tail=les["err"],
+            t_branch=8.0,
+            pc_intact_rms=intact["pc_rms"],
+            pc_lesion_rms=les["pc_rms"],
+            bs_lesion_rms=les["bs_rms"],
+            err_off_late=res_off["late_rms"],
+            err_pl0_late=res_pl0["late_rms"],
+            err_on_late=res_on["late_rms"],
+            err_intact_tail_rms=intact["err_rms"],
+            err_lesion_tail_rms=les["err_rms"],
+        )
+    except Exception as exc:
+        rep.error = f"{type(exc).__name__}: {exc}"
     rep.wall_s = time.time() - t0
     return rep
 
 
-def test_B34_residual_17d_lip_and_sub5k_preservation() -> BlockReport:
-    """B34: Residual <5,000 Delta-LIP Mode & +5 Cortical/Nullspace Columns (17D) TDD Suite."""
+def test_B34_so3_matrix_gravity_and_geodesic_adaptation() -> BlockReport:
+    """B34: SO(3) 3x3 matrix coupling, asymmetric gravity-stream load cancellation & geodesic voluntary adaptation."""
     t0 = time.time()
     rep = BlockReport(
         block_id="B34",
         layer="adaptive",
-        title="Residual 17D Delta-LIP & +5 Cortical/Nullspace Columns",
-        scenario="Verify 0 RPY, exact <5,000 equivalence at delta_theta=0, +3 cortical columns reducing voluntary +50d axial offset, and +2 nullspace columns reducing +2.0cm station shift offset.",
+        title="SO(3) 3x3 Matrix Coupling, Gravity Stream & Geodesic Voluntary Adaptation",
+        scenario="B34.1 static asymmetric helmet droop; B34.2 coupled 3D voluntary target; B34.3 oblique 2-axis eye slip matrix learning.",
     )
     try:
-        from cmaes_worker_p22 import PER_MUSCLE_72_U0, ensure_libraries_loaded
-        from unit_tests.common import KUO_MODEL_PATH, set_ctrl_vec3
+        ensure_libraries_loaded()
+        osim.Logger.setLevelString("error")
 
-        CTRL_PATH = "/controllerset/VCR_CCR_Controller"
+        # B34.1: Static Asymmetric 3D Helmet (+1.0 kg at +0.04, +0.06, +0.05 m) + 40% Weakness (Zero Trunk Motion)
+        def apply_asym_helmet(mod: osim.Model, _ctrl: osim.Controller) -> None:
+            sk = mod.updBodySet().get("skull")
+            m_h = 1.0
+            p_h = np.array([0.04, 0.06, 0.05], dtype=float)
+            m0 = float(sk.get_mass())
+            c0 = np.array([sk.get_mass_center().get(i) for i in range(3)], dtype=float)
+            in0 = sk.get_inertia()
+            I0 = np.array([
+                [in0.get(0), in0.get(3), in0.get(4)],
+                [in0.get(3), in0.get(1), in0.get(5)],
+                [in0.get(4), in0.get(5), in0.get(2)],
+            ], dtype=float)
+            mt = m0 + m_h
+            cn = (m0 * c0 + m_h * p_h) / mt
+            d0, dh = c0 - cn, p_h - cn
+            In = I0 + m0 * ((d0 @ d0) * np.eye(3) - np.outer(d0, d0)) + m_h * ((dh @ dh) * np.eye(3) - np.outer(dh, dh))
+            sk.setMass(mt)
+            sk.setMassCenter(osim.Vec3(float(cn[0]), float(cn[1]), float(cn[2])))
+            sk.setInertia(osim.Inertia(
+                float(In[0, 0]), float(In[1, 1]), float(In[2, 2]),
+                float(In[0, 1]), float(In[0, 2]), float(In[1, 2]),
+            ))
+            mus = mod.updMuscles()
+            for mi in range(mus.getSize()):
+                mu = mus.get(mi)
+                if not mu.getName().startswith(("r_", "l_")):
+                    mu.setMaxIsometricForce(0.60 * float(mu.getMaxIsometricForce()))
 
-        def _prep_model(use_adaptive: bool, overrides: Dict[str, Any], prescribed_waves: Optional[Dict[str, Tuple[np.ndarray, np.ndarray]]] = None, P_init: Optional[np.ndarray] = None):
-            ensure_libraries_loaded()
-            if use_adaptive:
-                _load_adaptive_plugin()
-                model = osim.Model(ADAPTIVE_MODEL_PATH)
-                target_cls = ADAPTIVE_CTRL_NAME
-            else:
-                model = osim.Model(KUO_MODEL_PATH)
-                target_cls = "HeadNeckNeuralController"
-            ctrl = None
-            for i in range(model.getControllerSet().getSize()):
-                c = model.updControllerSet().get(i)
-                if c.getConcreteClassName() == "FixationController":
-                    c.set_enabled(False)
-                elif c.getConcreteClassName() == target_cls:
-                    ctrl = c
-            if ctrl is None:
-                raise RuntimeError(f"{target_cls} not found")
-            _apply_adaptive_overrides(ctrl, overrides)
-            for ec in EYE_COORDS:
-                if model.getCoordinateSet().contains(ec):
-                    ce = model.updCoordinateSet().get(ec)
-                    ce.setDefaultValue(0.0)
-                    ce.setDefaultLocked(True)
-            zf = osim.Constant(0.0)
-            for tc in TRUNK_COORDS:
-                ct = model.updCoordinateSet().get(tc)
-                ct.set_locked(False)
-                ct.setDefaultIsPrescribed(True)
-                if prescribed_waves and tc in prescribed_waves:
-                    ts_w, ys_w = prescribed_waves[tc]
-                    ct.setPrescribedFunction(make_spline(ts_w, ys_w))
-                else:
-                    ct.setPrescribedFunction(zf)
-            cy1 = model.updCoordinateSet().get("yaw1")
-            cy1.set_locked(False)
-            cy1.setDefaultIsPrescribed(False)
+        def run_static_helmet(adapt_on: bool):
+            ov = {
+                "urgency": 0.0,
+                "enable_sensor_noise": False,
+                "enable_motor_noise": False,
+                "enable_cerebellar_adaptation": adapt_on,
+                "enable_cerebellar_plasticity": True,
+                "enable_cerebellar_output": True,
+                "enable_brainstem_consolidation": True,
+                "tau_adapt_eligibility": 0.050,
+                "tau_adapt_cortex": 1.2,
+                "tau_adapt_consolidation": 6.0,
+                "adapt_weight_limit": 4.0,
+                "adapt_teaching_gain": 2.5,
+            }
+            m, _hn, st = _init_neck_sim(
+                KUO_MODEL_PATH,
+                hn_overrides=ov,
+                prescribed_waves=None,
+                extra_setup_fn=apply_asym_helmet,
+            )
+            sk = m.getBodySet().get("skull")
+            m.realizePosition(st)
+            R0 = osim.Rotation(sk.getTransformInGround(st).R())
+            st.setTime(0.0)
+            mgr = _make_manager_keep_time(m, st, acc=1e-3, min_step=1e-4, max_step=0.0025)
+            errs = []
+            for tn in np.arange(0.10, 6.00 + 1e-9, 0.10):
+                st = mgr.integrate(float(tn))
+                m.realizeVelocity(st)
+                if tn >= 4.5:
+                    errs.append(float(np.linalg.norm(extract_skull_zxy_deg(sk, st, R0))))
+            rms = float(np.sqrt(np.mean(np.square(errs))))
+            w_xy = 0.0
+            w_zy = 0.0
+            if adapt_on:
+                w_xy = abs(float(m.getStateVariableValue(st, f"{CTRL_PATH}/cb_w_pc_2_0_xy"))) + abs(float(m.getStateVariableValue(st, f"{CTRL_PATH}/cb_w_bs_2_0_xy")))
+                w_zy = abs(float(m.getStateVariableValue(st, f"{CTRL_PATH}/cb_w_pc_2_0_zy"))) + abs(float(m.getStateVariableValue(st, f"{CTRL_PATH}/cb_w_bs_2_0_zy")))
+            return rms, w_xy, w_zy
 
-            k_gdyn = min(max(osim.PropertyHelper.getValueDouble(ctrl.getPropertyByName("K_gamma_dyn")), 0.0), 1.0)
-            k_gstat = min(max(osim.PropertyHelper.getValueDouble(ctrl.getPropertyByName("K_gamma_stat")), 0.0), 1.0)
-            st = model.initSystem()
-            cy1.setIsPrescribed(st, False)
-            if prescribed_waves:
-                for tc in prescribed_waves:
-                    model.updCoordinateSet().get(tc).setSpeedValue(st, 0.0)
-            model.realizePosition(st)
-            sk = model.getBodySet().get("skull")
-            q0 = osim.Rotation(sk.getTransformInGround(st).R()).convertRotationToQuaternion()
-            for idx in range(4):
-                model.setStateVariableValue(st, f"{CTRL_PATH}/obs_q{idx}", q0.get(idx))
-            mus = model.updMuscles()
-            for i in range(mus.getSize()):
-                mu = mus.get(i)
-                nm = mu.getName()
-                if nm.startswith(("r_", "l_")):
-                    mu.setAppliesForce(st, False)
-                    continue
-                a0 = PER_MUSCLE_72_U0.get(nm, 0.030)
-                mu.setActivation(st, a0)
-                gd0 = 100.0 * k_gdyn * (0.25 + 0.75 * a0)
-                gs0 = 100.0 * k_gstat * a0
-                fd0 = (gd0 * gd0) / (gd0 * gd0 + 3600.0)
-                fs0 = (gs0 * gs0) / (gs0 * gs0 + 3600.0)
-                mu.setStateVariableValue(st, "spindle/dynamic_activation", fd0)
-                mu.setStateVariableValue(st, "spindle/static_activation", fs0)
-                model.setStateVariableValue(st, f"{CTRL_PATH}/sp_fdyn_{nm}", fd0)
-                model.setStateVariableValue(st, f"{CTRL_PATH}/sp_fstat_{nm}", fs0)
-            if use_adaptive and P_init is not None:
-                for idx in range(len(P_init)):
-                    model.setStateVariableValue(st, f"{CTRL_PATH}/adapt_P_{idx}", float(P_init[idx]))
-            model.equilibrateMuscles(st)
-            return model, ctrl, st
-
-        # B34.1: Zero-RPY + 17D outputs & zero default delta_theta
-        h_txt = open(ADAPTIVE_H_PATH, encoding="utf-8").read()
-        cpp_txt = open(ADAPTIVE_CPP_PATH, encoding="utf-8").read()
-        root = ET.parse(ADAPTIVE_MODEL_PATH).getroot()
-        ctrl_el = root.find(f".//ControllerSet/objects/{ADAPTIVE_CTRL_NAME}")
-        ctrl_xml = ET.tostring(ctrl_el, encoding="unicode") if ctrl_el is not None else ""
-        rpy_pat = re.compile(r"(?i)(pitch|yaw|(?<!cont)roll)")
-        hack_pat = re.compile(r"(ADAPT_FREEZE_TIME|sigma_leakage)")
-        rpy_hits = rpy_pat.findall(h_txt) + rpy_pat.findall(cpp_txt) + rpy_pat.findall(ctrl_xml)
-        hack_hits = hack_pat.findall(h_txt) + hack_pat.findall(cpp_txt) + hack_pat.findall(ctrl_xml)
-
-        m_reg, c_reg, s_reg = _prep_model(True, {
-            "use_residual_lip_law": True,
-            "enable_extended_17d_lip": True,
-            "enable_adaptation": False,
-            "initial_lip_theta": np.zeros(17, dtype=float),
-        })
-        m_reg.realizeVelocity(s_reg)
-        th17 = read_out_vec(c_reg, "adapt_theta", s_reg)
-        raw51 = read_out_vec(c_reg, "dbg_ext17_raw_flat", s_reg)
-        fx51 = read_out_vec(c_reg, "dbg_ext17_fx_flat", s_reg)
-        ok_reg = (len(rpy_hits) == 0 and len(hack_hits) == 0 and len(th17) == 17 and len(raw51) == 51 and len(fx51) == 51 and float(np.max(np.abs(th17))) == 0.0)
+        droop_off, _, _ = run_static_helmet(False)
+        droop_on, g_wxy, g_wzy = run_static_helmet(True)
+        droop_drop_pct = 100.0 * (1.0 - droop_on / max(1e-9, droop_off))
         rep.add(
-            "B34.1_zero_rpy_and_17d_registration",
-            "0 RPY, 0 legacy hacks, 17D theta==0, and 51-element raw/fx regressor outputs",
-            f"rpy={len(rpy_hits)}, len(th)={len(th17)}, len(raw)={len(raw51)}, max|th|={np.max(np.abs(th17)):.1e}",
-            ok_reg,
+            "B34.1_neck_static_asymmetric_helmet_gravity_stream",
+            "Gravity stream off-diag |w_xy|>0.05 & |w_zy|>0.05 and steady [4.5,6]s 3D droop RMS cut > 60%",
+            f"droop RMS: OFF={droop_off:.2f} -> ADAPT={droop_on:.2f} deg (-{droop_drop_pct:.1f}%), g_w_xy={g_wxy:.3f}, g_w_zy={g_wzy:.3f}",
+            g_wxy > 0.05 and g_wzy > 0.05 and droop_on < 0.40 * droop_off,
         )
 
-        # B34.2: Bit-for-bit <5,000 equivalence at delta_theta = 0 across coupled 0.6s 3D multisine
-        ts_eq = np.linspace(0.0, 0.7, 141)
-        env_eq = 0.5 * (1.0 - np.cos(np.pi * np.clip(ts_eq / 0.15, 0.0, 1.0)))
-        waves_eq = {
-            "gndpitch": (ts_eq, env_eq * 0.03 * np.sin(2.0 * np.pi * 1.4 * ts_eq)),
-            "gndroll":  (ts_eq, env_eq * 0.025 * np.sin(2.0 * np.pi * 1.9 * ts_eq + 0.4)),
-            "gndyaw":   (ts_eq, env_eq * 0.03 * np.sin(2.0 * np.pi * 1.1 * ts_eq + 0.9)),
-            "spine_tx": (ts_eq, env_eq * 0.008 * np.sin(2.0 * np.pi * 1.6 * ts_eq)),
+        # B34.2: Coupled 3D Voluntary Target with SO(3) Geodesic Climbing-Fiber Residual
+        ov_vol = {
+            "urgency": 0.8,
+            "desired_rotation_vec": (0.25, 0.35, -0.20),
+            "enable_sensor_noise": False,
+            "enable_motor_noise": False,
+            "enable_cerebellar_adaptation": True,
+            "enable_cerebellar_plasticity": True,
+            "enable_cerebellar_output": True,
+            "enable_brainstem_consolidation": True,
+            "tau_adapt_eligibility": 0.050,
+            "tau_adapt_cortex": 1.2,
+            "tau_adapt_consolidation": 6.0,
+            "adapt_weight_limit": 4.0,
+            "adapt_teaching_gain": 2.0,
         }
-        mb, cb, sb = _prep_model(False, {"urgency": 0.0}, prescribed_waves=waves_eq)
-        ma, ca, sa = _prep_model(True, {
-            "urgency": 0.0,
-            "use_residual_lip_law": True,
-            "enable_extended_17d_lip": True,
-            "enable_adaptation": False,
-            "initial_lip_theta": np.zeros(17, dtype=float),
-        }, prescribed_waves=waves_eq)
-        sk_b, sk_a = mb.getBodySet().get("skull"), ma.getBodySet().get("skull")
-        R0_b = osim.Rotation(sk_b.getTransformInGround(sb).R())
-        R0_a = osim.Rotation(sk_a.getTransformInGround(sa).R())
-        tr_b = integrate_and_sample(mb, sb, t_end=0.60, dt=0.02, probe_fn=lambda t, s: {
-            "qp3": read_out_vec3(cb, "dbg_qp_delivered_3dof", s),
-            "att": np.array(extract_skull_zxy_deg(sk_b, s, R0_b), dtype=float),
-        })
-        tr_a = integrate_and_sample(ma, sa, t_end=0.60, dt=0.02, probe_fn=lambda t, s: {
-            "qp3": read_out_vec3(ca, "dbg_qp_delivered_3dof", s),
-            "att": np.array(extract_skull_zxy_deg(sk_a, s, R0_a), dtype=float),
-        })
-        max_qp_diff = max(float(np.max(np.abs(rb["qp3"] - ra["qp3"]))) for rb, ra in zip(tr_b, tr_a))
-        max_att_diff = max(float(np.max(np.abs(rb["att"] - ra["att"]))) for rb, ra in zip(tr_b, tr_a))
+        m_v, hn_v, st_v = _init_neck_sim(KUO_MODEL_PATH, hn_overrides=ov_vol, prescribed_waves=None)
+        st_v.setTime(0.0)
+        mgr_v = _make_manager_keep_time(m_v, st_v, acc=1e-3, min_step=1e-4, max_step=0.0025)
+        cf_hist = []
+        for tn in np.arange(0.10, 2.50 + 1e-9, 0.10):
+            st_v = mgr_v.integrate(float(tn))
+            m_v.realizeDynamics(st_v)
+            cf_hist.append(float(np.linalg.norm(read_out_vec3(hn_v, "cb_adapt_cf_err", st_v))))
+        cf_end = cf_hist[-1]
+        wpc_vol = read_out_double(hn_v, "cb_adapt_w_pc_norm", st_v)
         rep.add(
-            "B34.2_exact_sub5k_equivalence_at_zero_delta_theta",
-            "max|d_tau_qp| < 0.01 Nm and max|d_att| < 1e-3 deg vs baseline <5,000 HeadNeckNeuralController",
-            f"max|d_tau|={max_qp_diff:.2e} Nm, max|d_att|={max_att_diff:.2e} deg",
-            max_qp_diff < 0.01 and max_att_diff < 1e-3,
+            "B34.2_neck_3d_voluntary_geodesic_adaptation_stability",
+            "3D coupled voluntary target finite, cb_adapt_w_pc_norm > 0.01 & end cf_err < 0.15 rad",
+            f"cf_err end={cf_end:.4f} rad, peak={max(cf_hist):.4f} rad, ||w_pc||={wpc_vol:.4f}",
+            math.isfinite(cf_end) and math.isfinite(wpc_vol) and wpc_vol > 0.01 and cf_end < 0.15,
         )
 
-        # B34.3: +3 Cortical columns (theta[12..14]) reduce voluntary +50 deg axial static offset across Runs 0..3
-        th_rot = np.zeros(17, dtype=float)
-        P_rot = None
-        err_rot_runs = []
-        min_cone_rot = 1e9
-        for r_idx in range(4):
-            mr, cr, sr = _prep_model(True, {
-                "urgency": 1.0,
-                "desired_rotation_vec": (0.0, math.radians(50.0), 0.0),
-                "use_residual_lip_law": True,
-                "enable_extended_17d_lip": True,
-                "enable_adaptation": (r_idx > 0),
-                "adaptation_gain": 24.0,
-                "rls_cov_init": 6.0,
-                "rls_cov_max": 30.0,
-                "rls_forgetting_rate": 0.90,
-                "initial_lip_theta": th_rot.tolist(),
-            }, P_init=P_rot)
-            cs_r = mr.getCoordinateSet()
-            cy1, cy2 = cs_r.get("yaw1"), cs_r.get("yaw2")
-            tr_r = integrate_and_sample(mr, sr, t_end=1.80, dt=0.05, probe_fn=lambda t, s: {
-                "yaw": math.degrees(cy1.getValue(s) + cy2.getValue(s)),
-                "cone": read_out_double(cr, "dbg_upright_cone_margin", s),
-                "state": osim.State(s) if t >= 1.79 else None,
-            })
-            s_fin = tr_r[-1]["state"]
-            mr.realizeVelocity(s_fin)
-            th_rot = read_out_vec(cr, "adapt_theta", s_fin)
-            P_rot = np.array([mr.getStateVariableValue(s_fin, f"{CTRL_PATH}/adapt_P_{i}") for i in range(153)], dtype=float)
-            min_cone_rot = min(min_cone_rot, min(r["cone"] for r in tr_r))
-            ss_y = float(np.mean([r["yaw"] for r in tr_r[-5:]]))
-            err_rot_runs.append(abs(50.0 - ss_y))
-        rot_drop = 1.0 - err_rot_runs[-1] / max(1e-6, err_rot_runs[0])
-        rep.add(
-            "B34.3_cortical_columns_reduce_voluntary_axial_offset",
-            "theta[12]+theta[13] > 0.05, min_cone > 0, and +50d axial offset drops > 33% to ~41.7d muscle ceiling by Run 3",
-            f"err: {err_rot_runs[0]:.2f}->{err_rot_runs[-1]:.2f} deg (-{100.0*rot_drop:.1f}%), th[12:14]=({th_rot[12]:.2f},{th_rot[13]:.2f}), cone={min_cone_rot:+.2f}",
-            (th_rot[12] + th_rot[13]) > 0.05 and min_cone_rot > 0.0 and rot_drop > 0.33,
-        )
+        # B34.3: Eye Oblique Coupled 2-Axis Head Oscillation -> Cross-Axis Matrix Learning
+        ts_e = np.linspace(0.0, 5.2, 1041)
+        env_e = np.clip(ts_e / 0.25, 0.0, 1.0)
+        sig_e = env_e * math.radians(6.0) * np.sin(2.0 * math.pi * 1.0 * ts_e)
+        waves_obl = {"gndyaw": (ts_e, sig_e), "gndpitch": (ts_e, sig_e)}
 
-        # B34.4: +2 Nullspace columns (theta[15..16]) reduce +2.0 cm AP station shift offset across Runs 0..3
-        th_sh = np.zeros(17, dtype=float)
-        P_sh = None
-        err_sh_runs = []
-        for r_idx in range(4):
-            ms, cs_h, ss = _prep_model(True, {
-                "urgency": 0.55,
-                "w_translation": 1.0,
-                "desired_translation_vec": (0.020, 0.0, 0.0),
-                "use_residual_lip_law": True,
-                "enable_extended_17d_lip": True,
-                "enable_adaptation": (r_idx > 0),
-                "adaptation_gain": 24.0,
-                "rls_cov_init": 6.0,
-                "rls_cov_max": 30.0,
-                "rls_forgetting_rate": 0.90,
-                "initial_lip_theta": th_sh.tolist(),
-            }, P_init=P_sh)
-            c1, sp = ms.getBodySet().get("cerv1"), ms.getBodySet().get("spine")
-            ms.realizePosition(ss)
-            dx0 = float(c1.getTransformInGround(ss).p().get(0) - sp.getTransformInGround(ss).p().get(0))
-            tr_s = integrate_and_sample(ms, ss, t_end=1.80, dt=0.05, probe_fn=lambda t, s: {
-                "ap_cm": 100.0 * (float(c1.getTransformInGround(s).p().get(0) - sp.getTransformInGround(s).p().get(0)) - dx0),
-                "state": osim.State(s) if t >= 1.79 else None,
-            })
-            s_fin = tr_s[-1]["state"]
-            ms.realizeVelocity(s_fin)
-            th_sh = read_out_vec(cs_h, "adapt_theta", s_fin)
-            P_sh = np.array([ms.getStateVariableValue(s_fin, f"{CTRL_PATH}/adapt_P_{i}") for i in range(153)], dtype=float)
-            ss_ap = float(np.mean([r["ap_cm"] for r in tr_s[-5:]]))
-            err_sh_runs.append(abs(2.0 - ss_ap))
-        sh_drop = 1.0 - err_sh_runs[-1] / max(1e-6, err_sh_runs[0])
+        def run_eye_obl(adapt_on: bool):
+            ov_e = {
+                "eyes_open": True,
+                "target_is_head_relative_offset": True,
+                "target_location": (2.0, 0.0, 0.0),
+                "K_avor": 0.45,
+                "K_tvor": 0.90,
+                "K_pursuit": 0.0,
+                "K_foveal_pos": 1.5,
+                "enable_saccades": False,
+                "enable_sensor_noise": False,
+                "enable_cerebellar_adaptation": adapt_on,
+                "enable_cerebellar_plasticity": True,
+                "enable_cerebellar_output": True,
+                "enable_brainstem_consolidation": True,
+                "tau_adapt_eligibility": 0.105,
+                "tau_adapt_cortex": 1.2,
+                "tau_adapt_consolidation": 6.0,
+                "adapt_weight_limit": 1.5,
+                "adapt_teaching_gain": 2.0,
+            }
+            m_e, _fc, st_e = _init_eye_sim(fix_overrides=ov_e, prescribed_waves=waves_obl, model_path=KUO_MODEL_PATH)
+            st_e.setTime(0.0)
+            mgr_e = _make_manager_keep_time(m_e, st_e, acc=1e-3, min_step=1e-4, max_step=0.0025)
+            slips = []
+            for tn in np.arange(0.05, 5.00 + 1e-9, 0.05):
+                st_e = mgr_e.integrate(float(tn))
+                m_e.realizeVelocity(st_e)
+                if tn >= 3.5:
+                    slips.append(_eye_slip_dps(m_e, st_e, "r_eye"))
+            rms = float(np.sqrt(np.mean(np.square(slips))))
+            cross_sum = 0.0
+            if adapt_on:
+                for sv_nm in ("cb_w_pc_0_0_yz", "cb_w_bs_0_0_yz", "cb_w_pc_0_0_zy", "cb_w_bs_0_0_zy"):
+                    cross_sum += abs(float(m_e.getStateVariableValue(st_e, f"{FIX_CTRL_PATH}/{sv_nm}")))
+            return rms, cross_sum
+
+        eye_obl_off, _ = run_eye_obl(False)
+        eye_obl_on, eye_cross = run_eye_obl(True)
+        eye_obl_drop = 100.0 * (1.0 - eye_obl_on / max(1e-9, eye_obl_off))
         rep.add(
-            "B34.4_nullspace_columns_reduce_station_shift_offset",
-            "theta[15] > 0.05 and +2.0cm AP shift error drops > 35% by Run 3",
-            f"err: {err_sh_runs[0]:.3f}->{err_sh_runs[-1]:.3f} cm (-{100.0*sh_drop:.1f}%), th[15:17]=({th_sh[15]:.2f},{th_sh[16]:.2f})",
-            th_sh[15] > 0.05 and sh_drop > 0.35,
+            "B34.3_eye_oblique_cross_axis_matrix_adaptation",
+            "Cross-axis |w_yz|+|w_zy| > 0.03 & [3.5,5]s oblique retinal slip RMS cut > 50%",
+            f"oblique slip RMS: OFF={eye_obl_off:.2f} -> ADAPT={eye_obl_on:.2f} deg/s (-{eye_obl_drop:.1f}%), cross_yz_zy={eye_cross:.4f}",
+            eye_cross > 0.03 and eye_obl_on < 0.50 * eye_obl_off,
         )
-    except Exception as e:
-        rep.error = str(e)
+    except Exception as exc:
+        rep.error = f"{type(exc).__name__}: {exc}"
     rep.wall_s = time.time() - t0
     return rep
 
 
 LAYER9_TESTS = [
-    test_B31_adaptive_zero_rpy_lip_and_pe,
-    test_B32_mode_a_so3_harmonic_rls,
-    test_B33_mode_b_filtered_x_rls_helmet_fatigue,
-    test_B34_residual_17d_lip_and_sub5k_preservation,
+    test_B31_unified_audit_zero_overhead_and_off,
+    test_B32_eye_flocculus_adaptation_and_lesions,
+    test_B33_neck_vermis_adaptation_and_lesions,
+    test_B34_so3_matrix_gravity_and_geodesic_adaptation,
 ]

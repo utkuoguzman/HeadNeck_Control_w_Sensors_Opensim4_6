@@ -47,6 +47,7 @@ This directory organizes all narrative reports, literature calibrations, quantit
 | [**Systematic Ablation & Virtual Lesion Plan**](ablation_and_lesion_study_plan.md) | Falsifiable *a priori* literature expectations (`47` verified references) and ready-to-fill tables for the `L0–L5` constructive ladder, `B1–B25` acute clinical/anatomical lesions, and `C1–C4` chronic re-optimized ablations. |
 | [**Must-Have Publication Analyses**](must_have_publication_analyses.md) | Four zero-retuning publication protocols: FIM parameter identifiability, held-out human EMG validation, OOD 3D/sled generalization, and closed-loop EO vs. EC visual–depth ($\hat{D}$) stabilization. |
 | [**NEST Spiking Phenomena Plan**](nest_future_spiking_phenomena.md) | Deferred Tier-C spiking plasticity, cerebellar granule/Golgi divisive-shunting Bayesian reweighting, Purkinje→fastigial reafference learning, and OpenSim ↔ NEST co-simulation architecture. |
+| [**Cerebellar–Brainstem NEST Adaptive Architecture**](cerebellar_brainstem_nest_architecture.md) | Unified 4-timescale lesionable cerebellar–brainstem adaptive circuit built into `FixationController` and `HeadNeckNeuralController`, timescales (GrC, Suvrathan eligibility, cortical acquisition, brainstem consolidation), and NEST swap contract. |
 | [**Future GPU Implementation**](future_gpu_implementation.md) | Analysis of GPU acceleration opportunities for large-scale musculoskeletal + spiking co-simulation. |
 
 ---
@@ -71,9 +72,7 @@ HeadNeck_Control_w_Sensors_Opensim4_6/
 │   ├── HYOID_HeadNeckNeural_Model_Kuo20DOF_v2.osim   # Earlier v2 20-DOF / 96-muscle spine
 │   ├── HYOID_HeadNeckNeural_Model_Kuo20DOF.osim      # Uncoupled 20-DOF v1 baseline model
 │   ├── HYOID_HeadNeckNeural_Model_KuoLigaments.osim  # Historical 6-DOF / 72-muscle Kuo-ligament model
-│   └── HYOID_HeadNeckNeural_Model_Adaptive.osim      # 12D/17D LIP Adaptive RLS model
-├── HeadNeckNeuralController_plugin/           # Zero-RPY covariant tensor CNS, Mode 4 premotor & 9-nucleus ports
-├── HeadNeckNeuralControllerAdaptive_plugin/   # Subclass: 12D/17D LIP Harmonic & Filtered-X RLS + CBF cone
+├── HeadNeckNeuralController_plugin/           # Zero-RPY covariant tensor CNS, Mode 4 premotor, 9-nucleus ports & lesionable Vermis↔VN adaptation
 ├── proprioception_plugin/                     # Mileusnic (2006) spindle + SRS thixotropy + Lin02 GTO Ib
 ├── vestibular_plugin/                         # Schneider (2015) semicircular canals & otoliths
 ├── Ligaments_model/                           # Kuo (2019) bilinear rate-dependent cervical ligaments

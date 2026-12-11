@@ -19,7 +19,7 @@
 - **[Benchmarks & Engineering Audit (`docs/benchmarks_and_engineering_audit.md`)](docs/benchmarks_and_engineering_audit.md)** — Verified 20-DOF v2, 5-seed noisy ensemble, and 6-DOF benchmarks, honest limitations ("what could be better"), and adaptive RLS controllability analysis.
 - **[Parameter Bounds, Delays & Noise Calibration (`docs/parameter_bounds_and_noise_calibration.md`)](docs/parameter_bounds_and_noise_calibration.md)** — Literature-anchored `61D` reflex/reweighting/v2-tract bounds, physiological delays & EMD, cervical coupling tolerances, 9-channel `BiologicalNoiseBank`, and references.
 - **[Control Architecture & Theory](docs/neuromotor_control_architecture_c4.md)** — Full geometric derivations ([`neuromotor_control_architecture_c4.md`](docs/neuromotor_control_architecture_c4.md)), [Graduate Guide](docs/control_loop_graduate_guide.md), [Tier A/B Physiology Plan](docs/tier_a_b_neurobiomechanical_plan.md), and [Learned Lessons](docs/Learned_Lessons_Along_the_Way.md).
-- **[Validation, Ablation & Spiking Research Plans](docs/phd_thesis_roadmap.md)** — [Systematic Ablation & Virtual Lesion Plan](docs/ablation_and_lesion_study_plan.md) (`47` verified references), [Must-Have Publication Analyses](docs/must_have_publication_analyses.md), [NEST Spiking Phenomena Plan](docs/nest_future_spiking_phenomena.md), [Future GPU Notes](docs/future_gpu_implementation.md), and the [Functional Unit Test Suite](unit_tests/README.md).
+- **[Validation, Ablation & Spiking Research Plans](docs/phd_thesis_roadmap.md)** — [Systematic Ablation & Virtual Lesion Plan](docs/ablation_and_lesion_study_plan.md) (`47` verified references), [Must-Have Publication Analyses](docs/must_have_publication_analyses.md), [NEST Spiking Phenomena Plan](docs/nest_future_spiking_phenomena.md), [Cerebellar–Brainstem NEST Architecture](docs/cerebellar_brainstem_nest_architecture.md), [Future GPU Notes](docs/future_gpu_implementation.md), and the [Functional Unit Test Suite](unit_tests/README.md).
 
 ---
 
@@ -33,7 +33,6 @@ cmake --build Ligaments_model/build --config Release
 cmake --build FixationController_plugin/build --config Release
 cmake --build auditory_plugin/build --config Release
 cmake --build HeadNeckNeuralController_plugin/build --config Release
-cmake --build HeadNeckNeuralControllerAdaptive_plugin/build --config Release
 
 # 2. Run the functional unit-test suite (core layers + v2 nuclei/tracts)
 C:\Users\User\miniforge3\envs\opensim_env\python.exe unit_tests/run_all.py --workers 8

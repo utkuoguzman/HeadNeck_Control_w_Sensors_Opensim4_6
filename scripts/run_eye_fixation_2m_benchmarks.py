@@ -402,6 +402,14 @@ def _prepare_coupled_20dof_eye_model(
             eom_muscles.append(m)
             if m.hasProperty("default_activation"):
                 osim.PropertyHelper.setValueDouble(u0_eom, m.updPropertyByName("default_activation"))
+            if m.hasProperty("enable_eye_afferents"):
+                osim.PropertyHelper.setValueBool(True, m.updPropertyByName("enable_eye_afferents"))
+            try:
+                sp_comp = m.updComponent("spindle")
+                if sp_comp.hasProperty("enable_eye_afferents"):
+                    osim.PropertyHelper.setValueBool(True, sp_comp.updPropertyByName("enable_eye_afferents"))
+            except Exception:
+                pass
 
     model.finalizeConnections()
     state = model.initSystem()

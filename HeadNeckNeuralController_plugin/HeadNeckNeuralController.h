@@ -497,6 +497,26 @@ public:
     OpenSim_DECLARE_PROPERTY(auditory_conflict_sigma, double,
         "Bayesian auditory-vestibular conflict scale [rad] down-weighting moving-speaker disagreement (default: 0.30)");
 
+    // --- 9. Unified Lesionable Cerebellar-Brainstem (Anterior Vermis <-> Vestibulospinal VN) Adaptation ---
+    OpenSim_DECLARE_PROPERTY(enable_cerebellar_adaptation, bool,
+        "Master structural gate enabling Anterior-Vermis-to-VN 4-timescale cerebellar adaptation (default: false; 0 extra states when false)");
+    OpenSim_DECLARE_PROPERTY(enable_cerebellar_plasticity, bool,
+        "PF->PC LTD/LTP plasticity switch (false freezes cortical learning while preserving learned readout; default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_cerebellar_output, bool,
+        "Acute anterior vermal Purkinje output gate (false models cortical lesion while preserving consolidated VN weights; default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_brainstem_consolidation, bool,
+        "Enable slow systems consolidation transferring persistent vermal weights into VN/MVST (default: true)");
+    OpenSim_DECLARE_PROPERTY(tau_adapt_eligibility, double,
+        "Suvrathan PF->PC 2-stage alpha eligibility peak time [s] matching delayed vestibulospinal error (default: 0.050)");
+    OpenSim_DECLARE_PROPERTY(tau_adapt_cortex, double,
+        "Fast cerebellar cortical acquisition time constant [s] (default: 15.0)");
+    OpenSim_DECLARE_PROPERTY(tau_adapt_consolidation, double,
+        "Slow vermis-to-VN brainstem consolidation time constant [s] (default: 90.0)");
+    OpenSim_DECLARE_PROPERTY(adapt_weight_limit, double,
+        "Symmetric per-synapse weight box saturation [-L, +L] (default: 4.0)");
+    OpenSim_DECLARE_PROPERTY(adapt_teaching_gain, double,
+        "Climbing-fiber stabilization-error teaching gain multiplier (default: 1.0)");
+
     HeadNeckNeuralController();
 
     // --- Coordinate-Free 3D Geometric & Diagnostic Outputs (All Vec3s in Unified Spatial/Anatomical Basis [X, Y, Z]) ---
@@ -553,6 +573,14 @@ public:
     OpenSim_DECLARE_OUTPUT(port_bg_ppn_gates, SimTK::Vec3, getPortBgPpnGates, SimTK::Stage::Dynamics);
     OpenSim_DECLARE_OUTPUT(port_sc_target_rotvec, SimTK::Vec3, getPortScTargetRotvec, SimTK::Stage::Dynamics);
 
+    // --- Unified Cerebellar-Brainstem Adaptive Telemetry Outputs ---
+    OpenSim_DECLARE_OUTPUT(cb_adapt_w_pc_norm, double, getCbAdaptWPcNorm, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_w_bs_norm, double, getCbAdaptWBsNorm, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_pc_out, SimTK::Vec3, getCbAdaptPcOut, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_bs_out, SimTK::Vec3, getCbAdaptBsOut, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_total_out, SimTK::Vec3, getCbAdaptTotalOut, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_cf_err, SimTK::Vec3, getCbAdaptCfErr, SimTK::Stage::Velocity);
+
     SimTK::Vec3 getVestibularAngularVelocity(const SimTK::State& state) const;
     SimTK::Vec3 getFusedVestibularOmegaHead(const SimTK::State& state) const;
     SimTK::Vec3 getMahonyRotationVector(const SimTK::State& state) const;
@@ -604,6 +632,13 @@ public:
     SimTK::Vec3 getPortBgPpnGates(const SimTK::State&) const { return port_bg_ppn_last_gates; }
     SimTK::Vec3 getPortScTargetRotvec(const SimTK::State&) const { return port_sc_last_target_rotvec; }
 
+    double getCbAdaptWPcNorm(const SimTK::State& state) const;
+    double getCbAdaptWBsNorm(const SimTK::State& state) const;
+    SimTK::Vec3 getCbAdaptPcOut(const SimTK::State& state) const;
+    SimTK::Vec3 getCbAdaptBsOut(const SimTK::State& state) const;
+    SimTK::Vec3 getCbAdaptTotalOut(const SimTK::State& state) const;
+    SimTK::Vec3 getCbAdaptCfErr(const SimTK::State& state) const;
+
     void computeControls(const SimTK::State& state, SimTK::Vector& controls) const override;
     void computeStateVariableDerivatives(const SimTK::State& state) const override;
 
@@ -611,14 +646,6 @@ protected:
     void extendAddToSystem(SimTK::MultibodySystem& system) const override;
     void extendConnectToModel(Model& model) override;
     void extendInitStateFromProperties(SimTK::State& state) const override;
-    virtual void computeExtraStateDerivatives(const SimTK::State&) const {}
-    virtual SimTK::Vec3 computeAdaptiveWrenchOverride(
-        const SimTK::State&, const SimTK::Vec3&, const SimTK::Vec3&, bool& replace_reflex_wrench) const {
-        replace_reflex_wrench = false;
-        return SimTK::Vec3(0.0);
-    }
-    virtual void addAdaptiveNullspaceWrench(
-        const SimTK::State&, int /*d_cap*/, const SimTK::Matrix& /*active_null_proj*/, double* /*null_tot_d*/) const {}
 
     struct CanalFilterParameters {
         double denominator_constant_a0;
@@ -1039,6 +1066,36 @@ protected:
     mutable SimTK::Vec3 port_prf_mrf_last_torque{0.0};
     mutable SimTK::Vec3 port_bg_ppn_last_gates{0.0};
     mutable SimTK::Vec3 port_sc_last_target_rotvec{0.0};
+
+    struct NeckCbAdaptSnapshot {
+        SimTK::Vec3 cf_err_T{0.0};
+        SimTK::Vec3 pc_out_T{0.0};
+        SimTK::Vec3 bs_out_T{0.0};
+        SimTK::Vec3 total_out_T{0.0};
+        double d_grc[3][3][3]     = {{{0.0}}};
+        double d_el1[3][3][3]     = {{{0.0}}};
+        double d_el2[3][3][3]     = {{{0.0}}};
+        double d_w_pc[3][3][3][3] = {{{{0.0}}}};
+        double d_w_bs[3][3][3][3] = {{{{0.0}}}};
+    };
+    mutable bool cb_adapt_states_allocated = false;
+    mutable double cb_adapt_last_s_supra = 1.0;
+    mutable SimTK::Vec3 cb_adapt_last_cf_err{0.0};
+    mutable const StateVariable* sv_cb_grc[3][3][3]     = {{{nullptr}}};
+    mutable const StateVariable* sv_cb_el1[3][3][3]     = {{{nullptr}}};
+    mutable const StateVariable* sv_cb_el2[3][3][3]     = {{{nullptr}}};
+    mutable const StateVariable* sv_cb_w_pc[3][3][3][3] = {{{{nullptr}}}};
+    mutable const StateVariable* sv_cb_w_bs[3][3][3][3] = {{{{nullptr}}}};
+
+    void evaluateNeckCerebellarAdaptation(
+        const SimTK::State& state,
+        const SimTK::Vec3& xi_err_T,
+        const SimTK::Vec3& om_err_T,
+        const SimTK::Vec3& ccr_pos_err,
+        const SimTK::Vec3& ccr_vel_err,
+        const SimTK::Vec3& u_up_T,
+        double s_supra,
+        NeckCbAdaptSnapshot& out_snap) const;
 
     mutable bool is_initialized = false;
     mutable double last_jacobian_update_time = -1.0;

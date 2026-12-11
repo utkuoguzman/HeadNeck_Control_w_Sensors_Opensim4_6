@@ -5,7 +5,7 @@ Verifies:
   N2 - All 6 explicit NEST nucleus port outputs (port_*) evaluate finitely & Zero-RPY in C++.
   N3 - Henneman Size-Principle slow-vs-fast excitation redistribution & static equilibrium on v2.
   N4 - Ascending Spinovestibular (C5-T1) response < 15 ms & 3G Sled (u=0) survival on v2.
-  N5 - HeadNeckNeuralControllerAdaptive ABI/DLL load and instantiation parity.
+  N5 - Unified cerebellar adaptation property & zero-state parity across HeadNeck & Fixation.
 """
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ import math
 import os
 import re
 import sys
-import tempfile
 import numpy as np
 import opensim as osim
 
@@ -22,7 +21,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-for _dll in ("osimFixation", "osimMillard12EqWithAff", "osimHeadNeckNeural", "osimHeadNeckNeuralAdaptive"):
+for _dll in ("osimFixation", "osimMillard12EqWithAff", "osimHeadNeckNeural"):
     osim.LoadOpenSimLibrary(_dll)
 osim.Logger.setLevelString("error")
 
@@ -360,28 +359,38 @@ def test_N4_spinovestibular_and_3g_sled() -> dict:
 
 
 def test_N5_adaptive_abi_parity() -> dict:
-    fd, tmp_path = tempfile.mkstemp(suffix="_adaptive_v2.osim")
-    os.close(fd)
     try:
-        xml_txt = open(V2_OSIM, "r", encoding="utf-8").read()
-        adp_txt = re.sub(r"<(/?)HeadNeckNeuralController\b", r"<\1HeadNeckNeuralControllerAdaptive", xml_txt)
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(adp_txt)
-        adp_m = osim.Model(tmp_path)
-        ctrl = _find_ctrl(adp_m)
-        adp_m.initSystem()
-        cls_name = ctrl.getConcreteClassName()
-        ok = cls_name == "HeadNeckNeuralControllerAdaptive"
-        has_prop = ctrl.hasProperty("enable_size_principle_recruitment") if ok else False
-        return {"passed": ok and has_prop, "class_name": cls_name, "inherits_v2_props": has_prop}
+        v2p4 = os.path.join(REPO_ROOT, "osim_files", "HYOID_HeadNeckNeural_Model_Kuo20DOF_v2p4.osim")
+        m_path = v2p4 if os.path.exists(v2p4) else V2_OSIM
+        m = osim.Model(m_path)
+        hn = _find_ctrl(m)
+        fix = None
+        for i in range(m.getControllerSet().getSize()):
+            c = m.getControllerSet().get(i)
+            if c.getConcreteClassName() == "FixationController":
+                fix = c
+        st = m.initSystem()
+        svs = [m.getStateVariableNames().get(i) for i in range(m.getStateVariableNames().getSize())]
+        cb_sv_count = sum(1 for nm in svs if "/cb_w_pc_" in nm or "/cb_grc_" in nm)
+        props = (
+            "enable_cerebellar_adaptation",
+            "enable_cerebellar_plasticity",
+            "enable_cerebellar_output",
+            "enable_brainstem_consolidation",
+            "tau_adapt_eligibility",
+            "tau_adapt_cortex",
+            "tau_adapt_consolidation",
+        )
+        hn_ok = all(hn.hasProperty(p) for p in props)
+        fix_ok = (fix is None) or all(fix.hasProperty(p) for p in props)
+        return {
+            "passed": hn_ok and fix_ok and (cb_sv_count == 0),
+            "hn_has_unified_props": hn_ok,
+            "fix_has_unified_props": fix_ok,
+            "cb_states_when_off": cb_sv_count,
+        }
     except Exception as e:
         return {"passed": False, "error": str(e)}
-    finally:
-        if os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
 
 
 def test_N6_zero_runtime_oracles() -> dict:

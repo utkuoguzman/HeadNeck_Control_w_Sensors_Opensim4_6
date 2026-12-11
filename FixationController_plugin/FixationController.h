@@ -119,19 +119,19 @@ public:
     OpenSim_DECLARE_PROPERTY(tau_ocular_lead_pole, double,
         "Shared causal fractional lead filter high-frequency pole tau_p [s] across ocular tracts (default: 0.010)");
     OpenSim_DECLARE_PROPERTY(alpha_lead_avor, double,
-        "Fractional cerebellar floccular/MVP predictive lead strength on aVOR in [0, 0.45] (default: 0.22)");
+        "Fractional cerebellar floccular/MVP predictive lead strength on aVOR in [0, 0.45] (default: 0.14)");
     OpenSim_DECLARE_PROPERTY(alpha_lead_tvor, double,
-        "Fractional predictive lead strength on tVOR linear velocity in [0, 0.40] (default: 0.18)");
+        "Fractional predictive lead strength on tVOR linear velocity in [0, 0.40] (default: 0.12)");
     OpenSim_DECLARE_PROPERTY(alpha_lead_eom_motor, double,
-        "Fractional burst-tonic motoneuron predictive lead strength over efferent+EMD+activation lag in [0, 0.35] (default: 0.20)");
+        "Fractional burst-tonic motoneuron predictive lead strength over efferent+EMD+activation lag in [0, 0.35] (default: 0.12)");
     OpenSim_DECLARE_PROPERTY(tau_neural_integrator, double,
         "Brainstem NPH/INC oculomotor neural integrator dark-drift leak time constant [s] (default: 22.0)");
     OpenSim_DECLARE_PROPERTY(tau_slide, double,
         "Robinson post-saccadic glissade/slide viscoelastic relaxation time constant [s] (default: 0.045)");
     OpenSim_DECLARE_PROPERTY(K_ocular_pulse, double,
-        "Robinson brainstem saccadic/VOR viscous pulse feedforward gain (default: 0.95)");
+        "Robinson brainstem saccadic/VOR viscous pulse feedforward gain (default: 0.80)");
     OpenSim_DECLARE_PROPERTY(K_ocular_slide, double,
-        "Robinson antagonist-braking viscoelastic slide feedforward gain (default: 0.55)");
+        "Robinson antagonist-braking viscoelastic slide feedforward gain (default: 0.40)");
     OpenSim_DECLARE_PROPERTY(prior_fixation_distance, double,
         "Context/prior viewing distance D_prior [m] used as weak tether in darkness (default: 1.5)");
     OpenSim_DECLARE_PROPERTY(tau_depth_est, double,
@@ -162,6 +162,26 @@ public:
         "Deterministic PRNG seed for ocular noise bank (default: 108)");
     OpenSim_DECLARE_PROPERTY(noise_scale, double,
         "Global amplitude scale for ocular sensory/motor noise (default: 1.0)");
+
+    // --- 5. Unified Lesionable Cerebellar-Brainstem (Flocculus <-> MVN/SVN) Adaptation ---
+    OpenSim_DECLARE_PROPERTY(enable_cerebellar_adaptation, bool,
+        "Master structural gate enabling Flocculus-MVN 4-timescale cerebellar adaptation (default: false; 0 extra states when false)");
+    OpenSim_DECLARE_PROPERTY(enable_cerebellar_plasticity, bool,
+        "PF->PC LTD/LTP plasticity switch (false freezes cortical learning while preserving learned readout; default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_cerebellar_output, bool,
+        "Acute floccular Purkinje output gate (false models flocculectomy while preserving consolidated MVN weights; default: true)");
+    OpenSim_DECLARE_PROPERTY(enable_brainstem_consolidation, bool,
+        "Enable slow systems consolidation transferring persistent floccular weights into MVN/SVN (default: true)");
+    OpenSim_DECLARE_PROPERTY(tau_adapt_eligibility, double,
+        "Suvrathan PF->PC 2-stage alpha eligibility peak time [s] matching delayed climbing-fiber slip (default: 0.105)");
+    OpenSim_DECLARE_PROPERTY(tau_adapt_cortex, double,
+        "Fast floccular Purkinje acquisition time constant [s] (default: 20.0)");
+    OpenSim_DECLARE_PROPERTY(tau_adapt_consolidation, double,
+        "Slow flocculus-to-MVN brainstem consolidation time constant [s] (default: 120.0)");
+    OpenSim_DECLARE_PROPERTY(adapt_weight_limit, double,
+        "Symmetric per-synapse weight box saturation [-L, +L] (default: 1.5)");
+    OpenSim_DECLARE_PROPERTY(adapt_teaching_gain, double,
+        "Climbing-fiber retinal-slip teaching gain multiplier (default: 1.0)");
 
     FixationController();
 
@@ -196,6 +216,14 @@ public:
     OpenSim_DECLARE_OUTPUT(port_mvn_svn_vor_head, SimTK::Vec3, getPortMvnSvnVorHead, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(port_nph_inc_xi_head, SimTK::Vec3, getPortNphIncXiHead, SimTK::Stage::Velocity);
     OpenSim_DECLARE_OUTPUT(port_cn346_torque_head, SimTK::Vec3, getPortCn346TorqueHead, SimTK::Stage::Velocity);
+
+    // --- Unified Cerebellar-Brainstem Adaptive Telemetry Outputs ---
+    OpenSim_DECLARE_OUTPUT(cb_adapt_w_pc_norm, double, getCbAdaptWPcNorm, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_w_bs_norm, double, getCbAdaptWBsNorm, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_pc_out, SimTK::Vec3, getCbAdaptPcOut, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_bs_out, SimTK::Vec3, getCbAdaptBsOut, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_total_out, SimTK::Vec3, getCbAdaptTotalOut, SimTK::Stage::Velocity);
+    OpenSim_DECLARE_OUTPUT(cb_adapt_cf_err, SimTK::Vec3, getCbAdaptCfErr, SimTK::Stage::Velocity);
 
     SimTK::Vec3 getRightEyeRotvecHead(const SimTK::State& state) const;
     SimTK::Vec3 getLeftEyeRotvecHead(const SimTK::State& state) const;
@@ -244,6 +272,12 @@ public:
     SimTK::Vec3 getPortCn346TorqueHead(const SimTK::State&) const {
         return 0.5 * (port_nph_inc_state.tau_des_H[0] + port_nph_inc_state.tau_des_H[1]);
     }
+    double getCbAdaptWPcNorm(const SimTK::State& state) const;
+    double getCbAdaptWBsNorm(const SimTK::State& state) const;
+    SimTK::Vec3 getCbAdaptPcOut(const SimTK::State& state) const;
+    SimTK::Vec3 getCbAdaptBsOut(const SimTK::State& state) const;
+    SimTK::Vec3 getCbAdaptTotalOut(const SimTK::State& state) const;
+    SimTK::Vec3 getCbAdaptCfErr(const SimTK::State& state) const;
 
     void computeControls(const SimTK::State& state, SimTK::Vector& controls) const override;
     void computeStateVariableDerivatives(const SimTK::State& state) const override;
@@ -283,6 +317,9 @@ private:
         std::vector<double> l_opt;
         std::vector<double> base_ia_rate;
         std::vector<double> base_ii_rate;
+        std::vector<bool> spindle_active;
+        std::vector<double> base_fs;
+        std::vector<double> base_fc;
         std::vector<const OpenSim::Output<double>*> ia_outputs;
         std::vector<const OpenSim::Output<double>*> ii_outputs;
         std::vector<const StateVariable*> sv_gamma_dyn;
@@ -310,6 +347,7 @@ private:
         SimTK::Vec3 head_vel_ret_H{0.0};
         SimTK::Vec3 eom_prop_xi_H[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
         SimTK::Vec3 eom_prop_om_H[2] = {SimTK::Vec3(0.0), SimTK::Vec3(0.0)};
+        bool eom_prop_valid[2] = {false, false};
         double eom_motor_comp[2][6] = {{0.0}};
         double eom_gdyn_pps[2][6] = {{0.0}};
         double eom_gstat_pps[2][6] = {{0.0}};
@@ -329,6 +367,8 @@ private:
 
     void transduceTrigeminalV1SpindleOrgan(
         const SimTK::State& state,
+        double k_fusi,
+        const double gstat_sv[2][6],
         const SimTK::Vec3 fallback_xi_H[2],
         const SimTK::Vec3 fallback_om_H[2],
         OculomotorNuclei::TrigeminalV1EomProprioceptionPort& out_cnv1) const;
@@ -383,7 +423,22 @@ private:
         const double tvor_lead_sv[3],
         const SimTK::Vec3 est_gaze_H[2],
         const OculomotorNuclei::PprfRimlfBurstGeneratorPort& burst_port,
+        const OculomotorNuclei::FloccularAdaptiveCircuitPort& cb_adapt,
         OculomotorNuclei::VestibularNucleiVorCorPort& out_vn) const;
+
+    void evaluateFloccularAdaptiveCircuit(
+        double burst_env,
+        double inv_depth_hat,
+        const SimTK::Vec3& vest_avor_H,
+        const SimTK::Vec3& hvel_tvor_H,
+        const SimTK::Vec3 est_gaze_H[2],
+        const OcularHistoryRecord& del_vis,
+        const double grc_sv[2][3][3],
+        const double el1_sv[2][3][3],
+        const double el2_sv[2][3][3],
+        const double w_pc_sv[2][3][3][3],
+        const double w_bs_sv[2][3][3][3],
+        OculomotorNuclei::FloccularAdaptiveCircuitPort& out_cb) const;
 
     void evaluateNphIncIntegratorCompartment(
         double eyes_gate,
@@ -439,6 +494,7 @@ private:
     mutable SimTK::Vec3 primary_gaze_H{1.0, 0.0, 0.0};
     mutable SimTK::Vec3 interocular_axis_H{0.0, 0.0, 1.0};
     mutable double interpupillary_distance_m = 0.068;
+    mutable double cached_eom_tau_act = 0.006;
     mutable EyePlantCache eye_cache[2];                   // 0 = Right Eye, 1 = Left Eye
 
     // Inter-controller sensory outputs from HeadNeckNeuralController (discovered dynamically, zero link dependency)
@@ -469,6 +525,12 @@ private:
     mutable const StateVariable* sv_head_rot_ret[3] = {nullptr};
     mutable const StateVariable* sv_par_slip[3] = {nullptr};
     mutable const StateVariable* sv_par_basis[3] = {nullptr};
+    mutable bool cb_adapt_states_allocated = false;
+    mutable const StateVariable* sv_cb_grc[2][3][3]  = {{{nullptr}}};
+    mutable const StateVariable* sv_cb_el1[2][3][3]  = {{{nullptr}}};
+    mutable const StateVariable* sv_cb_el2[2][3][3]  = {{{nullptr}}};
+    mutable const StateVariable* sv_cb_w_pc[2][3][3][3] = {{{{nullptr}}}};
+    mutable const StateVariable* sv_cb_w_bs[2][3][3][3] = {{{{nullptr}}}};
     mutable SimTK::Vec3 last_vest_omega_H{0.0};
     mutable SimTK::Vec3 last_head_vel_H{0.0};
     mutable SimTK::Vec3 last_mahony_rot_vec{0.0};
@@ -491,6 +553,7 @@ private:
     mutable OculomotorNuclei::VestibularNucleiVorCorPort        port_mvn_svn_state;
     mutable OculomotorNuclei::NphIncNeuralIntegratorPort        port_nph_inc_state;
     mutable OculomotorNuclei::OculomotorNuclei346PoolPort       port_cn346_pool_state;
+    mutable OculomotorNuclei::FloccularAdaptiveCircuitPort      port_cb_adapt_state;
 
     struct OcularNoiseBank {
         static constexpr double kDt = 0.005;

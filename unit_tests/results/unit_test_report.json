@@ -1,166 +1,70 @@
 {
-  "timestamp": "2026-12-11 19:23:22",
-  "wall_s": 282.39,
-  "blocks_passed": 5,
-  "blocks_total": 5,
-  "assertions_passed": 15,
-  "assertions_total": 15,
+  "timestamp": "2026-12-12 00:30:36",
+  "wall_s": 268.76,
+  "blocks_passed": 2,
+  "blocks_total": 2,
+  "assertions_passed": 6,
+  "assertions_total": 6,
   "reports": [
     {
-      "block_id": "B36",
-      "layer": "oculomotor",
-      "title": "Zero-RPY / Zero-GT Audit, Tonic Balance, Saccade Main Sequence & Listing's Law",
-      "scenario": "Source audit + dark resting tonus + oblique (+18 deg H, +12 deg V) step saccade at D=2.0 m",
+      "block_id": "B31",
+      "layer": "adaptive",
+      "title": "Unified Cerebellar Adaptation Parity, Zero-State & OFF Equivalence",
+      "scenario": "Verify 0 RPY, identical 9 properties + 6 outputs on both controllers, 0 cb_* states when OFF, and bit-identical trajectories for master OFF vs plasticity+consolidation OFF.",
       "passed": true,
-      "wall_s": 41.98,
+      "wall_s": 35.96,
       "error": "",
       "checks": [
         {
-          "check_id": "B36.1_zero_rpy_and_qp_free_source_audit",
-          "expected": "0 RPY tokens, 0 FactorLU QP calls, 0 runtime GT reads, 7 central compartments with 0 SimTK::State args",
-          "actual": "rpy=0, FactorLU=False, runtime_gt=0, central_compartments=7, state_leaks=0",
+          "check_id": "B31.1_unified_parity_zero_rpy_zero_states",
+          "expected": "0 RPY, no legacy plugin dir, 9 props & 6 outputs on both controllers, 0 cb_* states when OFF",
+          "actual": "fix_rpy=0, hn_adp_rpy=0, legacy_dir=False, props=True, outs=True, cb_sv_off=0",
           "passed": true,
           "margin": ""
         },
         {
-          "check_id": "B36.2_dark_tonic_primary_equilibrium",
-          "expected": "Dark primary gaze drift < 0.8 deg on both eyes (balanced u0_tonus)",
-          "actual": "drift_R=0.092 deg, drift_L=0.092 deg",
+          "check_id": "B31.2_neck_off_vs_lesioned_plasticity_equivalence",
+          "expected": "max|d_att| < 1e-10 deg and ||w||==0, ||cb_adapt_total_out||==0 across 0.4s 3D perturbation",
+          "actual": "max|d_att|=0.00e+00 deg, max||out||=0.00e+00 Nm, max||w||=0.00e+00",
           "passed": true,
           "margin": ""
         },
         {
-          "check_id": "B36.3_saccade_latency_and_main_sequence_burst",
-          "expected": "Onset move < 0.5 deg in first 26 ms & peak burst > 140 deg/s",
-          "actual": "move_26ms=0.111 deg, peak_vel=366.3 deg/s",
-          "passed": true,
-          "margin": ""
-        },
-        {
-          "check_id": "B36.4_binocular_foveation_and_listings_law",
-          "expected": "Final binocular gaze err < 1.5 deg & Listing torsion < 1.5 deg",
-          "actual": "err_R=0.798 deg, err_L=0.781 deg, listing_torsion=0.288 deg",
+          "check_id": "B31.3_eye_off_vs_lesioned_plasticity_equivalence",
+          "expected": "max|d_gaze_err| < 1e-10 deg and ||w||==0, ||cb_adapt_total_out||==0 across 0.4s 1 Hz yaw",
+          "actual": "max|d_err|=0.00e+00 deg, max||out||=0.00e+00, max||w||=0.00e+00",
           "passed": true,
           "margin": ""
         }
       ]
     },
     {
-      "block_id": "B37",
-      "layer": "oculomotor",
-      "title": "Hering Binocular Vergence & Online Scalar Inverse-Depth Belief (1/D_hat)",
-      "scenario": "Fixate midline world targets at D = 0.30 m (near), 1.00 m (mid), and 5.00 m (far)",
+      "block_id": "B32",
+      "layer": "adaptive",
+      "title": "Eye Flocculus <-> MVN Adaptation & Boolean Lesion Proof",
+      "scenario": "1.0 Hz +/-8 deg head yaw at D=2.0m with K_avor=0.45 hypofunction (OFF vs PLAST_OFF vs ADAPT_ON -> acute CORTEX_LESION).",
       "passed": true,
-      "wall_s": 73.11,
+      "wall_s": 267.36,
       "error": "",
       "checks": [
         {
-          "check_id": "B37.1_binocular_vergence_monotonic_geometry",
-          "expected": "Vergence(0.3m) in [9.5, 16.0] deg > Vergence(1.0m) in [2.5, 5.5] deg > Vergence(5.0m) < 1.8 deg",
-          "actual": "v(0.3m)=12.34 deg, v(1.0m)=3.75 deg, v(5.0m)=0.77 deg",
+          "check_id": "B32.1_eye_plasticity_off_boolean_lesion",
+          "expected": "||w||==0, ||cb_adapt_total_out||==0 across 8s & |RMS_PLAST_OFF - RMS_OFF| < 0.25 deg/s",
+          "actual": "max||w||=0.00e+00, max||out||=0.00e+00, |d_late_rms|=0.000 deg/s",
           "passed": true,
           "margin": ""
         },
         {
-          "check_id": "B37.2_zero_gt_scalar_inv_depth_estimator",
-          "expected": "1/D_hat tracks 3.33 m^-1 (near), 1.00 m^-1 (mid), 0.20 m^-1 (far) monotonically",
-          "actual": "mu(0.3m)=3.06, mu(1.0m)=0.93, mu(5.0m)=0.18 m^-1",
+          "check_id": "B32.2_eye_flocculus_learns_and_cuts_retinal_slip",
+          "expected": "ADAPT_ON grows ||w_pc||>0.15, ||w_bs||>0.15 & cuts late [6,8]s retinal slip RMS > 50%",
+          "actual": "slip RMS: OFF=26.83 -> ADAPT=3.03 deg/s (-88.7%), w_pc=0.502, w_bs=0.745",
           "passed": true,
           "margin": ""
         },
         {
-          "check_id": "B37.3_binocular_stereopsis_foveation_across_depths",
-          "expected": "Mean binocular foveation error < 1.5 deg across 0.30..5.0 m",
-          "actual": "max_err=0.294 deg",
-          "passed": true,
-          "margin": ""
-        }
-      ]
-    },
-    {
-      "block_id": "B38",
-      "layer": "oculomotor",
-      "title": "3-Neuron aVOR (Viirre Near Gain), Translational tVOR (1/D Scaling) & Spindle COR",
-      "scenario": "Darkness (EC) 2 Hz head rotation (far vs near), 1.5 Hz lateral translation, and trunk-under-head COR",
-      "passed": true,
-      "wall_s": 280.12,
-      "error": "",
-      "checks": [
-        {
-          "check_id": "B38.1_dark_avor_gain_and_phase_2hz",
-          "expected": "Far aVOR gain in [0.72, 1.15] & counter-rotation phase lag within +/- 25 deg",
-          "actual": "gain_far=1.036, phase_err=-8.0 deg",
-          "passed": true,
-          "margin": ""
-        },
-        {
-          "check_id": "B38.2_viirre_near_target_vor_enhancement",
-          "expected": "Near (22 cm) rotational VOR gain > 1.08 * Far (5 m) VOR gain via orbital lever arm",
-          "actual": "gain_near=1.252 vs gain_far=1.036 (ratio=1.21x)",
-          "passed": true,
-          "margin": ""
-        },
-        {
-          "check_id": "B38.3_tvor_inverse_distance_scaling",
-          "expected": "tVOR amplitude at 0.30 m > 2.5x amplitude at 5.0 m & > 1.0 deg",
-          "actual": "amp_30cm=6.82 deg vs amp_5m=0.36 deg",
-          "passed": true,
-          "margin": ""
-        },
-        {
-          "check_id": "B38.4_spindle_driven_cor_isolation",
-          "expected": "Space-fixed head trunk-rotation COR > 4.0 deg/s when K_cor=0.35 & == 0 when K_cor=0",
-          "actual": "peak_cor_on=4.35 deg/s, peak_cor_off=0.0000 deg/s",
-          "passed": true,
-          "margin": ""
-        }
-      ]
-    },
-    {
-      "block_id": "B39",
-      "layer": "oculomotor",
-      "title": "Corollary-Discharge Smooth Pursuit & Coordinated Eye-Head Gaze Synergy",
-      "scenario": "Constant-speed moving target pursuit (D=1.5 m, 18 deg/s) + 28 deg unlocked eye-head gaze shift",
-      "passed": true,
-      "wall_s": 73.23,
-      "error": "",
-      "checks": [
-        {
-          "check_id": "B39.1_smooth_pursuit_accuracy_and_stability",
-          "expected": "Steady pursuit gaze err < 2.2 deg, pursuit speed > 11 deg/s, low oscillation (std < 4.5 deg/s)",
-          "actual": "mean_err=1.04 deg, mean_vel=15.3 deg/s, vel_std=0.47 deg/s",
-          "passed": true,
-          "margin": ""
-        },
-        {
-          "check_id": "B39.2_coordinated_eye_head_gaze_synergy",
-          "expected": "Eye captures early (peak ecc > 14 deg), head follows (> 6 deg), VOR recenters eye (< peak - 4 deg), world gaze locked (< 2.5 deg)",
-          "actual": "eye_peak=25.5 deg -> eye_end=9.9 deg, head_turn=16.0 deg, gaze_err=0.40 deg",
-          "passed": true,
-          "margin": ""
-        }
-      ]
-    },
-    {
-      "block_id": "B40",
-      "layer": "oculomotor",
-      "title": "Closed-Loop EO vs. EC Mahony Fusion & Peterka Moving-Room Conflict Gate",
-      "scenario": "Low-freq azimuth drift EO vs. EC + stationary head under small vs. large virtual moving-room omega",
-      "passed": true,
-      "wall_s": 192.23,
-      "error": "",
-      "checks": [
-        {
-          "check_id": "B40.1_eo_vs_ec_horizontal_observer_drift_reduction",
-          "expected": "Eyes-Open Mahony azimuth drift < 0.55 * Eyes-Closed drift",
-          "actual": "err_EO=1.11 deg vs err_EC=4.24 deg",
-          "passed": true,
-          "margin": ""
-        },
-        {
-          "check_id": "B40.2_peterka_moving_room_conflict_downweighting",
-          "expected": "Small moving-room weight > 0.70 vs large conflict weight < 0.10",
-          "actual": "w_small=0.958, w_large=0.0143",
+          "check_id": "B32.3_eye_acute_flocculectomy_preserves_consolidated_mvn",
+          "expected": "CORTEX_LESION zeroes pc_out (<1e-12), keeps MVN bs_out (>0.10 rad/s), intact+2 < lesion < OFF-2 deg/s",
+          "actual": "pc_rms=0.00e+00, bs_rms=0.354 rad/s; tail [8.5,10]s slip RMS: intact=2.54, lesion=10.03 vs OFF=26.83 deg/s",
           "passed": true,
           "margin": ""
         }

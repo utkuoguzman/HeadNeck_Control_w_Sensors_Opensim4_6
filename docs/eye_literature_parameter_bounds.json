@@ -174,7 +174,7 @@
     "alpha_lead_avor": {
       "lit_lo": 0.05,
       "lit_hi": 0.38,
-      "lit_nominal": 0.22,
+      "lit_nominal": 0.14,
       "units": "dimensionless",
       "evidence": "system_id_model",
       "citations": ["Huterer & Cullen (2002)", "Minor et al. (1999)", "Ramachandran & Lisberger (2005)"],
@@ -183,7 +183,7 @@
     "alpha_lead_tvor": {
       "lit_lo": 0.04,
       "lit_hi": 0.35,
-      "lit_nominal": 0.18,
+      "lit_nominal": 0.12,
       "units": "dimensionless",
       "evidence": "system_id_model",
       "citations": ["Angelaki (2004)", "Green & Angelaki (2004)"],
@@ -192,7 +192,7 @@
     "alpha_lead_eom_motor": {
       "lit_lo": 0.05,
       "lit_hi": 0.32,
-      "lit_nominal": 0.20,
+      "lit_nominal": 0.12,
       "units": "dimensionless",
       "evidence": "system_id_model",
       "citations": ["Sylvestre & Cullen (1999)", "Robinson (1970)"],
@@ -331,7 +331,7 @@
     "K_ocular_pulse": {
       "lit_lo": 0.65,
       "lit_hi": 1.45,
-      "lit_nominal": 0.95,
+      "lit_nominal": 0.80,
       "units": "dimensionless",
       "evidence": "system_id_model",
       "citations": ["Robinson (1981)", "Sylvestre & Cullen (1999)", "Leigh & Zee (2015)"],
@@ -340,7 +340,7 @@
     "K_ocular_slide": {
       "lit_lo": 0.25,
       "lit_hi": 1.20,
-      "lit_nominal": 0.55,
+      "lit_nominal": 0.40,
       "units": "dimensionless",
       "evidence": "system_id_model",
       "citations": ["Optican & Miles (1985)", "Goldstein & Reinecke (1994)"],

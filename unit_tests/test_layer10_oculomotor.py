@@ -144,6 +144,15 @@ def _init_ocular_model(
             m.set_appliesForce(True)
             if m.hasProperty("default_activation"):
                 osim.PropertyHelper.setValueDouble(0.06, m.updPropertyByName("default_activation"))
+            if enable_fix_ctrl:
+                if m.hasProperty("enable_eye_afferents"):
+                    osim.PropertyHelper.setValueBool(True, m.updPropertyByName("enable_eye_afferents"))
+                try:
+                    sp_comp = m.updComponent("spindle")
+                    if sp_comp.hasProperty("enable_eye_afferents"):
+                        osim.PropertyHelper.setValueBool(True, sp_comp.updPropertyByName("enable_eye_afferents"))
+                except Exception:
+                    pass
         else:
             m.set_appliesForce(True)
             if (not is_20dof) and (mname in PER_MUSCLE_72_U0) and m.hasProperty("default_activation"):
@@ -177,12 +186,26 @@ def _init_ocular_model(
     fus_on = hn_ctrl.getPropertyByName("enable_fusimotor").toString().strip().lower() == "true"
     k_gdyn = min(max(float(osim.PropertyHelper.getValueDouble(hn_ctrl.getPropertyByName("K_gamma_dyn"))), 0.0), 1.0) if fus_on else 0.0
     k_gstat = min(max(float(osim.PropertyHelper.getValueDouble(hn_ctrl.getPropertyByName("K_gamma_stat"))), 0.0), 1.0) if fus_on else 0.0
+    eom_fus_on = fix_ctrl.getPropertyByName("enable_eom_fusimotor").toString().strip().lower() == "true"
+    k_eom_gamma = min(max(float(osim.PropertyHelper.getValueDouble(fix_ctrl.getPropertyByName("K_eom_gamma"))), 0.0), 1.0) if eom_fus_on else 0.0
+    u0_eom = float(osim.PropertyHelper.getValueDouble(fix_ctrl.getPropertyByName("eom_tonus_excitation")))
     for i in range(muscles.getSize()):
         m = muscles.get(i)
         nm = m.getName()
         if nm.startswith(("r_", "l_")):
             m.setAppliesForce(state, True)
-            m.setActivation(state, 0.06)
+            m.setActivation(state, u0_eom)
+            if enable_fix_ctrl:
+                u_exc_e = max(0.0, u0_eom - 0.02)
+                gd_e = 100.0 * k_eom_gamma * (0.25 + 0.75 * u_exc_e)
+                gs_e = 100.0 * k_eom_gamma * (0.15 + 0.85 * u_exc_e)
+                fd_e = (gd_e * gd_e) / (gd_e * gd_e + 3600.0)
+                fs_e = (gs_e * gs_e) / (gs_e * gs_e + 3600.0)
+                try:
+                    m.setStateVariableValue(state, "spindle/dynamic_activation", fd_e)
+                    m.setStateVariableValue(state, "spindle/static_activation", fs_e)
+                except Exception:
+                    pass
             continue
         if is_20dof and m.hasProperty("default_activation"):
             a0 = float(osim.PropertyHelper.getValueDouble(m.getPropertyByName("default_activation")))

@@ -3232,12 +3232,12 @@
 					<tau_eom_gamma_delay>0.0035000000000000001</tau_eom_gamma_delay>
 					<!--Shared causal fractional lead filter high-frequency pole tau_p [s] across ocular tracts (default: 0.010)-->
 					<tau_ocular_lead_pole>0.01</tau_ocular_lead_pole>
-					<!--Fractional cerebellar floccular/MVP predictive lead strength on aVOR in [0, 0.45] (default: 0.22)-->
-					<alpha_lead_avor>0.22</alpha_lead_avor>
-					<!--Fractional predictive lead strength on tVOR linear velocity in [0, 0.40] (default: 0.18)-->
-					<alpha_lead_tvor>0.17999999999999999</alpha_lead_tvor>
-					<!--Fractional burst-tonic motoneuron predictive lead strength over efferent+EMD+activation lag in [0, 0.35] (default: 0.20)-->
-					<alpha_lead_eom_motor>0.20000000000000001</alpha_lead_eom_motor>
+					<!--Fractional cerebellar floccular/MVP predictive lead strength on aVOR in [0, 0.45] (default: 0.14)-->
+					<alpha_lead_avor>0.14</alpha_lead_avor>
+					<!--Fractional predictive lead strength on tVOR linear velocity in [0, 0.40] (default: 0.12)-->
+					<alpha_lead_tvor>0.12</alpha_lead_tvor>
+					<!--Fractional burst-tonic motoneuron predictive lead strength over efferent+EMD+activation lag in [0, 0.35] (default: 0.12)-->
+					<alpha_lead_eom_motor>0.12</alpha_lead_eom_motor>
 					<!--Brainstem NPH/INC oculomotor neural integrator dark-drift leak time constant [s] (default: 22.0)-->
 					<tau_neural_integrator>22</tau_neural_integrator>
 					<!--Robinson post-saccadic glissade/slide viscoelastic relaxation time constant [s] (default: 0.045)-->
@@ -12244,9 +12244,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.051299999999999998</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -12389,9 +12389,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.039800000000000002</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -12534,9 +12534,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.044949999999999997</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -12679,9 +12679,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.044900000000000002</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -12824,9 +12824,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.061370000000000001</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -12969,9 +12969,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.037740000000000003</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -13150,9 +13150,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.051299999999999998</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -13295,9 +13295,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.039800000000000002</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -13440,9 +13440,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.044949999999999997</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -13585,9 +13585,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.044900000000000002</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -13730,9 +13730,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.061370000000000001</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->
@@ -13875,9 +13875,9 @@
 					<!--Assumed initial fiber length if none is assigned.-->
 					<default_fiber_length>0.037740000000000003</default_fiber_length>
 					<!--Activation time constant (in seconds).-->
-					<activation_time_constant>0.01</activation_time_constant>
+					<activation_time_constant>0.006</activation_time_constant>
 					<!--Deactivation time constant (in seconds).-->
-					<deactivation_time_constant>0.040000000000000001</deactivation_time_constant>
+					<deactivation_time_constant>0.015</deactivation_time_constant>
 					<!--Activation lower bound.-->
 					<minimum_activation>0.01</minimum_activation>
 					<!--Active-force-length curve.-->

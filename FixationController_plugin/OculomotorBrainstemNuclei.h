@@ -126,6 +126,25 @@ struct OculomotorNuclei346PoolPort {
     std::array<std::array<double, 6>, 2> gamma_stat_pps{};
 };
 
+// 10. Flocculus / Ventral Paraflocculus Adaptive Microcircuit <-> MVN/SVN Two-Site Plasticity Port
+struct FloccularAdaptiveCircuitPort {
+    SimTK::Vec3 cf_slip_H{0.0};
+    SimTK::Vec3 pc_avor_delta_H{0.0};
+    SimTK::Vec3 bs_avor_delta_H{0.0};
+    SimTK::Vec3 pc_tvor_delta_H{0.0};
+    SimTK::Vec3 bs_tvor_delta_H{0.0};
+    SimTK::Vec3 pc_total_out_H{0.0};
+    SimTK::Vec3 bs_total_out_H{0.0};
+    SimTK::Vec3 total_out_H{0.0};
+    double w_pc_norm = 0.0;
+    double w_bs_norm = 0.0;
+    double d_grc[2][3][3]     = {{{0.0}}};
+    double d_el1[2][3][3]     = {{{0.0}}};
+    double d_el2[2][3][3]     = {{{0.0}}};
+    double d_w_pc[2][3][3][3] = {{{{0.0}}}};
+    double d_w_bs[2][3][3][3] = {{{{0.0}}}};
+};
+
 } // namespace OculomotorNuclei
 } // namespace OpenSim
 
